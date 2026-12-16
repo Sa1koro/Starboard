@@ -742,6 +742,9 @@ def build_api_url(wiki_url: str, api_url: Optional[str]) -> str:
     return urljoin(wiki_url.rstrip("/") + "/", "api.php")
 
 
+WIKI_ROOT = Path(__file__).resolve().parents[1]
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Crawl MediaWiki pages and convert to linked Markdown files."
@@ -758,7 +761,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--output-dir",
-        default="klbq",
+        default=str(WIKI_ROOT / "klbq_new"),
         help="Output directory for markdown export.",
     )
     parser.add_argument(
@@ -982,7 +985,7 @@ def main() -> int:
         failed_log.write_text("\n".join(failed) + "\n", encoding="utf-8")
         print(f"[warn] failures logged in: {failed_log}")
 
-    return 0 if ok > 0 else 2
+    return 0 if ok > 0 and not failed else 2
 
 
 if __name__ == "__main__":

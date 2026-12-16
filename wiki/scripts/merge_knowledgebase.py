@@ -227,11 +227,14 @@ def render_merged_markdown(
     return "\n".join(lines).rstrip() + "\n"
 
 
+WIKI_ROOT = Path(__file__).resolve().parents[1]
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Merge klbq markdown pages into KB bundles.")
-    parser.add_argument("--index-file", default="klbq/index.json", help="Path to export index.json")
-    parser.add_argument("--pages-dir", default="klbq/pages", help="Directory of page markdown files")
-    parser.add_argument("--output-dir", default="knowledgebase", help="Output folder for merged files")
+    parser.add_argument("--index-file", default=str(WIKI_ROOT / "klbq/index.json"), help="Path to export index.json")
+    parser.add_argument("--pages-dir", default=str(WIKI_ROOT / "klbq/pages"), help="Directory of page markdown files")
+    parser.add_argument("--output-dir", default=str(WIKI_ROOT / "knowledgebase"), help="Output folder for merged files")
     parser.add_argument(
         "--max-depth",
         type=int,

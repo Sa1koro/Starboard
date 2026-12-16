@@ -1,14 +1,35 @@
-# 旧版抓取结果（仅本地保留）
-klbq_00/*
+# Local build products and staging snapshots
+/wiki/clean_kb/
+/wiki/klbq_00/
+/wiki/klbq_new/
+/wiki/klbq_test*/
+/wiki/klbq_previous/
+/dist/
+/build/
+*.zip
+*.log
 
-# 测试抓取输出
-klbq_test*/
-
-# Python
+# Python and editors
 .venv/
 __pycache__/
-*.pyc
-
-# 系统 / 编辑器
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
 .DS_Store
 **/.obsidian/workspace*.json
+
+# Machine-specific configuration and private chat data
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+astrbotWeb.txt
+dakanu.cn.txt
+astrbot_conversations_*.jsonl
+seed_profiles.json
+*.sqlite*
+*.db
+!/data/strinova_lore.sqlite3
+/data/private/
+*.local.json
