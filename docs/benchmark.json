@@ -1,0 +1,193 @@
+{
+  "prompts": [
+    "上号！",
+    "你好话唠",
+    "星绘，还有你的主动技能守护星芒几个觉醒分别有什么效果？",
+    "还在v23.8？停在开服日期？你版本号不迭代的？这都2027年了",
+    "我让你学图里的动作",
+    "？人家就不能ai生成实际角色 你行吗",
+    "hy4 flash和qwen4-35B-A3B哪个更智能？"
+  ],
+  "metrics": {
+    "Argon": [
+      {
+        "seconds": 1.77,
+        "characters": 14
+      },
+      {
+        "seconds": 3.95,
+        "characters": 37
+      },
+      {
+        "seconds": 9.03,
+        "characters": 359
+      },
+      {
+        "seconds": 3.58,
+        "characters": 101
+      },
+      {
+        "seconds": 2.58,
+        "characters": 28
+      },
+      {
+        "seconds": 4.45,
+        "characters": 65
+      },
+      {
+        "seconds": 10.08,
+        "characters": 414
+      }
+    ],
+    "Kimi 3.1 Pro Highspeed": [
+      {
+        "seconds": 6.04,
+        "characters": 25
+      },
+      {
+        "seconds": 5.89,
+        "characters": 17
+      },
+      {
+        "seconds": 12.35,
+        "characters": 247
+      },
+      {
+        "seconds": 8.11,
+        "characters": 43
+      },
+      {
+        "seconds": 6.04,
+        "characters": 42
+      },
+      {
+        "seconds": 6.86,
+        "characters": 52
+      },
+      {
+        "seconds": 14.59,
+        "characters": 159
+      }
+    ],
+    "Hydrogen": [
+      {
+        "seconds": 2.48,
+        "characters": 12
+      },
+      {
+        "seconds": 3.14,
+        "characters": 35
+      },
+      {
+        "seconds": 4.67,
+        "characters": 320
+      },
+      {
+        "seconds": 3.61,
+        "characters": 53
+      },
+      {
+        "seconds": 2.83,
+        "characters": 43
+      },
+      {
+        "seconds": 7.92,
+        "characters": 52
+      },
+      {
+        "seconds": 6.2,
+        "characters": 164
+      }
+    ],
+    "Neon": [
+      {
+        "seconds": 5.58,
+        "characters": 20
+      },
+      {
+        "seconds": 8.3,
+        "characters": 32
+      },
+      {
+        "seconds": 7.88,
+        "characters": 287
+      },
+      {
+        "seconds": 7.19,
+        "characters": 62
+      },
+      {
+        "seconds": 6.25,
+        "characters": 35
+      },
+      {
+        "seconds": 6.47,
+        "characters": 36
+      },
+      {
+        "seconds": 8.31,
+        "characters": 91
+      }
+    ],
+    "Carbon": [
+      {
+        "seconds": 2.36,
+        "characters": 21
+      },
+      {
+        "seconds": 3.38,
+        "characters": 31
+      },
+      {
+        "seconds": 6.67,
+        "characters": 395
+      },
+      {
+        "seconds": 3.5,
+        "characters": 104
+      },
+      {
+        "seconds": 4.58,
+        "characters": 38
+      },
+      {
+        "seconds": 2.61,
+        "characters": 66
+      },
+      {
+        "seconds": 6.47,
+        "characters": 437
+      }
+    ],
+    "Gemini 3 Flash Preview": [
+      {
+        "seconds": 3.63,
+        "characters": 33
+      },
+      {
+        "seconds": 5.0,
+        "characters": 30
+      },
+      {
+        "seconds": 5.79,
+        "characters": 302
+      },
+      {
+        "seconds": 5.34,
+        "characters": 106
+      },
+      {
+        "seconds": 8.66,
+        "characters": 63
+      },
+      {
+        "seconds": 17.74,
+        "characters": null
+      },
+      {
+        "seconds": 27.16,
+        "characters": 969
+      }
+    ]
+  }
+}
