@@ -1,115 +1,41 @@
-# 开发与维护规范
+# 参与小绘精灵的开发
 
-## Git 工作流
+[项目首页](README.md) · [架构设计](docs/architecture.md) · [Wiki 维护指南](wiki/README.md)
 
-- `main` 始终保持可用：脚本能运行、`klbq/` 是完整的一次抓取结果
-- 所有改动在分支上进行，确认后再合并到 `main`
+## 工作区
 
-| 分支前缀 | 用途 | 示例 |
-| --- | --- | --- |
-| `feat/` | 新功能 | `feat/page-filter` |
-| `fix/` | 修 bug | `fix/category-frontmatter` |
-| `data/` | 只更新抓取数据 | `data/2026-11-09` |
-| `docs/` | 只改文档 | `docs/readme-usage` |
+推荐从 `main` 建立独立分支，按功能、修复、数据或文档拆分提交。插件、测试和 Wiki 是同一个 Git 工作区。常用目录与修改范围见下表。
 
-### 提交信息
+| 目标 | 从哪里开始 | 如何验证 |
+|---|---|---|
+| 避免误接话、漏接追问 | `xiaohui/social.py`、`followup.py`、`participation.py` | 对照同一人、换人、换群、换会话、冷却和过期 |
+| 人格、回答详略 | `persona.json`、`xiaohui/router.py` | 复核简短对话、多轮跟进和认真提问 |
+| 公开信息查证 | `xiaohui/retrieval.py` | 测试正常结果、空结果、权限拒绝、超时和隐私过滤 |
+| 图注与记忆 | `xiaohui/pictures.py`、`xiaohui/memory.py` | 用模拟事件检查图片关联、短期缓存和群隔离 |
+| 卡丘知识更新 | `wiki/notes.json`、`wiki/klbq/`、`wiki/scripts/` | 离线重建，比较查询和数据库内容 |
+| 打包 | `tools/package_plugin.py` | 新增运行文件时同步维护 `FILES`，解压到空目录验证 |
 
-格式：`<类型>: <简要说明>`，说明用中文或英文均可，一次提交只做一件事。
+## 本地检查
 
-| 类型 | 用途 |
-| --- | --- |
-| `feat` | 新功能 / 新参数 |
-| `fix` | 修复错误 |
-| `refactor` | 不改变行为的代码调整 |
-| `docs` | 文档 |
-| `data` | 重新抓取 / 更新知识库数据 |
-| `chore` | 依赖、`.gitignore` 等杂项 |
+从仓库根目录运行，推荐 Python 3.11 或 3.12，SQLite 需支持 FTS5。下列离线测试不需要真实的 AstrBot 后台、QQ 登录或模型 Key。
 
-```text
-feat: 新增 --page 参数按标题抓取
-fix: 修复 formatversion=2 下分类为空
-data: 全量重新抓取 klbq（761 页）
+```sh
+python -m unittest discover -s tests -v
+python tools/package_plugin.py
+git diff --check
 ```
 
-**脚本改动和数据更新分开提交**：数据提交往往有几百个文件，混在一起很难审查代码 diff。
+完整测试在临时目录里从当前快照重建数据库，逐行核对设定、索引和别名。只想跑一个模块时，例如 `python -m unittest discover -s tests -p test_followup.py -v`。已安装 Ruff 时可以运行 `ruff check --select E9,F,I main.py xiaohui tools tests wiki/scripts/build_clean_kb.py`。
 
-### 不提交的内容
+需要重新抓取时，再按 [Wiki 文档](wiki/README.md) 准备抓取依赖。页面、分类发生变化后，重新生成插件数据库和需要保留的旧版导出，核查数据变更。避免把脚本重构和大量页面更新混在同一笔提交中。
 
-见 `.gitignore`：`.venv/`、`__pycache__/`、`.DS_Store`、`klbq_test*/`、
-Obsidian 的 `workspace*.json`（个人界面状态）、`klbq_00/`（旧版抓取结果）。
+## 送审与发布
 
----
+1. 为问题准备不含真实账号的最小例子。规则测试固定时钟或随机数，工具测试模拟注册和权限条件。行为改动同时更新相关文档。
+2. 用 `git status --short`、`git diff --cached --stat` 和 `git diff --cached --check` 检查待提交内容。提交信息建议使用 `feat:`、`fix:`、`data:`、`build:` 或 `docs:` 表明主题。
+3. 如果要发布新版本，同步更新 `metadata.yaml`、`main.py` 状态文本、[更新日志](CHANGELOG.md)和首页的版本示例。运行测试和打包命令，检查 ZIP 内只有一个以插件 ID 命名的目录。`dist/` 留在本地，发布时可上传构建产物。
+4. 在单独的测试群验证实际适配器，检查点名、免 @、群图、静默和工具失败后的响应。涉及真实模型和搜索的测试需要事先确认提供商、费用以及可以发送的数据。
 
-## 修改脚本
+## 数据和隐私
 
-1. 新建分支
-2. 修改 `scripts/` 下的脚本
-3. 语法检查：`.venv/bin/python -m py_compile scripts/*.py`
-4. 小规模试抓，对比前后效果：
-
-   ```bash
-   .venv/bin/python scripts/mediawiki_to_markdown.py \
-     --wiki-url "https://wiki.biligame.com/klbq/" \
-     --output-dir klbq_test --clean-output \
-     --page "星绘" --page "星绘/档案馆" --page "星绘/语音台词" --page "北极星"
-   ```
-
-5. 检查清单：
-   - [ ] 文件名可读，没有大量 `page.md` / `_1.md` 之类的退化文件名
-   - [ ] frontmatter 中 `categories` 不为空
-   - [ ] 正文中没有残留的 `https://`、`.png`、`.mp3`、`媒体文件:`
-   - [ ] `](./xxx.md)` 链接指向的文件确实存在
-   - [ ] 表格、列表、标题层级没有错乱
-
-   前三项可以用下面的命令快速检查：
-
-   ```bash
-   grep -L 'categories: \["' klbq_test/pages/*.md          # 分类为空的页面
-   grep -c 'https\?://\|\.png\|\.mp3' klbq_test/pages/*.md  # 每页残留数（source 行占 1）
-   ```
-
-6. 更新 `README.md`（参数、清洗规则）和 `CHANGELOG.md`
-7. 提交、合并
-
-### 代码约定
-
-- 只依赖 `requirements.txt` 中的库
-- 站点专有的清洗规则尽量通过 `--remove-selector` 参数传入，脚本内只放通用的 MediaWiki 规则
-- 修改 `mediawiki_to_markdown.py` 的输出格式（文件名、frontmatter、`index.json`）时，
-  同步检查 `merge_knowledgebase.py`；合并脚本通过 **页面标题** 查找种子页面，不要写死文件名
-
----
-
-## 更新知识库数据
-
-1. 新建分支 `data/<日期>`
-2. 抓到 **新目录**，不要直接覆盖 `klbq/`：
-
-   ```bash
-   .venv/bin/python scripts/mediawiki_to_markdown.py \
-     --wiki-url "https://wiki.biligame.com/klbq/" \
-     --output-dir klbq_new \
-     --include-category "分类:内容页面" \
-     --no-default-exclude-titles \
-     --workers 1 --request-interval 0.35
-   ```
-
-3. 检查 `klbq_new/failed_pages.log`，失败页用 `--page` 补抓
-4. 确认无误后替换（保留 Obsidian 配置）：
-
-   ```bash
-   rm -rf klbq/pages klbq/index.json klbq/README.md
-   mv klbq_new/pages klbq_new/index.json klbq_new/README.md klbq/
-   rm -rf klbq_new
-   ```
-
-   必须整体替换 `pages/`：文件名规则变化后，旧文件不会被自动覆盖，会残留下来。
-
-5. 如果使用合并版知识库，重新生成：
-
-   ```bash
-   .venv/bin/python scripts/merge_knowledgebase.py
-   .venv/bin/python scripts/clean_offline_knowledgebase.py
-   ```
-
-6. 提交：`data: 全量重新抓取 klbq（N 页）`，并在 `CHANGELOG.md` 记录日期和页数
+仓库可维护的是设定、代码、脱敏试题和聚合统计。原始群聊、成员档案、真实群号、账号、密钥、日志、后台配置、请求标识及账单留在私有环境。`data/` 中只发布 `strinova_lore.sqlite3`。不要向仓库或发行包复制 AstrBot 的插件运行数据目录。旧版 ZIP 可能包含实例私有文件，分享前请从当前源码重新打包。
