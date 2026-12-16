@@ -10,6 +10,7 @@
 - **Wiki 模块化归档与离线重建**：原先的 BWIKI 页面快照、抓取脚本、旧版七卷合并导出和原始变更日志移入 `wiki/`；新增 `wiki/notes.json`（31 条星绘手工笔记）和 `wiki/scripts/build_clean_kb.py`，可不联网直接重建出与随包库逐行一致的 2,090 条设定与 104 条别名映射。
 - **发布打包隔离**：新增 `tools/package_plugin.py`，按固定运行文件清单打包 ZIP，排除 `wiki/`、`tests/`、`docs/`、`tools/` 及本地私有数据。
 - **升级注意**：`seed_profiles.json` 现改从插件运行数据目录读取，不再放进源码 `data/`。旧版升级前请先把私有预置档案备份到运行数据目录；已在记忆库里的成员档案不受影响。
+- **仓库更名为 `Starboard`（星空板）**：GitHub 仓库从 `Strinova_wiki` 正式更名为 `Starboard`，同步更新 `metadata.yaml` 地址，并新增 [docs/brand.md](docs/brand.md) 记录命名考据、插件架构与星绘设定的四重暗合、备选命名档案以及后续路线图（战术板、战绩查询、B 站省流与评论区冲浪）。
 - 重写首页、架构设计、使用指南、维护流程以及多渠道模型测评文档。
 
 ---

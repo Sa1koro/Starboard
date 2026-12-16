@@ -1,8 +1,10 @@
-# 小绘精灵
+# Starboard · 小绘精灵
 
-一个面向《卡拉彼丘》玩家 QQ 群的 AstrBot「星绘」人格插件（`astrbot_plugin_xiaohui_core`，当前版本 **v0.4.1**，基于 AstrBot 4.29.4 验证）。
+> “星庇所的屋顶，可是本地区第二好的观星场地——虽然是我自己自封的啦。”
 
-[安装与使用](docs/usage.md) · [架构设计](docs/architecture.md) · [测评与模型对比](docs/evaluation.md) · [更新日志](CHANGELOG.md) · [Wiki 维护](wiki/README.md) · [参与开发](CONTRIBUTING.md)
+`Starboard`（星空板）是一个面向《卡拉彼丘》玩家 QQ 群的 AstrBot「星绘」人格插件项目（插件 ID `astrbot_plugin_xiaohui_core`，当前版本 **v0.4.1**，基于 AstrBot 4.29.4 验证）。
+
+[安装与使用](docs/usage.md) · [架构设计](docs/architecture.md) · [测评与模型对比](docs/evaluation.md) · [命名与设定彩蛋](docs/brand.md) · [更新日志](CHANGELOG.md) · [Wiki 维护](wiki/README.md) · [参与开发](CONTRIBUTING.md)
 
 ## 为什么要折腾这个插件
 
@@ -49,6 +51,16 @@
 - **问技术/模型对比**（「Hy4 Flash 和 Qwen4-35B-A3B 哪个更智能？」）→ 切入 `assistant`，开启 AnySearch 时先查公开资料，再用星绘的语气先给结论、适用场景和进一步建议，不硬扯星庇所诊断。
 - **聊装机或群友自己聊得很嗨** → 默认旁听，不刷屏抢话；有人明确点名问某款显卡值不值得买时，再认真回答。
 
+## 为什么叫 Starboard（星空板）与后续路线图
+
+项目原先叫 `Strinova_wiki`，随着小绘精灵成为主体，正式更名为 **`Starboard`**——既对应星绘带离欧泊、摔坏左半边屏幕用来记录档案的旧平板**「星空板」**，也取自航海中“观星操舵一侧”的词源，恰好扣合《卡拉彼丘》里的玩家身份「引航者」。
+
+- **架构与设定的几处暗合**：三层群聊记忆对应星绘反抗欧泊清空记忆（轮回计划）的**「意识修补法」**；察言观色对应星庇所屋顶的**「天文观测」**（而星庇所正好位于暗合全天 88 星座的**纽特朗 88 区**）；三态自动路由就像望远镜切换目镜，也巧合星绘专属步枪「北极星」切换全自动/三连发模式。
+- **备选命名存档**：当时还考虑过 `Astrolabe`（星盘）、`Asterism`（星群）、`Rooftop-88`（88 区屋顶）、`Parallax`（视差），各有一套设定与天文双关。
+- **接下来往星空板上挂什么**：目前群聊核心已经就位，后面计划继续补上 **卡拉彼丘战术板**、**战绩查询**、**B 站视频省流摘要** 和 **评论区冲浪终端**。
+
+更详细的命名考据、备选方案对比和设定彩蛋整理在 [docs/brand.md](docs/brand.md)。
+
 ## 快速安装
 
 1. 在仓库根目录运行 `python tools/package_plugin.py`（仅需 Python 标准库，随包已附带设定数据库），生成 `dist/astrbot_plugin_xiaohui_core-v0.4.1.zip`。
@@ -73,8 +85,10 @@ data/                   随包发布的离线 SQLite 设定库（strinova_lore.s
 wiki/                   BWIKI 快照、31 条星绘手工笔记、抓取与知识库重建脚本
 tools/                  发布打包与离线测评汇总脚本
 tests/                  39 项离线回归测试
-docs/                   使用指南、架构设计、多模型测评记录
+docs/                   使用指南、架构设计、多模型测评与命名彩蛋（brand.md）
 ```
+
+仓库由原先的 `Strinova_wiki` 更名为 `Starboard`，完整保留原先提交历史；原先的 BWIKI 工具和页面快照已集中到 [wiki/](wiki/README.md)。
 
 ## 数据来源与说明
 
