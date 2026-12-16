@@ -1,0 +1,90 @@
+{
+  "enable_anysearch": {
+    "description": "检索判断。对时效性公开问题预查已授权的 AnySearch 插件，过滤其他通用网页搜索工具。",
+    "type": "bool", "default": false
+  },
+  "caption_only": {
+    "description": "群聊主模型只读图注。需同时配置文本主模型及单独的识图提供商，追问不再将缓存原图补给主模型。",
+    "type": "bool", "default": false
+  },
+  "smart_participation": {
+    "description": "察言观色（仅原生主动回复开启、概率为0且白名单明确列出的群）。点名就回应，冷场才考虑搭话。",
+    "type": "bool", "default": false
+  },
+  "followup_seconds": {
+    "description": "小绘回复后，同群原发言人无需再次点名即可接话的秒数，最多 180 秒，设 0 关闭。",
+    "type": "int", "default": 90
+  },
+  "followup_turns": {
+    "description": "一次明确点名后可连续识别的免 @ 追问次数，最多 3 次，设 0 关闭。",
+    "type": "int", "default": 2
+  },
+  "chime_provider_id": {
+    "description": "允许冷场搭话的模型 ID，必须与当前对话模型完全一致。空值禁用主动生成，不影响本地点名问候。",
+    "type": "string", "default": ""
+  },
+  "chime_cooldown_seconds": {
+    "description": "同群两次冷场生成至少间隔秒数（最低300）",
+    "type": "int", "default": 720
+  },
+  "chime_hourly_limit": {
+    "description": "每群每小时冷场生成上限，跳过或失败也计入。0 关闭。",
+    "type": "int", "default": 2
+  },
+  "enable_auto_router": {
+    "description": "启用三态自动意图路由（日常搭话 / 卡丘设定 / 全能星绘助手）",
+    "type": "bool",
+    "default": true
+  },
+  "casual_max_sentences": {
+    "description": "日常搭话模式建议句数上限",
+    "type": "int",
+    "default": 2
+  },
+  "strip_stage_directions_in_casual": {
+    "description": "日常水群模式下自动剥离句首/段首冗余括号动作舞台腔（如“（眨眨眼，把手指交叠在身前）”）",
+    "type": "bool",
+    "default": true
+  },
+  "enable_lore_pre_inject": {
+    "description": "检测到卡拉彼丘专有名词或角色时自动毫秒级前置注入官方设定",
+    "type": "bool",
+    "default": true
+  },
+  "lore_top_k": {
+    "description": "单轮前置注入卡拉彼丘设定块最大数量",
+    "type": "int",
+    "default": 4
+  },
+  "enable_group_memory": {
+    "description": "启用三层群聊滚动话题摘要与群友印象档案引擎",
+    "type": "bool",
+    "default": true
+  },
+  "hot_window_messages": {
+    "description": "当轮保留的最近鲜活原始群消息条数",
+    "type": "int",
+    "default": 25
+  },
+  "digest_batch_size": {
+    "description": "后台异步触发一次群话题摘要与群友档案更新的累积消息条数",
+    "type": "int",
+    "default": 40
+  },
+  "max_rolling_digests": {
+    "description": "注入上下文的近期滚动话题摘要段数（每段约覆盖 40 条消息）",
+    "type": "int",
+    "default": 5
+  },
+  "max_image_caption_chars": {
+    "description": "群聊上下文内单张图片描述折叠保留的最大字数",
+    "type": "int",
+    "default": 160
+  },
+  "summary_provider_id": {
+    "description": "后台群聊摘要与群友画像提取使用的模型 ID（留空则自动复用当前会话模型）",
+    "type": "string",
+    "default": "",
+    "_special": "select_provider"
+  }
+}

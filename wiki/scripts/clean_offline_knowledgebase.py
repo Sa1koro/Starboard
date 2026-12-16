@@ -54,10 +54,13 @@ def discover_group_files(input_dir: Path) -> List[Path]:
     return sorted(files, key=lambda p: p.name)
 
 
+WIKI_ROOT = Path(__file__).resolve().parents[1]
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Clean merged knowledgebase markdown for offline embedding.")
-    parser.add_argument("--input-dir", default="knowledgebase", help="Directory containing merged KB markdown files.")
-    parser.add_argument("--output-dir", default="Knowledgebase_offline", help="Directory for cleaned offline files.")
+    parser.add_argument("--input-dir", default=str(WIKI_ROOT / "knowledgebase"), help="Directory containing merged KB markdown files.")
+    parser.add_argument("--output-dir", default=str(WIKI_ROOT / "Knowledgebase_offline"), help="Directory for cleaned offline files.")
     parser.add_argument(
         "--clear-output",
         action="store_true",

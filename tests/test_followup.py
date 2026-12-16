@@ -1,0 +1,75 @@
+import unittest
+
+from xiaohui.followup import ReplyWindow
+
+
+class FollowupTests(unittest.TestCase):
+    def setUp(self):
+        self.window = ReplyWindow("Alice", "test", 10, 2, False, "")
+
+    def test_implicit_reply_despite_an_unrelated_picture(self):
+        self.assertEqual(self.window.classify("Bob", "", 35, 90, media=True), "ignore")
+        self.assertEqual(
+            self.window.classify("Alice", "你都不说喜欢我😡我讨厌你", 36, 90),
+            "continue",
+        )
+        self.assertEqual(self.window.classify("Alice", "然后呢", 36, 90), "stop")
+        self.assertEqual(self.window.classify("Bob", "哈哈", 37, 90), "stop")
+
+    def test_other_sender_and_new_topic(self):
+        self.assertEqual(
+            self.window.classify("Bob", "你都不说喜欢我😡我讨厌你", 36, 90), "stop"
+        )
+        for msg in (
+            "今天这张显卡多少钱",
+            "@朋友 你怎么还没来",
+            "你们说今晚吃什么",
+            "嗯嗯",
+            "哈哈哈",
+            "谢谢",
+            "6",
+            "我下了",
+            "/provider",
+            "你是个好人",
+            "你刚才发的验证码",
+            "对了你刚才吃饭了吗",
+            "这句是群友说的“你喜欢我”",
+        ):
+            self.assertEqual(self.window.classify("Alice", msg, 36, 90), "stop", msg)
+        self.assertEqual(
+            self.window.classify(
+                "Alice", "你怎么还没来", 36, 90, directed_elsewhere=True
+            ),
+            "stop",
+        )
+        self.assertEqual(
+            self.window.classify("Alice", "继续说", 36, 90, media=True), "stop"
+        )
+
+    def test_real_answers_to_bot_question(self):
+        self.assertEqual(
+            self.window.classify("Alice", "打算拿来做群聊机器人", 36, 90), "stop"
+        )
+        self.window.asked = True
+        for t in (
+            "打算拿来做群聊机器人",
+            "我准备拿来给你用",
+            "本地跑",
+            "第二个",
+            "当然是你啊",
+            "吃过了",
+        ):
+            self.assertEqual(self.window.classify("Alice", t, 36, 90), "continue", t)
+        self.assertEqual(
+            self.window.classify("Alice", "我准备给电脑换显卡", 36, 90), "stop"
+        )
+        self.assertEqual(self.window.classify("Alice", "本地跑", 88, 90), "stop")
+
+    def test_expiry_and_hush(self):
+        self.assertEqual(self.window.classify("Alice", "那你呢", 101, 90), "stop")
+        self.assertEqual(self.window.classify("Alice", "别再说话了", 11, 90), "quiet")
+        self.assertEqual(
+            self.window.classify("Alice", "你都不说喜欢我", 100, 90), "continue"
+        )
+        self.window.remaining = 0
+        self.assertEqual(self.window.classify("Alice", "你刚才说什么", 12, 90), "stop")

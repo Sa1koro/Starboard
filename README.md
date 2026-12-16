@@ -1,162 +1,81 @@
-# Strinova Wiki 知识库
+# 小绘精灵
 
-把 [卡拉彼丘 WIKI](https://wiki.biligame.com/klbq/)（MediaWiki 站点）抓取并清洗成
-互相链接的 Markdown 文件，作为 AstrBot 人格（如「星绘」）的嵌入式知识库使用。
+一个面向《卡拉彼丘》玩家 QQ 群的 AstrBot「星绘」人格插件（`astrbot_plugin_xiaohui_core`，当前版本 **v0.4.1**，基于 AstrBot 4.29.4 验证）。
 
-人物卡只保留角色核心设定，世界观等大量内容交给知识库按需检索，以节省 token。
+[安装与使用](docs/usage.md) · [架构设计](docs/architecture.md) · [测评与模型对比](docs/evaluation.md) · [更新日志](CHANGELOG.md) · [Wiki 维护](wiki/README.md) · [参与开发](CONTRIBUTING.md)
 
----
+## 为什么要折腾这个插件
 
-## 目录结构
+我们群里的主力小团体都是《卡拉彼丘》重度玩家，最初只是想在 QQ 群里做一个「星绘」人格的机器人陪大家聊天、活跃气氛。但从 2026 年 3 月一路改到现在，几乎把群聊 AI 常见的坑都踩了一遍：
+
+1. **小众游戏极易幻觉和串棚。** 《卡拉彼丘》在大多数大模型的预训练语料里占比太低，聊着聊着不是瞎编技能数值和剧情，就是直接串到米哈游、明日方舟、鸣潮的设定上，非常出戏。最早我们写了 BWIKI 抓取脚本，把全站条目转成 Markdown 放进嵌入式向量知识库，幻觉少了一些，但实际聊天里召回不稳定、语气死板，最后还是得把大量设定硬塞进人格提示词里托底。
+2. **平时水群太话痨，还容易 KY。** 设定塞多了以后，机器人在群里动不动就输出一大段长文外加一长串括号舞台腔，手机一屏全是它刷屏，群友根本不想看；另一方面，为了“像真人”硬调提示词又容易跑偏成油腻网混子或卑微客服，别人聊正欢时乱插话也很下头。
+3. **正经提问时两头不讨好。** 群友偶尔也想把小绘当助手用（比如对比新模型、查资料、聊代码或排障）。如果写死简短水群，专业问题就没信息量；如果不限制，它又习惯什么话题都往「弦序列」「星庇所」「星芒咖啡」上强行类比——玩一两次觉得有意思，每条回复都这么 cue 就很像复读机，招人烦。
+
+为了解决这几个互相打架的需求，我们不再指望靠一段死提示词包打天下，而是把重点改成了**三态自动意图路由**，再把离线设定库、检索判断、群聊记忆和发言时机拆开迭代。
+
+## 核心设计：三态自动意图路由
+
+每次小绘准备回复前，插件会先在本地根据发言内容、引用上下文、卡拉彼丘实体命中情况和指令前缀，把当前回合自动路由到三种模式之一（管理员也可用 `/xh_mode` 临时指定）：
+
+| 模式 | 什么时候触发 | 小绘怎么回复 |
+|---|---|---|
+| **日常水群态（`casual`）** | 随口搭话、约上号、吐槽、玩笑、冷场插话 | 默认 1–2 句短话，自动清掉括号动作旁白和固定模板表情；禁止网混子腔和客服式滑跪；只有在刚聊完游戏且冷却结束时，才允许顺嘴带一句游戏梗，不再每句硬 cue |
+| **卡丘设定态（`lore`）** | 提到卡拉彼丘角色、技能、阵营、世界观，或使用 `卡丘设定` / `查设定` 前缀 | 从随包离线 SQLite 设定库（2,090 条切片 + 31 条星绘第一人称笔记）毫秒级抽取对应片段注入上下文；接梗时点到即止，问具体技能觉醒或数值时把条件、覆盖关系讲全，不破壁说「根据资料显示」 |
+| **全能星绘助手态（`assistant`）** | 命中技术/代码/模型关键词、分析对比排障等求助句式、长段提问或 `认真问` / `详细说` 前缀 | 保留星绘平时的温和语感，但不死板套游戏设定强行类比；先给结论，讲清依据、适用条件和建议，缺关键信息时顺口追问一句；配合 AnySearch 联网预查时效问题，查不到就直说不嘴硬 |
+
+在三态路由之上，又结合群友实测反馈陆续补齐了四块辅助能力：
+
+- **察言观色与免 @ 续聊**：别人聊得热火朝天时不乱插嘴，有人分享疲惫/日常且冷场了一会儿再考虑搭一句（期间有人接话立即取消）；群友说「小绘呢」「好久不见小绘说话」会立刻回一句星绘口吻的本地问候；被嫌吵时自动静默 30–45 分钟；同一个人刚和小绘聊完，90 秒内可以免 @ 连续追问最多两轮。
+- **解耦的联网核实**：把「要不要查外部资料」和「用什么语气回答」拆开。遇到模型发布、价格、新闻等时效问题先走本地判断，再按需用 AnySearch 预查压缩摘录；工具 403 或超时时明确告诉模型不要凭印象瞎编。
+- **三层群聊记忆与跨轮识图**：热窗口保留最近 25 条鲜活群消息（图注折叠保关键信息），后台每 40 条异步提炼滚动话题摘要与群友印象，支持 `recall_group_memory` 回忆旧梗；支持主模型纯文本 + 低成本视觉模型专门做图注（`caption_only`），同时按引用和发言人关联近期图片，减少串图。
+- **随包离线设定库**：放弃对外部向量服务的重度依赖，直接随插件打包一份可离线重建的 SQLite 设定库，既免去每次查询的嵌入式 API 费用，也通过强别名 / 需语境别名区分避免了「信」「明」「令」等单字误触发。
+
+## 群聊体验大概是什么样
+
+下面几段只是说明路由和续聊的配合逻辑，实际措辞取决于所选模型：
+
+> **群友**　@小绘精灵 上号！
+>
+> **小绘**（`casual`）　这就来，前辈先开房间吧。
+>
+> **同一个人（26 秒后，不加 @）**　你好话唠
+>
+> **小绘**（`casual` + 游戏语境）　才说了两句就被嫌弃了呀……好嘛，那我不出声了，专心给你加护甲。
+
+如果换成下面几种场景，路由会自动切过去：
+
+- **问技能机制**（「守护星芒三个觉醒分别有什么效果？」）→ 切入 `lore`，从离线库直接命中星绘技能页，讲清一觉持续回甲且覆盖被动、二觉破甲 2 秒单向闪、三觉立即回 35 点实甲。
+- **问技术/模型对比**（「Hy4 Flash 和 Qwen4-35B-A3B 哪个更智能？」）→ 切入 `assistant`，开启 AnySearch 时先查公开资料，再用星绘的语气先给结论、适用场景和进一步建议，不硬扯星庇所诊断。
+- **聊装机或群友自己聊得很嗨** → 默认旁听，不刷屏抢话；有人明确点名问某款显卡值不值得买时，再认真回答。
+
+## 快速安装
+
+1. 在仓库根目录运行 `python tools/package_plugin.py`（仅需 Python 标准库，随包已附带设定数据库），生成 `dist/astrbot_plugin_xiaohui_core-v0.4.1.zip`。
+2. 在 AstrBot 插件管理上传该 ZIP。如果从旧版本升级，插件 ID 保持 `astrbot_plugin_xiaohui_core` 不变，升级前先备份运行数据目录和配置。
+3. 打开 [persona.json](persona.json)，在 AstrBot 人格管理中创建或更新星绘人格（保持 `begin_dialogs` 为空），为目标群聊配置好人格与聊天模型。
+4. 在群里发送 `/xh_status`，确认设定库已加载 `2,090` 条片段；再分别试一句闲聊、一句卡丘技能问题和一句技术提问，观察三态路由计数变化。如需开启免 @ 续聊与冷场搭话，按 [群聊参与设置](docs/usage.md#群聊参与设置) 补齐白名单和 `chime_provider_id`。
+
+**数据与费用提醒：** 群聊记忆（`enable_group_memory`）默认开启，会在插件运行数据目录记录群消息、图注和群友印象，并按阈值调用摘要模型；开启框架被动识图也会产生模型调用。部署到群里前请确认群成员知情，并按预算选好主模型、摘要模型和识图模型（参见 [数据、费用与清理](docs/usage.md#数据费用与清理)）。
+
+## 仓库结构
+
+原先的 BWIKI 抓取脚本、页面快照和旧版合并导出已经整体归入 [wiki/](wiki/README.md)，现在仓库以小绘精灵插件本身为入口，同时保留完整的知识库更新链路：
 
 ```text
-.
-├── scripts/
-│   ├── mediawiki_to_markdown.py        # 通用 MediaWiki 抓取 + 清洗（主脚本）
-│   ├── merge_knowledgebase.py          # 可选：按主题把页面合并成 7 个大文件
-│   └── clean_offline_knowledgebase.py  # 可选：去掉合并文件里的链接/URL
-├── klbq/                               # 抓取结果（推荐直接作为知识库）
-│   ├── pages/<页面标题>.md
-│   ├── index.json                      # 全部页面元数据（标题/分类/文件名）
-│   └── README.md
-├── knowledgebase/                      # merge_knowledgebase.py 的输出
-├── Knowledgebase_offline/              # clean_offline_knowledgebase.py 的输出
-├── CONTRIBUTING.md                     # 开发 / Git / 数据更新规范
-├── CHANGELOG.md
-└── requirements.txt
+main.py                 AstrBot 插件入口、钩子、工具与命令
+metadata.yaml           插件 ID 与版本信息
+_conf_schema.json       后台 19 项配置与默认值
+persona.json            星绘人格模板（v0.3.0 起已去除了预设对话串戏问题）
+caption_prompt.txt      可选的群聊识图提示词
+xiaohui/                三态路由、离线设定检索、发言时机、续聊、群记忆与图片关联
+data/                   随包发布的离线 SQLite 设定库（strinova_lore.sqlite3）
+wiki/                   BWIKI 快照、31 条星绘手工笔记、抓取与知识库重建脚本
+tools/                  发布打包与离线测评汇总脚本
+tests/                  39 项离线回归测试
+docs/                   使用指南、架构设计、多模型测评记录
 ```
 
----
+## 数据来源与说明
 
-## 快速开始
-
-### 1. 安装依赖
-
-```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-```
-
-### 2. 小规模试抓（推荐先做）
-
-```bash
-.venv/bin/python scripts/mediawiki_to_markdown.py \
-  --wiki-url "https://wiki.biligame.com/klbq/" \
-  --output-dir klbq_test \
-  --include-category "分类:内容页面" \
-  --no-default-exclude-titles \
-  --max-pages 50
-```
-
-只看指定页面（会自动跟随重定向）：
-
-```bash
-.venv/bin/python scripts/mediawiki_to_markdown.py \
-  --wiki-url "https://wiki.biligame.com/klbq/" \
-  --output-dir klbq_test \
-  --page "星绘" --page "星绘/档案馆" --page "弦化"
-```
-
-`klbq_test*/` 已在 `.gitignore` 中，不会被提交。
-
-### 3. 全量抓取
-
-```bash
-.venv/bin/python scripts/mediawiki_to_markdown.py \
-  --wiki-url "https://wiki.biligame.com/klbq/" \
-  --output-dir klbq_new \
-  --include-category "分类:内容页面" \
-  --no-default-exclude-titles \
-  --workers 1 \
-  --request-interval 0.35
-```
-
-确认 `klbq_new/` 无误后再替换 `klbq/`（见 [CONTRIBUTING.md](CONTRIBUTING.md#更新知识库数据)）。
-
----
-
-## 输出格式
-
-文件名直接使用页面标题（`/`、`:`、空格等不安全字符替换为 `_`），
-与其他页面重名（不区分大小写）时追加 `_<pageid>`。
-
-```markdown
----
-title: "星绘/档案馆"
-pageid: 10438
-namespace: 0
-source: https://wiki.biligame.com/klbq/%E6%98%9F%E7%BB%98/%E6%A1%A3%E6%A1%88%E9%A6%86
-categories: ["档案馆"]
----
-
-# 星绘/档案馆
-
-- [星绘](./星绘.md)
-- [武器](./北极星.md)
-...
-```
-
-- 指向已抓取页面的链接（包括经由重定向的）改写为 `./<文件>.md`
-- 指向未抓取页面 / 站外的链接只保留文字（`--keep-external-links` 可保留 URL）
-- `index.json` 中每页都带 `categories`，可用于分组或过滤
-
-### 默认清洗规则
-
-| 内容 | 处理 |
-| --- | --- |
-| `<script>` / `<style>` / 导航框 / 编辑按钮 | 删除 |
-| 目录（TOC）、面包屑 | 删除 |
-| 图片、音视频、媒体文件直链（`a.internal`） | 删除（`--keep-images` 保留图片） |
-| 编辑 / 历史 / 刷新 / 短链接 / 上传文件等 UI 链接 | 删除 |
-| 参考文献角标与列表 | 删除 |
-| 页内锚点链接、自链接 | 只保留文字 |
-
-站点改版后如出现新的噪声块，用 `--remove-selector "<CSS 选择器>"` 追加，无需改代码。
-
----
-
-## 常用参数
-
-| 参数 | 说明 |
-| --- | --- |
-| `--wiki-url` | 站点根 URL（必填） |
-| `--api-url` | API 地址，默认 `<wiki-url>/api.php` |
-| `--output-dir` | 输出目录，默认 `klbq` |
-| `--page` | 只抓指定标题，可重复；优先于分类模式 |
-| `--include-category` | 从分类开始抓，可重复；默认递归子分类 |
-| `--no-category-recursive` | 分类模式下不递归子分类 |
-| `--namespaces` | 全站模式的命名空间 ID，逗号分隔或 `all` |
-| `--exclude-title-regex` | 按标题排除页面，可重复 |
-| `--no-default-exclude-titles` | 关闭内置的 `分类:` / `模板:` / `帮助:` 等排除规则 |
-| `--remove-selector` | 额外删除的 CSS 选择器，可重复 |
-| `--keep-images` / `--keep-external-links` | 保留图片 / 外链 URL |
-| `--max-pages` | 最多抓取页数（测试用） |
-| `--workers` / `--request-interval` | 并发数 / 最小请求间隔（秒） |
-| `--clean-output` | **先删除整个输出目录**再抓取，谨慎使用 |
-
-完整列表：`.venv/bin/python scripts/mediawiki_to_markdown.py --help`
-
----
-
-## 用于 AstrBot 知识库
-
-- 推荐直接导入 `klbq/pages/*.md`：一页一个文件，检索命中时来源清晰
-- 按需排除对人格没用、但体积很大的页面，例如：
-
-  ```bash
-  --exclude-title-regex ".*/(画廊|语音台词)$" \
-  --exclude-title-regex ".*PV$"
-  ```
-
-- 人物卡只放星绘的核心设定（`星绘.md` 中的档案信息 + 性格），
-  世界观、阵营、剧情交给知识库检索
-
----
-
-## 常见问题
-
-**`567 Server Error`**：站点风控。保持 `--workers 1`，把 `--request-interval` 调到 `0.5 ~ 1.0`，稍后重试。
-
-**`ProxyError ... 403 Forbidden`**：网络 / 代理问题，检查 `HTTP_PROXY` / `HTTPS_PROXY` 或换网络。
-
-**失败的页面**：记录在 `<output-dir>/failed_pages.log`，可以用 `--page` 单独补抓。
+游戏设定资料整理自 [卡拉彼丘 BWIKI](https://wiki.biligame.com/klbq/) 与项目维护的 [星绘笔记](wiki/notes.json)（后者采用第一人称口吻，含适度创作表达）。游戏数值随赛季变动时，以对应版本的官方公告为准。本项目为非官方玩家社区项目，游戏角色、设定与 Wiki 内容的权利归各自权利人所有。
