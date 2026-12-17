@@ -165,7 +165,15 @@ function renderSelection() {
   metrics("modes", sum(selection, "modes"), { casual: "日常", lore: "卡丘设定", assistant: "助手" });
   metrics("outcomes", counts, { muted: "静默", cancelled: "取消", skipped: "跳过", repeat: "重复" });
   metrics("digest", counts, { digest_ok: "成功", digest_failed: "失败" });
-  metrics("tokens", sum(selection, "tokens"), { input_other: "其他输入", input_cached: "缓存输入", output: "输出" });
+  const tokens = sum(selection, "tokens");
+  const cached = tokens.input_cached ?? 0;
+  const input = cached + (tokens.input_other ?? 0);
+  fields("tokens", [
+    ["其他输入", number(tokens.input_other)],
+    ["缓存输入", number(cached)],
+    ["缓存命中率", input ? `${Math.round(100 * cached / input)}%` : "—"],
+    ["输出", number(tokens.output)],
+  ]);
 
   const search = sum(selection, "search");
   const images = sum(selection, "images");

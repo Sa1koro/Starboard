@@ -5,13 +5,17 @@ from __future__ import annotations
 import re
 import sqlite3
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 SELF_NAMES = {"星绘", "星理恵", "Celestia", "小绘", "小绘精灵"}
 
 SKILL_CUES = ("技能", "大招", "主动", "被动", "战术", "觉醒", "护甲", "传甲", "传送")
+SKILL_KINDS = {
+    "主动技能": ("主动",), "被动技能": ("被动",), "终极技能": ("大招", "终极"), "战术技能": ("战术",),
+}
+SKILL_NAME_RE = re.compile(rf"\*\*(?:{'|'.join(SKILL_KINDS)})·(.+?)\*\*")
 
 SELF_LORE_CUES = (
     *SKILL_CUES, "观星", "天文观测", "天文台", "赛季剧情",
@@ -43,6 +47,9 @@ INPATIENT_CUES = (
 CARE_TERMS = ("病人", "患者", "治疗", "医院", "病床", "病房", "收治", "救治", "疗养", "伤情")
 
 CJK_TOKEN_RE = re.compile(r"\d+区|[\u4e00-\u9fff]{2,}|[A-Za-z0-9_.\-]+")
+# A passage below this share of the best score usually has only a common word in common.
+RELEVANT_SHARE = 0.4
+
 NUMBER = r"([一二三四五六七八九十]|\d{1,2})"
 SEASON_RE = re.compile(rf"第\s*{NUMBER}\s*赛?季|{NUMBER}\s*赛季|(?<![a-z])s\s*{NUMBER}", re.I)
 EPISODE_RE = re.compile(rf"第\s*{NUMBER}\s*[集话]|(?<![a-z])ep\.?\s*{NUMBER}", re.I)
@@ -72,17 +79,36 @@ def _extract_search_terms(query: str, anchors: set[str] | None = None) -> list[s
     return list(terms)[:40]
 
 
-def _diverse_hits(scored: list[tuple[float, int, str, str]], limit: int) -> list[str]:
-    """Give another source a chance without excluding adjacent passages on the same page."""
+def _diverse_hits(
+    scored: list[tuple[float, int, str, str]], limit: int, max_chars: int,
+    exclude: Collection[int], share: float = RELEVANT_SHARE,
+) -> list[tuple[int, str]]:
+    """Give another source a chance without excluding adjacent passages on the same page.
+
+    Passages already shown are left out, and so are weak matches and the same text under
+    another page title.
+    """
     counts: Counter[str] = Counter()
     ranked = []
     seen: set[str] = set()
+    best = max((row[0] for row in scored), default=0)
     for score, neg_id, title, content in sorted(scored, reverse=True):
-        if content not in seen:
-            seen.add(content)
+        body = content.partition("\n")[2] or content
+        if body not in seen and (best <= 0 or score >= best * share):
+            seen.add(body)
             ranked.append((score - 3 * counts[title], neg_id, content))
             counts[title] += 1
-    return [content for _, _, content in sorted(ranked, reverse=True)[:limit]]
+    hits: list[tuple[int, str]] = []
+    used = 0
+    for _, neg_id, content in sorted(ranked, reverse=True):
+        if len(hits) >= limit:
+            break
+        # A shorter passage further down may still fit. The best one is always kept whole.
+        if -neg_id in exclude or (max_chars and hits and used + len(content) > max_chars):
+            continue
+        hits.append((-neg_id, content))
+        used += len(content)
+    return hits
 
 
 class StrinovaLoreDB:
@@ -94,6 +120,7 @@ class StrinovaLoreDB:
         self._passages: list[sqlite3.Row] = []
         self._seasons: dict[int, str] = {}
         self._episodes: dict[int, set[int]] = {}
+        self._skill_names: set[str] = set()
         self.chunk_count = 0
         self._load_metadata()
 
@@ -126,6 +153,9 @@ class StrinovaLoreDB:
                     self._characters.add(t)
                 if len(t) >= 2 and "/" not in t and ("·" not in t or t in self._characters):
                     self.strong_aliases.setdefault(t, []).append(t)
+
+            for r in conn.execute("SELECT content FROM lore_chunks WHERE section = '角色技能'"):
+                self._skill_names.update(SKILL_NAME_RE.findall(r["content"]))
 
             # Cache just the narrative pages of the static library. SQLite's default
             # full-text tokenizer misses Chinese words inside unsegmented sentences.
@@ -199,30 +229,49 @@ class StrinovaLoreDB:
         self, titles: list[str], query_hint: str = "", limit: int = 4
     ) -> list[str]:
         """Rank entity pages, widening to passages only for story questions."""
-        return self._rank(titles, query_hint, limit) if titles else []
+        return [content for _, content in self.entity_hits(titles, query_hint, limit)]
 
     def search(self, query: str, limit: int = 5) -> list[str]:
         """Use the same ranking for the tool, without injecting a synthetic game title."""
+        return [content for _, content in self.search_hits(query, limit)]
+
+    def entity_hits(
+        self, titles: list[str], query_hint: str = "", limit: int = 4, *, max_chars: int = 0
+    ) -> list[tuple[int, str]]:
+        """Like retrieve_for_entities, with chunk ids and a character budget (0 = no budget)."""
+        return self._rank(titles, query_hint, limit, max_chars) if titles else []
+
+    def search_hits(
+        self, query: str, limit: int = 5, *, max_chars: int = 0, exclude: Collection[int] = ()
+    ) -> list[tuple[int, str]]:
+        """Like search, with chunk ids, a character budget and ids the model has already seen."""
         if not query or not query.strip():
             return []
-        return self._rank(self._titles(query, tool=True), query.strip(), limit, tool=True)
+        titles = self._titles(query, tool=True)
+        return self._rank(titles, query.strip(), limit, max_chars, exclude, tool=True)
 
-    def _rank(self, titles: list[str], query: str, limit: int, *, tool: bool = False) -> list[str]:
+    def _rank(
+        self, titles: list[str], query: str, limit: int, max_chars: int,
+        exclude: Collection[int] = (), *, tool: bool = False,
+    ) -> list[tuple[int, str]]:
         if limit <= 0 or not self.db_path.exists():
             return []
         season = _number(SEASON_RE, query)
         episode = _number(EPISODE_RE, query)
-        skill = any(cue in query for cue in SKILL_CUES)
+        named = [name for name in self._skill_names if name in query]
         inpatient = any(cue in query for cue in INPATIENT_CUES)
         actors = {t.split("·")[0] for t in titles if t in self._characters}
         topics = {t for t in titles if t not in self._characters and t in query}
         explicit = season is not None or episode is not None
         combined_topics = bool(topics) and len((actors - SELF_NAMES) | topics) > 1
         event = inpatient or combined_topics or any(cue in query for cue in STORY_CUES)
+        skill = any(cue in query for cue in SKILL_CUES) or (bool(named) and not event)
         if (event or explicit) and not (skill and actors):
-            hits = self._story_hits(query, actors | topics, season, episode, inpatient, limit)
-            if hits or explicit:
-                return hits
+            scored = self._story_scores(query, actors | topics, season, episode, inpatient)
+            if scored or explicit:
+                # Whoever names an episode wants all of it, not just the best passage.
+                share = 0 if explicit else RELEVANT_SHARE
+                return _diverse_hits(scored, limit, max_chars, exclude, share)
 
         terms = _extract_search_terms(query, actors if skill else None)
         if not (titles or terms):
@@ -240,7 +289,10 @@ class StrinovaLoreDB:
                 params.extend([f"%{term}%"] * 3)
 
         title_order = {t: i for i, t in enumerate(titles)}
-        scored: list[tuple[float, int, str, str]] = []
+        kinds = [k for k, cues in SKILL_KINDS.items() if any(cue in query for cue in cues)]
+        headings = [f"**{kind}·" for kind in kinds] + [f"·{name}**" for name in named]
+        awakening = "觉醒" in query
+        scored = []
         with self._connect() as conn:
             rows = conn.execute(
                 f"SELECT id, title, category, section, priority, content FROM lore_chunks WHERE {where}",
@@ -252,8 +304,12 @@ class StrinovaLoreDB:
                 score = 10 - row["priority"] * 3 - title_order.get(title, 16) * 0.5
                 if section in ("核心认知", "概览", "角色"):
                     score += 2.5
-                if skill and section == "角色技能":
-                    score += 9
+                if section == "角色技能":
+                    score += 9 * skill + 3 * sum(heading in content for heading in headings)
+                    if skill and not (headings or awakening) and "**" not in content:
+                        score += 3  # The overview names every skill in a few lines.
+                elif awakening and "觉醒1·" in content:
+                    score += 11
                 for term in terms:
                     if term in section.lower():
                         score += 4
@@ -262,12 +318,12 @@ class StrinovaLoreDB:
                     if term == title.lower():
                         score += 3
                 scored.append((score, -row["id"], title, content))
-        return _diverse_hits(scored, limit)
+        return _diverse_hits(scored, limit, max_chars, exclude)
 
-    def _story_hits(
+    def _story_scores(
         self, query: str, anchors: set[str], season: int | None, episode: int | None,
-        inpatient: bool, limit: int,
-    ) -> list[str]:
+        inpatient: bool,
+    ) -> list[tuple[float, int, str, str]]:
         query = EPISODE_RE.sub(" ", SEASON_RE.sub(" ", query))
         if inpatient:
             # Resolve conversational place references only in a care context.
@@ -303,4 +359,4 @@ class StrinovaLoreDB:
                 ):
                     score += 3
                 scored.append((score, -row["id"], row["title"], content))
-        return _diverse_hits(scored, limit)
+        return scored

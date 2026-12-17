@@ -92,6 +92,18 @@
     "type": "int",
     "default": 4
   },
+  "lore_inject_max_chars": {
+    "description": "单轮前置注入卡丘设定的总字数上限，0 不限。最相关的一块始终完整保留。",
+    "type": "int", "default": 2000
+  },
+  "lore_search_max_chars": {
+    "description": "卡丘设定工具单次返回的总字数上限，0 不限。同一条消息里已经给过的设定块不再重复返回。",
+    "type": "int", "default": 2200
+  },
+  "lore_search_limit": {
+    "description": "每条消息最多检索卡丘设定几次（至少 1）。用完后提示模型直接用已有内容回答。",
+    "type": "int", "default": 3
+  },
   "enable_group_memory": {
     "description": "启用三层群聊滚动话题摘要与群友印象档案引擎",
     "type": "bool",
@@ -105,6 +117,26 @@
     "description": "当轮保留的最近鲜活原始群消息条数",
     "type": "int",
     "default": 25
+  },
+  "group_context_max_chars": {
+    "description": "注入的群聊背景总字数上限，0 不限。超出时先舍弃较早发言的速览和旧便签。",
+    "type": "int", "default": 4000
+  },
+  "light_hot_window_messages": {
+    "description": "闲聊和续聊时保留的最近群消息条数（至少 5）。问到群里在聊什么时仍按完整条数注入。",
+    "type": "int", "default": 15
+  },
+  "light_rolling_digests": {
+    "description": "闲聊和续聊时注入的滚动话题摘要段数",
+    "type": "int", "default": 2
+  },
+  "light_context_max_chars": {
+    "description": "闲聊和续聊时群聊背景的总字数上限，0 不限",
+    "type": "int", "default": 2000
+  },
+  "tool_history_chars": {
+    "description": "以往轮次的工具结果和长引用在会话历史里保留的字数，0 不折叠。同一人接着追问时，上一轮暂时保持完整。",
+    "type": "int", "default": 200
   },
   "digest_batch_size": {
     "description": "后台异步触发一次群话题摘要与群友档案更新的累积消息条数",

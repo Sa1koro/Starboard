@@ -34,6 +34,7 @@ FILES = (
     "xiaohui/passive.py",
     "xiaohui/pictures.py",
     "xiaohui/planner.py",
+    "xiaohui/prompt.py",
     "xiaohui/retrieval.py",
     "xiaohui/router.py",
     "xiaohui/social.py",

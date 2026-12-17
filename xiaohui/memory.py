@@ -12,6 +12,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from .lore_db import SELF_NAMES
+
 GROUP_REMINDER_RE = re.compile(
     r"<system_reminder>\s*You are in a group chat\.\s*Belows are group chat context after your last reply:\s*"
     r"--- BEGIN CONTEXT---\n?(.*?)\n?--- END CONTEXT ---\s*</system_reminder>",
@@ -20,6 +22,13 @@ GROUP_REMINDER_RE = re.compile(
 
 # Matches `[Nickname/HH:MM:SS]: ` produced by AstrBot's builtin GroupChatContext
 MSG_START_RE = re.compile(r"^\[([^\[\]\n]+?)/(\d{2}:\d{2}:\d{2})\]:\s*", re.MULTILINE)
+# Names that the bot's own messages may carry, if the platform reports them at all.
+OWN_NAMES = {"You", *SELF_NAMES}
+# The question is about the room itself, so even banter needs the full picture.
+RECAP_RE = re.compile(
+    r"梳理|总结|概括|回顾|复盘|爬楼|错过|聊(?:到|了|的)?(?:啥|什么|哪)|怎么回事|咋回事|(?:什么|啥)情况|发生"
+    r"|(?:刚刚|刚才|之前|前面|上面|今天|昨天|你们|他们|她们|大家|群里|谁).{0,8}(?:聊|说|讲|吵|讨论|提到|发的|发了)"
+)
 HIGHLIGHT_QUOTES_RE = re.compile(r"《[^》]{2,40}》|“[^”]{2,36}”|\"[^\"]{2,36}\"")
 
 DIGEST_SYSTEM_PROMPT = (
@@ -638,61 +647,75 @@ class GroupMemoryStore:
         hot_window: int = 25,
         max_digests: int = 5,
         max_img_chars: int = 90,
+        max_msg_chars: int = 0,
+        max_chars: int = 0,
+        light: bool = False,
     ) -> str:
-        """Transform a huge raw group chat dump into a compact 3-tier awareness block."""
+        """Transform a huge raw group chat dump into a compact 3-tier awareness block.
+
+        A light block suits banter and follow-ups: fewer profiles and a glimpse of what came
+        before the hot window. max_msg_chars and max_chars limit one message and the whole block.
+        """
         parsed = split_raw_group_context(raw_context_payload)
         hot_items = parsed[-hot_window:] if hot_window > 0 else []
         older_items = parsed[:-hot_window] if hot_window > 0 and len(parsed) > hot_window else []
+        speakers, snippets, people = (6, 1, 4) if light else (12, 3, 6)
 
         active_nicks = list(
             dict.fromkeys(it["nickname"] for it in parsed[-40:] if it.get("nickname"))
         )
         profiles = self.get_member_profiles(
-            umo, sender_id=sender_id, nicknames=active_nicks, limit=6
+            umo, sender_id=sender_id, nicknames=active_nicks, limit=people
         )
         digests = self.get_recent_digests(umo, limit=max_digests)
 
-        sections: list[str] = [
-            "<system_reminder>你正在群聊中。以下是供你把握氛围的背景参考（仅作背景感知，切勿逐条复盘或总结给群友听）："
+        # Synchronously fold older overflow messages so nobody's remark is completely lost
+        folded_by_speaker: dict[str, list[str]] = {}
+        for it in older_items:
+            nick = it["nickname"] or "群友"
+            snippet = compact_image_blocks(it["body"], max_chars=45)
+            said = folded_by_speaker.setdefault(nick, [])
+            if snippet and light:
+                said[:] = [snippet[:55]]
+            elif snippet and len(said) < snippets:
+                said.append(snippet[:55])
+        older = [
+            f"• {nick}: {' / '.join(snips)}"
+            for nick, snips in list(folded_by_speaker.items())[-speakers:]
         ]
 
-        if profiles:
-            sections.append("【群友印象小档案】\n" + "\n".join(profiles))
+        hot = []
+        for it in hot_items:
+            body = compact_image_blocks(it["body"], max_chars=max_img_chars)
+            # The conversation already holds what the bot itself said.
+            limit = 60 if it["nickname"] in OWN_NAMES else max_msg_chars
+            if limit and len(body) > limit:
+                body = body[:limit].rstrip() + "…"
+            hot.append(f"[{it['nickname']}/{it['time']}]: {body}" if it["nickname"] else body)
 
-        if digests:
-            sections.append("【近期群话题脉络便签】\n" + "\n".join(digests))
-
-        if older_items:
-            # Synchronously fold older overflow messages so nobody's remark is completely lost
-            folded_by_speaker: dict[str, list[str]] = {}
-            for it in older_items:
-                nick = it["nickname"] or "群友"
-                snippet = compact_image_blocks(it["body"], max_chars=45)
-                if snippet and len(folded_by_speaker.setdefault(nick, [])) < 3:
-                    folded_by_speaker[nick].append(snippet[:55])
-            folded_lines = [
-                f"• {nick}: {' / '.join(snips)}"
-                for nick, snips in list(folded_by_speaker.items())[-12:]
-            ]
-            if folded_lines:
-                sections.append(
-                    f"【较早群友发言速览（共折叠 {len(older_items)} 条）】\n" + "\n".join(folded_lines)
-                )
-
-        if hot_items:
-            hot_lines = []
-            for it in hot_items:
-                body = compact_image_blocks(it["body"], max_chars=max_img_chars)
-                if it["nickname"]:
-                    hot_lines.append(f"[{it['nickname']}/{it['time']}]: {body}")
-                else:
-                    hot_lines.append(body)
-            sections.append(
-                f"【最近群聊鲜活现场（最新 {len(hot_items)} 条）】\n" + "\n".join(hot_lines)
+        def render() -> str:
+            sections = (
+                ("【群友印象小档案】", profiles),
+                ("【近期群话题脉络便签】", digests),
+                (f"【较早群友发言速览（共折叠 {len(older_items)} 条）】", older),
+                (f"【最近群聊鲜活现场（最新 {len(hot)} 条）】", hot),
+            )
+            return "\n\n".join(
+                [
+                    "<system_reminder>你正在群聊中。以下是供你把握氛围的背景参考（仅作背景感知，切勿逐条复盘或总结给群友听）：",
+                    *("\n".join([title, *lines]) for title, lines in sections if lines),
+                    "</system_reminder>",
+                ]
             )
 
-        sections.append("</system_reminder>")
-        return "\n\n".join(sections)
+        # Over the limit, the least useful lines go first. The speaker's own profile comes first
+        # in its list, everything else is in order of time.
+        for lines, keep, drop in (
+            (older, 0, 0), (digests, 1, 0), (hot, 8, 0), (profiles, 1, -1), (digests, 0, 0), (hot, 1, 0),
+        ):
+            while max_chars and len(lines) > keep and len(render()) > max_chars:
+                del lines[drop]
+        return render()
 
 
 def strip_historical_group_reminders_from_contexts(contexts: list[dict[str, Any]]) -> int:

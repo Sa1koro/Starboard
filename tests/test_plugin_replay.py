@@ -2,6 +2,7 @@
 
 import importlib
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -70,6 +71,13 @@ class Event:
 
     def plain_result(self, text):
         return text
+
+
+def guidance(req):
+    """The instructions of this turn. They are the last text of the current message."""
+    last = [p for p in req.extra_user_content_parts if p["type"] == "text"][-1]
+    assert last["_no_save"] and last["text"].startswith("<turn_guidance>")
+    return last["text"]
 
 
 class Filters:
@@ -213,7 +221,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(source.get_extra("_xh_gate").is_set())
         self.assertIn("四选三", str(req.extra_user_content_parts))
         self.assertNotIn("未取得", str(req.extra_user_content_parts))
-        self.assertIn("邀请", req.system_prompt)
+        self.assertIn("邀请", guidance(req))
         q = "去搜刷新机制数据进行对比"
         next_msg = self.ev(q, mid="next")
         await self.receive(next_msg)
@@ -222,7 +230,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(turn.conversation.cid, "dialogue")
         await self.app.on_llm_request(next_msg, turn)
         self.assertEqual(next_msg.get_extra("_xh_search_reason"), "missing")
-        self.assertIn("没有可用的搜索工具", turn.system_prompt)
+        self.assertIn("没有可用的搜索工具", guidance(turn))
         dup = self.ev(q, self.comp.Reply(id="x", sender_id="bot"), direct=True)
         await self.receive(dup)
         self.assertTrue(dup.block)
@@ -243,22 +251,22 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         )
         req = await self.direct(original, "屋顶是第二好的，前辈。")
         self.assertEqual(original.get_extra("_xiaohui_turn_mode"), "lore")
-        self.assertIn("第二好", req.system_prompt)
+        self.assertIn("第二好", guidance(req))
         follow = self.ev("终于成为满级卡拉彼丘世界观考古专家了😭", mid="next")
         await self.receive(follow)
         replies = [v async for v in self.app.maybe_join(follow)]
         self.assertEqual(len(replies), 1)
         await self.app.on_llm_request(follow, replies[0])
-        self.assertIn("守护最好的卡丘", replies[0].system_prompt)
+        self.assertIn("守护最好的卡丘", guidance(replies[0]))
         self.assertEqual(follow.get_extra("_xiaohui_turn_mode"), "casual")
         night = self.ev("晚上想和我干什么", self.comp.At(qq="bot"), direct=True)
         self.app.social.rooms[night.unified_msg_origin].theme_until = 0
         req = await self.direct(night, "一起去观星吧。")
-        self.assertIn("屋顶观星", req.system_prompt)
+        self.assertIn("屋顶观星", guidance(req))
         req = await self.direct(
             self.ev("晚上想和我干什么", direct=True), "这回轮到你安排啦。"
         )
-        self.assertNotIn("屋顶观星", req.system_prompt)
+        self.assertNotIn("屋顶观星", guidance(req))
 
     async def test_draft_is_not_delivery_and_binding_is_explicit(self):
         from dataclasses import replace
@@ -378,7 +386,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertIn("天台局", self.app._glossary(e.unified_msg_origin, "来天台局吗"))
         req = await self.direct(self.ev("天台局还有空位吗", direct=True), "还有！")
         self.assertIn("不模仿", str(req.extra_user_content_parts))
-        self.assertNotIn("晚饭后组队观星", req.system_prompt)
+        self.assertNotIn("晚饭后组队观星", guidance(req))
 
     async def test_short_retry_and_missing_provider(self):
         e = self.ev("你说呢", direct=True)
@@ -408,6 +416,89 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertIn("未开启", await self.app.recall_group_memory(e, "测试"))
         self.assertIn("未开启", (await anext(self.app.cmd_digest(e))))
         out = await anext(self.app.cmd_status(e))
-        self.assertIn("2090", out)
-        self.assertIn("v0.5.2", out)
+        self.assertIn(f"离线设定块：{self.app.lore_db.chunk_count} 条", out)
+        metadata = (Path(self.folder.name) / PLUGIN_ID / "metadata.yaml").read_text("utf8")
+        self.assertIn(re.search(r"^version:\s+(\S+)", metadata, re.M)[1], out)
         self.ctx.register_web_api.assert_called_once()
+
+    async def ask(self, text, *other, sender="one", contexts=(), room=""):
+        e = self.ev(text, *other, direct=True, sender=sender)
+        req = e.request_llm(prompt=text, conversation=NS(cid="dialogue"))
+        req.system_prompt = "人格"
+        req.contexts = list(contexts)
+        if room:
+            req.extra_user_content_parts = [{"type": "text", "text": room}]
+        await self.app.on_llm_request(e, req)
+        return e, req
+
+    async def test_system_prompt_never_changes_between_turns(self):
+        turns = {}
+        for text, other in (
+            ("哈哈哈笑死", ()),
+            ("星绘的主动技能觉醒三是什么效果", ()),
+            ("请问 nginx 反代报错 502 怎么排查", ()),
+            ("图里那个角色是谁", ()),
+            ("这个对吗", (self.comp.Image(file="no"),)),
+        ):
+            e, req = await self.ask(text, *other)
+            turns[e.get_extra("_xiaohui_turn_mode")] = guidance(req)
+            self.assertTrue(all(p["_no_save"] for p in req.extra_user_content_parts))
+            self.assertEqual(req.prompt, text)
+            turns.setdefault("system", set()).add(req.system_prompt)
+        self.assertEqual(set(turns), {"casual", "lore", "assistant", "system"})
+        (system,) = turns["system"]
+        self.assertTrue(system.startswith("人格\n\n"))
+        self.assertIn("临时护甲等量的护甲值", turns["lore"])
+        self.app.cfg["enable_auto_router"] = False
+        _, req = await self.ask("图里那个角色是谁", sender="two")
+        self.assertEqual(req.system_prompt, system)
+        self.assertIn("没有明确关联的图片", guidance(req))
+
+    async def test_lookup_tool_adds_only_new_passages_and_stops(self):
+        e, req = await self.ask("星绘主动技能觉醒三怎么点")
+        seen = guidance(req)
+        self.assertLess(len(seen), 2000 + 700)
+        for query in ("星绘 主动技能 觉醒", "星绘 大招 数值", "星绘 战术技能 数值"):
+            text = await self.app.search_strinova_wiki(e, query)
+            self.assertLessEqual(len(text), 2200 + 10)
+            for passage in text.split("\n\n"):
+                self.assertNotIn(passage, seen)
+            seen += text
+        self.assertIn("星空之门", seen)
+        self.assertIn("不要再次回想", await self.app.search_strinova_wiki(e, "星绘 剧情"))
+        other, _ = await self.ask("早呀")
+        first = await self.app.search_strinova_wiki(other, "崩溃症")
+        self.assertIn("星绘的个人诊疗笔记", first)
+        self.assertIn("上文都有了", await self.app.search_strinova_wiki(other, "崩溃症"))
+        self.assertIn("暂无", await self.app.search_strinova_wiki(other, "qwxv"))
+
+    async def test_old_tool_results_stay_whole_only_for_a_direct_followup(self):
+        call = {"id": "c1", "type": "function", "function": {"name": "t", "arguments": "{}"}}
+        history = [
+            {"role": "user", "content": "查一下"},
+            {"role": "assistant", "content": "", "tool_calls": [call]},
+            {"role": "tool", "tool_call_id": "c1", "content": "详情" * 900},
+            {"role": "assistant", "content": "查到了。"},
+        ]
+        _, req = await self.ask("早", contexts=history, sender="one")
+        self.assertIn("原长 1800 字", req.contexts[2]["content"])
+        _, req = await self.ask("那第二条呢", contexts=history, sender="one")
+        self.assertEqual(req.contexts, history)
+        _, req = await self.ask("晚上吃什么", contexts=history, sender="two")
+        self.assertEqual(req.contexts[2]["tool_call_id"], "c1")
+        self.assertLess(len(req.contexts[2]["content"]), 240)
+
+    async def test_banter_sees_less_of_the_room_than_a_recap(self):
+        lines = "\n".join(f"[u{i % 9}/10:00:{i:02d}]: 第{i}条消息" for i in range(40))
+        room = (
+            "<system_reminder>You are in a group chat. Belows are group chat context after "
+            f"your last reply:\n--- BEGIN CONTEXT---\n{lines}\n--- END CONTEXT ---\n</system_reminder>"
+        )
+        _, req = await self.ask("哈哈哈笑死", room=room)
+        light = req.extra_user_content_parts[0]["text"]
+        self.assertIn("（最新 15 条）", light)
+        _, req = await self.ask("你们刚才在聊啥", room=room)
+        full = req.extra_user_content_parts[0]["text"]
+        self.assertIn("（最新 25 条）", full)
+        self.assertIn("第39条消息", light)
+        self.assertLess(len(light), len(full))
