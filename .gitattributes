@@ -1,0 +1,2 @@
+# Two spaces at the end of a line are line breaks in the exported Markdown.
+wiki/readable/** -whitespace

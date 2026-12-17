@@ -17,7 +17,7 @@ class ReleaseTests(unittest.TestCase):
     def test_rebuild_matches_bundled_database(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
-            result = build_all(WIKI_ROOT / "klbq", folder, WIKI_ROOT / "notes.json")
+            result = build_all(WIKI_ROOT / "raw", folder, WIKI_ROOT / "notes.json")
             self.assertGreater(result["kept_pages"], 0)
             with (
                 closing(
