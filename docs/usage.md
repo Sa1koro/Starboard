@@ -1,26 +1,32 @@
 # 安装、配置与日常使用
 
-[项目首页](../README.md) · [架构设计](architecture.md) · [测评与模型对比](evaluation.md) · [Wiki 知识库维护](../wiki/README.md)
+[项目首页](../README.md) · [省 token 与后台核查](token-budget.md) · [架构设计](architecture.md) · [测评与模型对比](evaluation.md) · [Wiki 知识库维护](../wiki/README.md)
 
 ## 第一次安装
 
 建议先在一个人少的测试群里跑通，再放到正式群。环境需要 **AstrBot 4.29.4 或更高版本**、已配置好的消息平台适配器，以及你自己可用的聊天模型提供商。
 
-1. **打包或源码挂载**：在仓库根目录执行 `python tools/package_plugin.py`，把生成的 `dist/astrbot_plugin_xiaohui_core-v0.4.1.zip` 上传到 AstrBot 插件管理即可。安装包已经自带设定库、人格模板和识图提示词，运行不需要安装任何额外爬虫依赖。如果习惯直接挂源码目录，可以把仓库放进 AstrBot 的 `data/plugins/astrbot_plugin_xiaohui_core/`（确认第一层直接有 `main.py` 和 `metadata.yaml`），同一实例不要同时装两份。
+1. **打包或源码挂载**：在仓库根目录执行 `python tools/package_plugin.py`，把生成的 `dist/astrbot_plugin_xiaohui_core-v0.5.3.zip` 上传到 AstrBot 插件管理即可。安装包已经自带设定库、人格模板和识图提示词，运行不需要安装任何额外爬虫依赖。如果习惯直接挂源码目录，可以把仓库放进 AstrBot 的 `data/plugins/astrbot_plugin_xiaohui_core/`（确认第一层直接有 `main.py` 和 `metadata.yaml`），同一实例不要同时装两份。
 2. **先想好群聊数据范围**：`enable_group_memory` 默认是开启的。如果暂时不想在某个群里落盘群友发言和印象，先在受控环境装好并关闭群记忆，再把机器人拉进正式群。框架本身的群聊感知、聊天历史和被动识图开关也需要一并检查。
 3. **导入星绘人格**：打开 [persona.json](../persona.json)，在 AstrBot 人格管理中新建或更新同名人格，把 `system_prompt` 原文贴进去，**保持预设对话 `begin_dialogs` 为空**（v0.3.0 起所有语气示例都已经改写进系统提示词里，避免模型把旧示例当成刚聊过的话）。然后给目标群聊选好人格和聊天模型；如果旧会话单独指定过人格，记得手动切一下。
 4. **选好聊天模型**：填你自己的提供商 ID（后台看到的完整 `source/model` 形式）。如果希望插件能自动调用 `search_strinova_wiki`、`recall_group_memory` 或 `anysearch_search`，要选支持工具调用的模型。插件不会替你配置密钥或自动切换付费降级链。
-5. **快速冒烟测试**：在测试群发 `/xh_status`，确认设定库显示 `2,090` 条片段；接着依次 @ 小绘试三句不同类型的话：
+5. **快速冒烟测试**：在测试群发 `/xh_status`，确认设定库显示 `2,307` 条片段；接着依次 @ 小绘试三句不同类型的话：
    - 日常闲聊：「上号！」→ 应该 1–2 句短答，没有括号舞台腔；
    - 卡丘设定：「守护星芒三个觉醒分别有什么效果？」→ 应该切进 `lore` 讲清一觉持续回甲且覆盖被动、二觉破甲单向闪、三觉即时回 35 点实甲；
    - 严肃提问：「认真问一下，Docker 和 Podman 平时自建服务主要差在哪？」→ 应该切进 `assistant` 认真分点回答，不再硬扯游戏类比。
+
+## 从 AstrBot 4.29 升到 4.30
+
+如果 v0.4.1 在插件列表里显示找不到 `session_llm_manager`，请用 v0.5.3 的 ZIP 原位更新。保留原插件 ID 和运行数据目录，已有群记忆可以继续使用。先检查后台的加载失败列表，再到测试会话发 `/xh_status`，核对版本和设定库条数。
+
+4.30 将会话开关并入配置。某个群不响应时，检查该会话的模型开关、黑名单和插件范围。使用预查还要确认该群允许 AnySearch 且工具已启用。升级包不会修改模型或替你开通搜索。
 
 ## 三态路由怎么用、怎么调
 
 默认 `enable_auto_router` 是开启的，大部分时候不用手动管它：
 
 - **日常水群（`casual`）**：自动压短回复并清理括号动作旁白。如果觉得 2 句还是偏长或偏短，可以调 `casual_max_sentences`（它只给模型做句数提示，不会暴力截断正文）；如果偏好保留动作描写，可以把 `strip_stage_directions_in_casual` 关掉。
-- **卡丘设定（`lore`）**：只要提到卡拉彼丘角色、技能或世界观实体就会自动触发本地检索并注入最多 `lore_top_k` 条片段；如果想强行触发，也可以在句首加 `卡丘设定` 或 `查设定`。
+- **卡丘设定（`lore`）**：只要提到卡拉彼丘角色、技能或世界观实体就会自动触发本地检索并注入最多 `lore_top_k` 条、合计不超过 `lore_inject_max_chars` 字的片段；如果想强行触发，也可以在句首加 `卡丘设定` 或 `查设定`。
 - **全能星绘助手（`assistant`）**：遇到技术词、对比排障、较长提问会自动切入。遇到短句子没命中关键词但又想让她正经展开讲时，直接在句首加上 `认真问`、`正经问`、`详细说` 或 `/ask ` 即可强制切入；反过来想让她只顺嘴闲聊一句，句首加 `闲聊`。
 - **临时锁定模式**：管理员可以用 `/xh_mode casual`、`/xh_mode lore`、`/xh_mode assistant` 临时锁死当前会话的回复风格，调完用 `/xh_mode auto` 恢复（插件重载后也会自动恢复为 `auto`）。注意 `/xh_mode` 只控制表达模式，不影响发言时机和检索开关。
 
@@ -37,10 +43,22 @@
 | 同上 | `active_reply.possibility_reply` | `0`（把发言时机完全交给插件，避免两套逻辑撞车） |
 | 同上 | `active_reply.whitelist` | 明确填写允许的群号字符串或完整 UMO，留空时插件不会主动参与 |
 | 插件配置 | `smart_participation` | `true` |
-| 插件配置 | `chime_provider_id` | 填当前会话主模型的完整提供商 ID，必须与实际选中的一致 |
+| 插件配置 | `chime_provider_id` | 主动起草使用的完整模型 ID。只要免 @ 续聊时可以留空 |
 | AstrBot 当前会话 | 会话、LLM 与本插件 | 全部启用；免 @ 续聊还要求 `provider_settings.wake_prefix` 留空 |
 
-说明：`active_reply` 在 `provider_ltm_settings` 下面。如果原生 `possibility_reply` 大于 0，插件会自动退出智能参与防止双发刷屏。如果只想用「想念点名秒回 + 同人免 @ 续聊」、完全不想要冷场主动插话，把 `chime_hourly_limit` 设为 `0` 即可，但依然要填好 `chime_provider_id`。
+`active_reply` 在 `provider_ltm_settings` 下。原生概率大于 0 时，小绘不再叠加主动参与。只想用点名和免 @ 续聊，把 `chime_hourly_limit` 设成 0 或留空 `chime_provider_id`。免 @ 走当前群原有的主模型，不跟主动搭话共用预算。
+
+### 判断和回复怎么分工
+
+- `local`：默认。按分享内容、发言间隔、是否有人回应等信号决定要不要接。不额外调用判断模型，主动起草仍会使用搭话模型。
+- `llm`：指定 `planner_provider_id` 为你同意使用的轻量聊天提供商。只返回动作选择，不拿它写星绘正文。
+- `decision`：先在 AstrBot 的「模型提供商 → 判断」中配置，再填判断提供商 ID。普通聊天模型的 ID 不能直接当作判断提供商。
+
+后两者需要单独确认用量，按群每小时最多 12 次判断，包含模糊追问。判断失败会旁听，不偷偷换模型。`observation_rate` 设置关注频率，`initiative` 控制开口意愿。希望她多听少说，可以先试 75 和 45。这两个数都不是直接回复概率。
+
+### 星绘观测台
+
+从 WebUI 的「扩展功能」或小绘插件详情打开「星绘观测台」。先看顶部的工具状态，再按群查看主动候选、被后续消息撤销、实际起草和发出次数。判断请求另计，并非每个候选都花模型额度。页面手动刷新，群编号、最近事件和小时趋势随重载重置。
 
 ### 群里怎么验收
 
@@ -53,12 +71,12 @@
 
 如果主模型语感很好但价格偏贵（或者不支持视觉），最省心的做法是把「主对话」「后台摘要」「群聊识图」拆开配：
 
-- **主对话与冷场搭话**：沿用 AstrBot 当前会话主模型（冷场需与 `chime_provider_id` 一致）。
+- **主对话与主动搭话**：点名与追问沿用原会话主模型；主动起草用 `chime_provider_id`。若明确希望分开，打开 `allow_independent_chime`，否则不同 ID 会阻止主动起草。
 - **后台群聊摘要**：在插件里填 `summary_provider_id`，指向便宜且稳定的轻量模型（例如实测中我们用低成本国模跑摘要）。
 - **群聊看图（纯文本主模型 + 低成本视觉模型做图注）**：
-  1. 在 AstrBot 里把主模型能力设为仅文本（按需保留工具调用），同时把 `provider_settings.default_image_caption_provider_id` 和 `provider_ltm_settings.image_caption_provider_id` 设为具备视觉能力的低成本模型 ID。
+  1. 把 `provider_settings.default_image_caption_provider_id` 和 `provider_ltm_settings.image_caption_provider_id` 设为具备视觉能力的提供商 ID。主模型即使声明支持图片，也可以只接收小绘整理的文字。
   2. 开启 `provider_ltm_settings.image_caption` 与群聊感知。在 AstrBot 4.29.4 下可以把 [caption_prompt.txt](../caption_prompt.txt) 贴到 `provider_settings.image_caption_prompt`，避免图注过短丢掉报错原文、角色配饰或关键数字。
-  3. 在插件里开启 `caption_only`，并建议同时开启 AstrBot 的 `agent_runner.config.misc.sanitize_context_by_modalities`。
+  3. 开启 `caption_only`。先沿用被动图注，再按需补读。切换模式后若担心旧会话带图，建议新开测试会话；插件会把历史输入里的图片替换成文字占位，框架可能将变更记入历史。
   4. 找一张无隐私信息的测试图，发完后再引用它提问，通过 `/xh_status` 检查收到的图片数、图注获取数和补图计数。
 
 如果主模型本身带视觉能力且希望它直接看原图，关闭 `caption_only` 即可。注意框架被动识图与用户直接发图提问属于不同路径，同一张图可能被处理两次，且即使群里没人 @ 机器人，被动识图也会产生视觉模型费用。
@@ -70,13 +88,15 @@
 1. 安装并启用 [AnySearch 插件](https://github.com/AgIzT/astrbot_plugin_anysearch)，确认当前会话、人格和工具权限允许调用 `anysearch_search`。
 2. 在本插件里开启 `enable_anysearch`。建议先用 `/anysearch Qwen4-35B-A3B 官方模型卡` 确认外部搜索本身畅通，再 @ 小绘问同类问题并看 `/xh_status` 的预查计数。
 3. 启用后，插件遇到公开时效问题会自动预查一次，保留最多 4 条结果、压缩至约 2,700 字符作为当轮临时材料，并屏蔽同轮其他重复通用搜索工具。如果只想走 AnySearch，请顺手核对框架自带搜索和提供商原生搜索开关，免得多条链路同时计费。
-4. 遇到 403、超时或查不到有效信息时，插件会记录未命中并提醒模型直说无法核实，不会偷偷改调收费搜索。如果不想这轮联网，句里带「别搜」「只根据我贴的内容」即可跳过外搜。
+4. 说「不要联网」会跳过这轮预查。明确问「去搜刷新机制对比」时，插件会保留人名、作品名、版本、地图与点位等关键词，并参考当前引用、图注或同一人刚才的话题。不会批量转发群聊、密钥或账号凭据。私聊不使用群聊追问拼词。建议用观测台区分工具未注册、权限、超时、无结果和结果无关。
+
+「工具已注册」只说明后台能找到它，不能证明服务还有额度。看到 `Free quota exhausted` 时，匿名额度已经用完，不要靠重发或更换模型解决。由管理者在 AnySearch 插件配置里处理凭据和费用；不要把密钥贴到群里。`rate_limit` 表示服务暂时限流，不等同于额度耗尽。
 
 ## 常用命令
 
 | 命令 | 说明 |
 |---|---|
-| `/xh_status` | 查看当前会话状态、三态路由累计分布（插件实例总计）、设定库条数、预查与图片计数、免 @ 续聊计数及最终回复 token 样本 |
+| `/xh_status` | 查看当前会话状态、三态路由累计分布（插件实例总计）、设定库条数、预查与图片计数、免 @ 续聊计数，以及最终回复的 token 样本和缓存命中率 |
 | `/xh_digest` | 查看本群最近最多 5 段滚动摘要和 8 位群友印象（注意该命令默认未加管理员限制，启用前确认群内可见范围） |
 | `/xh_mode auto` | 管理员恢复当前会话的三态自动路由 |
 | `/xh_mode casual` | 管理员临时锁定日常水群短答 |
@@ -92,21 +112,39 @@
 | `smart_participation` | `false` | 开启白名单群察言观色、想念点名秒回与免 @ 续聊 |
 | `followup_seconds` | `90` | 回复后允许同人免 @ 追问的秒数，最大 180，设 0 关闭 |
 | `followup_turns` | `2` | 一次明确唤醒后最多连续免 @ 追问的轮数，最大 3，设 0 关闭 |
-| `chime_provider_id` | 空 | 允许冷场搭话和免 @ 续聊的模型 ID，必须与当前主模型一致；留空仅保留本地点名问候 |
-| `chime_cooldown_seconds` | `720` | 单群两次冷场生成之间的最短间隔秒数（最低 300） |
-| `chime_hourly_limit` | `2` | 单群每滚动小时最多尝试冷场生成的次数（失败/跳过也计入），设 0 关闭 |
+| `observation_rate` | `70` | 查看频率，0–100，0 关闭环境候选 |
+| `initiative` | `60` | 主动发言意愿，0–100，0 关闭主动起草 |
+| `planner_mode` | `local` | 本地评分、`llm` 轻量聊天模型或 `decision` 判断提供商 |
+| `planner_provider_id` | 空 | 后两种判断模式必须填写，留空不会改调主模型 |
+| `planner_hourly_limit` | `12` | 每群每小时最多判断次数，0–120 |
+| `planner_timeout_seconds` | `8` | 单次判断超时秒数，2–30 |
+| `chime_provider_id` | 空 | 主动搭话起草模型。留空关闭主动起草 |
+| `allow_independent_chime` | `false` | 允许主动起草使用与主模型不同的指定提供商 |
+| `chime_cooldown_seconds` | `720` | 单群两次主动起草之间的最短间隔秒数（最低 60） |
+| `chime_hourly_limit` | `2` | 每群每滚动小时尝试起草的次数，0–20；失败与放弃也计入 |
 | `enable_auto_router` | `true` | 三态自动意图路由与公开资料预查的总入口，关闭后预查也会跳过 |
 | `casual_max_sentences` | `2` | 日常水群模式的建议句数上限（不硬截断正文） |
 | `strip_stage_directions_in_casual` | `true` | 在日常水群模式下自动剥离句首/行内括号舞台腔与固定尾巴表情 |
 | `enable_lore_pre_inject` | `true` | 命中卡拉彼丘角色或专有名词时自动毫秒级前置注入离线设定片段 |
 | `lore_top_k` | `4` | 单轮自动前置注入的设定片段上限（最少 1 条） |
-| `enable_group_memory` | `true` | 开启三层群聊记忆、异步滚动摘要、图片缓存与上下文压缩 |
+| `lore_inject_max_chars` | `2000` | 单轮前置注入设定的总字数上限，0 不限。最相关的一块始终完整保留 |
+| `lore_search_max_chars` | `2200` | 设定工具单次返回的总字数上限，0 不限。同一条消息里给过的设定块不再重复返回 |
+| `lore_search_limit` | `3` | 每条消息最多检索设定几次（最少 1 次），用完后提示模型直接用已有内容回答 |
+| `enable_group_memory` | `true` | 群聊落盘、摘要、群友印象与上下文压缩。关闭后仍有短期内存图片关联 |
+| `learn_glossary` | `true` | 利用原有摘要学习本群特有用语并按需解释，不学习口癖 |
 | `hot_window_messages` | `25` | 保留原生群聊上下文中最新的鲜活消息条数（最少 5 条） |
 | `digest_batch_size` | `40` | 触发后台异步摘要与成员印象更新的累积消息条数（最少 15 条） |
 | `max_rolling_digests` | `5` | 注入提示词的近期滚动摘要段数上限（最少 1 段） |
+| `group_context_max_chars` | `4000` | 注入的群聊背景总字数上限，0 不限。超出时先舍弃较早发言的速览和旧便签 |
+| `light_hot_window_messages` | `15` | 闲聊和续聊时保留的最近群消息条数（最少 5 条）。问到群里在聊什么时仍按完整条数 |
+| `light_rolling_digests` | `2` | 闲聊和续聊时注入的滚动摘要段数 |
+| `light_context_max_chars` | `2000` | 闲聊和续聊时群聊背景的总字数上限，0 不限 |
+| `tool_history_chars` | `200` | 以往轮次的工具结果和长引用在会话历史里保留的字数，0 不折叠。同一人接着追问时，上一轮暂时保持完整 |
 | `max_image_caption_chars` | `160` | 近期群消息中单条图注折叠保留的目标字数（最少 40 字符） |
 | `summary_provider_id` | 空 | 后台群聊摘要与成员印象提取使用的模型 ID，留空则沿用当前会话模型 |
-| `caption_only` | `false` | 群聊追图仅使用已有图注，不再把缓存原图送给主模型 |
+| `caption_only` | `false` | 使用图注代替群聊原图，避免主模型重复看图 |
+| `vision_detail_enabled` | `true` | 只读图注时，对单图缺失和文字细节调用已设视觉模型补读，可能增加费用 |
+| `vision_normalize_passive` | `true` | 只读图注且原生随机概率为 0 时，为大图和动图准备临时预览；开启框架群消息持久化时跳过 |
 | `enable_anysearch` | `false` | 开启公开时效问题预查（调用已授权的 `anysearch_search`），并过滤其他通用搜索工具 |
 
 ## 数据、费用与清理
@@ -115,4 +153,4 @@
 - **群记忆与隐私**：插件运行数据目录由 `StarTools.get_data_dir("astrbot_plugin_xiaohui_core")` 决定，里面的 `xiaohui_memory.sqlite3` 会保存群聊发言、昵称、发送者标识、摘要和群友印象。后台摘要会把这部分记录送给 `summary_provider_id`，主模型也会看到整理后的背景块，启用前请确保群友知情并符合模型服务条款。
 - **私有预置印象（可选）**：如需为老群友预置基础印象，在**插件运行数据目录**放置 `seed_profiles.json`（JSON 数组，每项含 `umo`、`sender_id`、`nickname`、`notes`），仅补录数据库里缺失的条目。旧版若曾把该文件放在插件源码 `data/` 下，升级前记得先挪出来。
 - **手动清理**：插件不会自动清空旧记录。需要重置时先停掉 AstrBot 并备份，再按需移走运行数据目录里的 `xiaohui_memory.sqlite3`（连同 `-wal` / `-shm` 文件）与 `seed_profiles.json` 后重启。注意这会清除插件管理的全部群记录；AstrBot 框架自身的聊天历史和原图文件需另行管理。
-- **费用核算**：`/xh_status` 显示的是插件自上次加载以来的样本统计（总输入里已包含命中的缓存 token，且不含全部后台摘要、被动图注、中间工具轮和冷场生成），核对实际开销请以各云服务商账单为准。
+- **费用核算**：`/xh_status` 显示的是插件自上次加载以来的样本统计（总输入里已包含命中的缓存 token，且不含全部后台摘要、被动图注、中间工具轮和冷场生成），核对实际开销请以各云服务商账单为准。想进一步压低开销，按 [后台配置核查清单](token-budget.md#后台配置核查清单) 逐项检查。

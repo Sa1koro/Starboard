@@ -1,14 +1,22 @@
 {
   "enable_anysearch": {
-    "description": "检索判断。对时效性公开问题预查已授权的 AnySearch 插件，过滤其他通用网页搜索工具。",
+    "description": "对时效问题和明确的追问按需检索，包括同一位群友刚提到的主题或引用的图片关键词。仅使用已授权的 AnySearch。",
     "type": "bool", "default": false
   },
   "caption_only": {
-    "description": "群聊主模型只读图注。需同时配置文本主模型及单独的识图提供商，追问不再将缓存原图补给主模型。",
+    "description": "群聊主模型只读图注。复用已有图注，主模型声明支持图片时也不向它补发原图。配置独立识图提供商后配合下方补读。",
     "type": "bool", "default": false
   },
+  "vision_normalize_passive": {
+    "description": "只读图注时，在群聊感知阶段给动图、特殊格式和大图生成临时静态预览。原图不变；与框架群消息持久化并用时保留原图。",
+    "type": "bool", "default": true
+  },
+  "vision_detail_enabled": {
+    "description": "开启只读图注时，缺图注或追问图中文字细节可交给已配置的识图模型补读。可能增加图注请求。",
+    "type": "bool", "default": true
+  },
   "smart_participation": {
-    "description": "察言观色（仅原生主动回复开启、概率为0且白名单明确列出的群）。点名就回应，冷场才考虑搭话。",
+    "description": "启用主动观察、同人续聊和点名问候；仅限框架原生主动回复开启且概率为 0 的白名单群。",
     "type": "bool", "default": false
   },
   "followup_seconds": {
@@ -19,16 +27,44 @@
     "description": "一次明确点名后可连续识别的免 @ 追问次数，最多 3 次，设 0 关闭。",
     "type": "int", "default": 2
   },
-  "chime_provider_id": {
-    "description": "允许冷场搭话的模型 ID，必须与当前对话模型完全一致。空值禁用主动生成，不影响本地点名问候。",
+  "observation_rate": {
+    "description": "群聊查看频率（0–100）。高价值分享与提问可越过积累阈值；0 关闭环境搭话，不影响明确点名和同人续聊。",
+    "type": "int", "default": 70
+  },
+  "initiative": {
+    "description": "主动参与意愿（0–100）。越高越愿意贡献新话头，0 关闭主动搭话。与观察频率独立。",
+    "type": "int", "default": 60
+  },
+  "planner_mode": {
+    "description": "行为判断：local 用本地评分；llm 用轻量聊天模型；decision 使用 AstrBot 判断提供商。后两项需指定提供商，会增加调用。",
+    "type": "string", "options": ["local", "llm", "decision"], "default": "local"
+  },
+  "planner_provider_id": {
+    "description": "专用于判断的完整提供商 ID。llm 填聊天提供商；decision 填判断提供商。留空时不调用，不自动降级。",
     "type": "string", "default": ""
   },
+  "planner_hourly_limit": {
+    "description": "每群滚动一小时内最多判断请求数（0–120，含模糊续聊、失败和放弃）。",
+    "type": "int", "default": 12
+  },
+  "planner_timeout_seconds": {
+    "description": "判断超时秒数（2–30）。超时不追发、不切其他提供商。",
+    "type": "int", "default": 8
+  },
+  "chime_provider_id": {
+    "description": "主动搭话正文的完整模型 ID。留空不主动生成；同人免 @ 追问复用当前会话，不受此项影响。",
+    "type": "string", "default": "", "_special": "select_provider"
+  },
+  "allow_independent_chime": {
+    "description": "明确允许主动搭话单独使用上方模型。关闭时若与会话主模型不一致，暂不搭话并在观测台提示。",
+    "type": "bool", "default": false
+  },
   "chime_cooldown_seconds": {
-    "description": "同群两次冷场生成至少间隔秒数（最低300）",
+    "description": "同群两次主动起草至少间隔秒数（最低 60）；明确点名和同人追问不受此间隔限制。",
     "type": "int", "default": 720
   },
   "chime_hourly_limit": {
-    "description": "每群每小时冷场生成上限，跳过或失败也计入。0 关闭。",
+    "description": "每群滚动一小时的主动起草上限（0–20）。起草后放弃或失败也计入。0 关闭。",
     "type": "int", "default": 2
   },
   "enable_auto_router": {
@@ -56,15 +92,51 @@
     "type": "int",
     "default": 4
   },
+  "lore_inject_max_chars": {
+    "description": "单轮前置注入卡丘设定的总字数上限，0 不限。最相关的一块始终完整保留。",
+    "type": "int", "default": 2000
+  },
+  "lore_search_max_chars": {
+    "description": "卡丘设定工具单次返回的总字数上限，0 不限。同一条消息里已经给过的设定块不再重复返回。",
+    "type": "int", "default": 2200
+  },
+  "lore_search_limit": {
+    "description": "每条消息最多检索卡丘设定几次（至少 1）。用完后提示模型直接用已有内容回答。",
+    "type": "int", "default": 3
+  },
   "enable_group_memory": {
     "description": "启用三层群聊滚动话题摘要与群友印象档案引擎",
     "type": "bool",
     "default": true
   },
+  "learn_glossary": {
+    "description": "在群摘要中整理本群黑话，只在相关对话中解释词义，不学习说话语气，不额外请求模型。",
+    "type": "bool", "default": true
+  },
   "hot_window_messages": {
     "description": "当轮保留的最近鲜活原始群消息条数",
     "type": "int",
     "default": 25
+  },
+  "group_context_max_chars": {
+    "description": "注入的群聊背景总字数上限，0 不限。超出时先舍弃较早发言的速览和旧便签。",
+    "type": "int", "default": 4000
+  },
+  "light_hot_window_messages": {
+    "description": "闲聊和续聊时保留的最近群消息条数（至少 5）。问到群里在聊什么时仍按完整条数注入。",
+    "type": "int", "default": 15
+  },
+  "light_rolling_digests": {
+    "description": "闲聊和续聊时注入的滚动话题摘要段数",
+    "type": "int", "default": 2
+  },
+  "light_context_max_chars": {
+    "description": "闲聊和续聊时群聊背景的总字数上限，0 不限",
+    "type": "int", "default": 2000
+  },
+  "tool_history_chars": {
+    "description": "以往轮次的工具结果和长引用在会话历史里保留的字数，0 不折叠。同一人接着追问时，上一轮暂时保持完整。",
+    "type": "int", "default": 200
   },
   "digest_batch_size": {
     "description": "后台异步触发一次群话题摘要与群友档案更新的累积消息条数",

@@ -1,0 +1,215 @@
+"""Bounded, in-process counters. Only counts and fixed labels leave the bot."""
+
+from __future__ import annotations
+
+import time
+from collections import Counter, OrderedDict, deque
+from dataclasses import dataclass, field
+
+PLUGIN = "astrbot_plugin_xiaohui_core"
+VERSION = "v0.5.3"
+
+STAGE = {
+    "views": "观察",
+    "planner": "判断",
+    "requests": "起草",
+    "posted": "已搭话",
+    "direct": "点名回复",
+    "followups": "续聊",
+    "greetings": "问候",
+    "muted": "静默",
+    "cancelled": "撤销",
+    "skipped": "旁听",
+    "repeat": "去重",
+    "search": "搜索",
+    "vision": "识图",
+    "digest_ok": "记忆更新",
+    "digest_failed": "摘要未完成",
+}
+REASON = {
+    "life": "生活分享",
+    "care": "关心近况",
+    "game": "约游戏",
+    "share": "图文分享",
+    "unanswered": "等人回答",
+    "bridge": "话题交错",
+    "fade": "话题积累",
+    "busy": "热聊插话",
+    "praise": "夸奖或接梗",
+    "clarify": "继续追问",
+    "quiet": "静默期",
+    "mute": "要求安静",
+    "pause": "等对方说完",
+    "superseded": "后续消息已到",
+    "duplicate": "重复追问",
+    "cooldown": "发言冷却",
+    "budget": "主动次数上限",
+    "planner_limit": "判断次数上限",
+    "no_provider": "未配置搭话模型",
+    "not_allowed": "会话或权限变化",
+    "stale": "上下文已变化",
+    "planner_unavailable": "判断服务未配置",
+    "planner_error": "判断失败",
+    "pass": "保持旁听",
+    "echo": "内容过于相似",
+    "skip": "没有合适的接法",
+    "error": "请求未完成",
+    "timeout": "超时",
+    "invalid": "格式无效",
+    "no_tool": "无可用搜索工具",
+    "hit": "获取到摘录",
+    "miss": "没有可用证据",
+    "no_caption": "图注缺失",
+    "no_context": "缺少会话上下文",
+    "low_value": "内容不足",
+    "other": "在回复别人",
+    "soft": "轻量判断",
+    "decision": "判断提供商",
+    "llm": "轻量模型",
+    "answered": "已有回应",
+    "empty": "没有结果",
+    "unavailable": "服务不可用",
+    "denied": "权限不足",
+    "unrelated": "结果与问题不符",
+    "irrelevant": "结果与问题不符",
+    "no_results": "没有结果",
+    "forbidden": "服务拒绝访问",
+    "blocked": "访问受限",
+    "inactive": "工具未启用",
+    "missing": "未注册工具",
+    "no_subject": "缺少搜索对象",
+    "tool_error": "工具报错",
+    "parse": "返回格式不符",
+    "sticker": "纯表情",
+    "misconfigured": "搭话与主模型不一致",
+    "malformed": "无法解析结果",
+    "quota": "搜索免费额度耗尽",
+    "rate_limit": "搜索临时限流",
+    "unauthorized": "鉴权失败",
+    "unsafe": "未发起外部查询",
+    "stopped": "会话已中止",
+    "runtime": "执行接口不可用",
+}
+
+
+@dataclass
+class Metrics:
+    counts: Counter = field(default_factory=Counter)
+    reasons: Counter = field(default_factory=Counter)
+    modes: Counter = field(default_factory=Counter)
+    events: deque = field(default_factory=lambda: deque(maxlen=48))
+    hours: dict = field(default_factory=dict)
+
+
+class Observatory:
+    def __init__(self):
+        self.start = time.monotonic()
+        self.groups: OrderedDict[str, Metrics] = OrderedDict()
+
+    def group(self, umo: str) -> Metrics:
+        if umo not in self.groups:
+            if len(self.groups) >= 128:
+                self.groups.popitem(last=False)
+            self.groups[umo] = Metrics()
+        return self.groups[umo]
+
+    def record(self, umo: str, stage: str, reason: str = "") -> None:
+        group = self.group(umo)
+        group.counts[stage] += 1
+        now = int(time.time())
+        if stage in ("observed", "posted"):
+            hour = now // 3600 * 3600
+            group.hours.setdefault(hour, Counter())[stage] += 1
+            while len(group.hours) > 24:
+                del group.hours[min(group.hours)]
+        if stage in STAGE:
+            label = REASON.get(reason, STAGE[stage])
+            if stage in ("skipped", "cancelled", "repeat", "muted"):
+                group.reasons[label] += 1
+            group.events.appendleft({"at": now, "stage": STAGE[stage], "reason": label})
+
+    def mode(self, umo, mode):
+        if mode in ("casual", "lore", "assistant"):
+            self.group(umo).modes[mode] += 1
+
+    def snapshot(self, plugin) -> dict:
+        now = int(time.time())
+        rows = []
+        for i, (umo, group) in enumerate(self.groups.items(), 1):
+            search = plugin.search_stats.get(umo, {})
+            counts = {k: group.counts[k] for k in (*STAGE, "observed")}
+            outcomes = Counter(
+                {k: search.get(k, 0) for k in ("attempts", "hits", "miss")}
+            )
+            for key, value in search.items():
+                if key in {
+                    "missing",
+                    "inactive",
+                    "stopped",
+                    "runtime",
+                    "malformed",
+                    "quota",
+                    "rate_limit",
+                    "unauthorized",
+                    "forbidden",
+                    "timeout",
+                    "denied",
+                    "error",
+                    "empty",
+                    "irrelevant",
+                    "unsafe",
+                }:
+                    outcomes[REASON[key]] += value
+            rows.append(
+                {
+                    "label": f"群 {i}",
+                    "counts": counts,
+                    "reasons": dict(group.reasons),
+                    "modes": dict(group.modes),
+                    "search": dict(outcomes),
+                    "images": {
+                        k: plugin.picture_stats.get(umo, {}).get(k, 0)
+                        for k in ("seen", "caption", "follow", "targeted", "failed")
+                    },
+                    "tokens": {
+                        k: plugin.reply_usage.get(umo, {}).get(k, 0)
+                        for k in ("input_other", "input_cached", "output")
+                    },
+                    "events": list(group.events),
+                    "hours": [
+                        {
+                            "at": h,
+                            "observed": group.hours.get(h, {}).get("observed", 0),
+                            "posted": group.hours.get(h, {}).get("posted", 0),
+                        }
+                        for h in range(now // 3600 * 3600 - 23 * 3600, now + 1, 3600)
+                    ],
+                }
+            )
+        planner = plugin.social.planner
+        return {
+            "version": VERSION,
+            "now": now,
+            "uptime_s": int(time.monotonic() - self.start),
+            "settings": {
+                "planner_mode": planner.mode,
+                "planner_ready": planner.ready,
+                "smart_participation": bool(plugin.cfg.get("smart_participation")),
+                "caption_only": bool(plugin.cfg.get("caption_only")),
+                "search_enabled": bool(plugin.cfg.get("enable_anysearch")),
+                "search_available": search_available(plugin.context),
+            },
+            "groups": rows,
+        }
+
+
+def search_available(context) -> bool:
+    """Global availability only. Each request still checks its own permissions."""
+    try:
+        star = context.get_registered_star("astrbot_plugin_anysearch")
+        if not star or not star.activated:
+            return False
+        tool = context.get_llm_tool_manager().get_func("anysearch_search")
+        return bool(tool and tool.active)
+    except (AttributeError, LookupError):
+        return False

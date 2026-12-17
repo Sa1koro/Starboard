@@ -1,0 +1,504 @@
+"""Replay the installed ZIP through AstrBot's group handlers, without network I/O."""
+
+import importlib
+import json
+import re
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from types import ModuleType
+from types import SimpleNamespace as NS
+from unittest.mock import AsyncMock, Mock, patch
+
+from tools.package_plugin import PLUGIN_ID, build
+
+
+class Event:
+    unified_msg_origin = "demo:GroupMessage:room"
+    session_id = "room"
+    result = None
+    block = False
+
+    def __init__(self, comp, text, *other, mid="msg", direct=False, sender="one"):
+        self.chain = [comp.Plain(text=text), *other]
+        self.message_str = text
+        self.message_obj = NS(message_id=mid)
+        self.is_at_or_wake_command = direct
+        self.sender = sender
+        self.extra = {}
+
+    def get_group_id(self):
+        return "room"
+
+    def get_sender_id(self):
+        return self.sender
+
+    def get_sender_name(self):
+        return self.sender
+
+    def get_self_id(self):
+        return "bot"
+
+    def get_messages(self):
+        return self.chain
+
+    def get_result(self):
+        return self.result
+
+    def is_stopped(self):
+        return False
+
+    def get_extra(self, key, default=None):
+        return self.extra.get(key, default)
+
+    def set_extra(self, key, value):
+        self.extra[key] = value
+
+    def should_call_llm(self, value):
+        self.block = value
+
+    def request_llm(self, **kw):
+        return NS(
+            **kw,
+            contexts=[],
+            extra_user_content_parts=[],
+            system_prompt="",
+            image_urls=[],
+            func_tool=None,
+        )
+
+    def plain_result(self, text):
+        return text
+
+
+def guidance(req):
+    """The instructions of this turn. They are the last text of the current message."""
+    last = [p for p in req.extra_user_content_parts if p["type"] == "text"][-1]
+    assert last["_no_save"] and last["text"].startswith("<turn_guidance>")
+    return last["text"]
+
+
+class Filters:
+    EventMessageType = NS(GROUP_MESSAGE=1)
+    PermissionType = NS(ADMIN=1)
+
+    def __getattr__(self, k):
+        return lambda *a, **kw: lambda handler: handler
+
+
+class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.folder.cleanup)
+        target = Path(cls.folder.name)
+        with zipfile.ZipFile(build(target)) as z:
+            z.extractall(target)
+        cls.config = json.loads(
+            (target / PLUGIN_ID / "_conf_schema.json").read_text("utf8")
+        )
+
+    def setUp(self):
+        work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(sys.modules))
+        self.enterContext(patch.object(sys, "path", [self.folder.name, *sys.path]))
+        for key in list(sys.modules):
+            if key.startswith((PLUGIN_ID, "astrbot.")):
+                del sys.modules[key]
+
+        def module(name, **kw):
+            m = ModuleType(name)
+            m.__path__ = []
+            vars(m).update(kw)
+            sys.modules[name] = m
+            if "." in name:
+                parent, attr = name.rsplit(".", 1)
+                setattr(sys.modules[parent], attr, m)
+            return m
+
+        module("astrbot")
+        module("astrbot.api", logger=Mock(), AstrBotConfig=dict)
+        self.comp = module("astrbot.api.message_components")
+        for k in ("Plain", "At", "AtAll", "Face", "Json", "Nodes", "Image", "Reply"):
+            setattr(self.comp, k, type(k, (NS,), {}))
+        module("astrbot.api.provider", LLMResponse=NS, ProviderRequest=NS)
+        module(
+            "astrbot.api.star",
+            Star=type(
+                "Star",
+                (),
+                {"__init__": lambda self, ctx: setattr(self, "context", ctx)},
+            ),
+            Context=object,
+            StarTools=NS(get_data_dir=lambda _: work),
+        )
+        module("astrbot.api.web", json_response=lambda data: data)
+        module("astrbot.api.event", filter=Filters(), AstrMessageEvent=Event)
+        module("astrbot.core")
+        module("astrbot.core.star")
+        self.restrictions = AsyncMock(return_value={})
+        module("astrbot.core.session_overrides", get_overrides=self.restrictions)
+        self.cfg = {k: v["default"] for k, v in self.config.items()}
+        self.cfg.update(
+            smart_participation=True,
+            chime_provider_id="draft",
+            enable_anysearch=True,
+            caption_only=True,
+        )
+        self.botcfg = {
+            "provider_settings": {
+                "enable": True,
+                "default_image_caption_provider_id": "eyes",
+            },
+            "provider_ltm_settings": {
+                "active_reply": {
+                    "enable": True,
+                    "method": "possibility_reply",
+                    "possibility_reply": 0,
+                    "whitelist": ["room"],
+                }
+            },
+        }
+        self.native = NS(raw_records={}, _record_ids={})
+        self.ctx = NS(
+            register_web_api=Mock(),
+            get_config=lambda umo: self.botcfg,
+            get_current_chat_provider_id=AsyncMock(return_value="chat"),
+            conversation_manager=NS(
+                get_curr_conversation_id=AsyncMock(return_value="dialogue"),
+                get_conversation=AsyncMock(return_value=NS(cid="dialogue")),
+            ),
+            get_registered_star=lambda name: (
+                NS(star_cls=NS(group_chat_context=self.native))
+                if name == "astrbot"
+                else None
+            ),
+            llm_generate=AsyncMock(
+                return_value=NS(completion_text="那望远镜今晚归谁保管呀？")
+            ),
+        )
+        lib = importlib.import_module(f"{PLUGIN_ID}.main")
+        self.app = lib.XiaohuiCorePlugin(self.ctx, self.cfg)
+        self.addAsyncCleanup(self.app.terminate)
+
+    def ev(self, *a, **kw):
+        return Event(self.comp, *a, **kw)
+
+    async def receive(self, e):
+        await self.app.read_room(e)
+        await self.app.observe_group_message(e)
+
+    async def direct(self, e, answer):
+        await self.receive(e)
+        self.assertFalse([s async for s in self.app.maybe_join(e)])
+        req = e.request_llm(prompt=e.message_str, conversation=NS(cid="dialogue"))
+        await self.app.on_llm_request(e, req)
+        e.result = NS(chain=[self.comp.Plain(text=answer)], is_llm_result=lambda: True)
+        await self.app.remember_speech(e)
+        return req
+
+    async def test_quoted_image_search_followup_and_retry(self):
+        source = self.ev(
+            "", self.comp.Image(file="not-a-local-path"), mid="image", sender="two"
+        )
+        u = source.unified_msg_origin
+        self.native._record_ids[u] = ["right"]
+        self.native.raw_records[u] = [
+            "[sender/10:00:00]: [Image: 核电站 东2 仿星 四选三]"
+        ]
+        source.set_extra("_group_context_record_id", "right")
+        await self.receive(source)
+        self.assertGreater(source.get_extra("_xh_decision").delay, 0)
+        reply = self.ev(
+            "这个对吗",
+            self.comp.Reply(id="image", sender_id="two", chain=[]),
+            self.comp.At(qq="bot"),
+            direct=True,
+        )
+        req = await self.direct(reply, "图上说核电站东2和仿星互斥。")
+        self.assertTrue(source.get_extra("_xh_gate").is_set())
+        self.assertIn("四选三", str(req.extra_user_content_parts))
+        self.assertNotIn("未取得", str(req.extra_user_content_parts))
+        self.assertIn("邀请", guidance(req))
+        q = "去搜刷新机制数据进行对比"
+        next_msg = self.ev(q, mid="next")
+        await self.receive(next_msg)
+        flow = self.app.maybe_join(next_msg)
+        turn = await anext(flow)
+        self.assertEqual(turn.conversation.cid, "dialogue")
+        await self.app.on_llm_request(next_msg, turn)
+        self.assertEqual(next_msg.get_extra("_xh_search_reason"), "missing")
+        self.assertIn("没有可用的搜索工具", guidance(turn))
+        dup = self.ev(q, self.comp.Reply(id="x", sender_id="bot"), direct=True)
+        await self.receive(dup)
+        self.assertTrue(dup.block)
+        next_msg.result = NS(
+            chain=[self.comp.Plain(text="这次没查到。")],
+            is_llm_result=lambda: False,
+            result_content_type=NS(name="STREAMING_FINISH"),
+        )
+        self.assertFalse([r async for r in flow])
+        await self.app.on_decorating_result(next_msg)
+        self.assertEqual(self.app.social.windows[u].remaining, 1)
+        self.assertEqual(self.app.metrics.group(u).counts["followups"], 1)
+        self.ctx.llm_generate.assert_not_awaited()
+
+    async def test_story_reaction_and_night_banter(self):
+        original = self.ev(
+            "星庇所屋顶是最佳天文观测点吗", self.comp.At(qq="bot"), direct=True
+        )
+        req = await self.direct(original, "屋顶是第二好的，前辈。")
+        self.assertEqual(original.get_extra("_xiaohui_turn_mode"), "lore")
+        self.assertIn("第二好", guidance(req))
+        follow = self.ev("终于成为满级卡拉彼丘世界观考古专家了😭", mid="next")
+        await self.receive(follow)
+        replies = [v async for v in self.app.maybe_join(follow)]
+        self.assertEqual(len(replies), 1)
+        await self.app.on_llm_request(follow, replies[0])
+        self.assertIn("守护最好的卡丘", guidance(replies[0]))
+        self.assertEqual(follow.get_extra("_xiaohui_turn_mode"), "casual")
+        night = self.ev("晚上想和我干什么", self.comp.At(qq="bot"), direct=True)
+        self.app.social.rooms[night.unified_msg_origin].theme_until = 0
+        req = await self.direct(night, "一起去观星吧。")
+        self.assertIn("屋顶观星", guidance(req))
+        req = await self.direct(
+            self.ev("晚上想和我干什么", direct=True), "这回轮到你安排啦。"
+        )
+        self.assertNotIn("屋顶观星", guidance(req))
+
+    async def test_draft_is_not_delivery_and_binding_is_explicit(self):
+        from dataclasses import replace
+
+        e = self.ev("这个片子怎么拍的", mid="share")
+        await self.receive(e)
+        e.set_extra("_xh_decision", replace(e.get_extra("_xh_decision"), delay=0.001))
+        self.assertFalse([a async for a in self.app.maybe_join(e)])
+        self.ctx.llm_generate.assert_not_called()
+        self.app.cfg["allow_independent_chime"] = True
+        e = self.ev("这张风景图在哪里拍的", mid="share2")
+        await self.receive(e)
+        e.set_extra("_xh_decision", replace(e.get_extra("_xh_decision"), delay=0.001))
+        result = [a async for a in self.app.maybe_join(e)]
+        self.assertEqual(len(result), 1)
+        self.assertEqual(
+            self.ctx.llm_generate.await_args.kwargs["chat_provider_id"], "draft"
+        )
+        data = await self.app.get_observatory()
+        self.assertEqual(data["groups"][0]["counts"]["requests"], 1)
+        self.assertEqual(data["groups"][0]["counts"]["posted"], 0)
+        e.result = NS(
+            chain=[self.comp.Plain(text=result[0])], is_llm_result=lambda: False
+        )
+        await self.app.remember_speech(e)
+        snapshot = await self.app.get_observatory()
+        self.assertEqual(snapshot["groups"][0]["counts"]["posted"], 1)
+        self.assertNotIn("风景图", str(snapshot))
+        self.assertNotIn(e.unified_msg_origin, str(snapshot))
+        self.assertFalse(self.app.social.windows)
+
+    async def test_planner_superseded_and_late_image(self):
+        from dataclasses import replace
+
+        self.app.social.planner.mode = "llm"
+        self.app.social.planner.provider = "tiny"
+        self.app.cfg["allow_independent_chime"] = True
+        photo = self.ev("", self.comp.Image(file="no"), mid="old")
+        await self.app.read_room(photo)
+        new = self.ev("我想知道这次什么时候开放")
+        await self.receive(new)
+        self.app.social.observe_image(photo, "照片：在楼顶搭了一个三脚架")
+        self.assertIsNone(photo.get_extra("_xh_decision"))
+        new.set_extra(
+            "_xh_decision", replace(new.get_extra("_xh_decision"), delay=0.001)
+        )
+
+        async def inject(**kw):
+            await self.app.read_room(self.ev("这周开", sender="two"))
+            return NS(completion_text="ask")
+
+        self.ctx.llm_generate.side_effect = inject
+        self.assertFalse([a async for a in self.app.maybe_join(new)])
+        self.ctx.llm_generate.assert_awaited_once()
+        self.assertEqual(
+            self.ctx.llm_generate.await_args.kwargs["chat_provider_id"], "tiny"
+        )
+
+    async def test_busy_aside_and_sender_supplement(self):
+        from dataclasses import replace
+
+        self.app.cfg["allow_independent_chime"] = True
+        for i in range(5):
+            await self.app.read_room(self.ev("哈哈哈", sender=str(i)))
+        first = self.ev("快看今晚流星雨的延时摄影，比预报还密")
+        await self.app.read_room(first)
+        self.assertTrue(first.get_extra("_xh_decision").busy)
+        second = self.ev("今晚居然有三颗一起划过去")
+        await self.app.read_room(second)
+        self.assertTrue(first.get_extra("_xh_gate").is_set())
+        decision = second.get_extra("_xh_decision")
+        self.assertGreater(decision.delay, 0)
+        second.set_extra("_xh_decision", replace(decision, delay=0.001))
+
+        async def during(**kw):
+            await self.app.read_room(self.ev("今晚的月亮我也拍了", sender="two"))
+            return NS(completion_text="要是能拍到同一颗，拿两边的时间一对就有意思了。")
+
+        self.ctx.llm_generate.side_effect = during
+        with patch("random.random", return_value=0):
+            self.assertTrue([v async for v in self.app.maybe_join(second)])
+        self.assertFalse(self.app.social.pending)
+
+    async def test_wait_and_echo_do_not_send(self):
+        from dataclasses import replace
+
+        self.app.cfg["allow_independent_chime"] = True
+        e = self.ev("新赛季这个模式怎么拿到资格")
+        await self.receive(e)
+        e.set_extra("_xh_decision", replace(e.get_extra("_xh_decision"), delay=0.001))
+        self.ctx.llm_generate.return_value = NS(completion_text=e.message_str + "呢？")
+        self.assertFalse([v async for v in self.app.maybe_join(e)])
+        counts = self.app.metrics.group(e.unified_msg_origin).counts
+        self.assertEqual(counts["repeat"], 1)
+        self.assertEqual(counts["posted"], 0)
+
+    async def test_background_digest_records_supported_glossary_without_extra_calls(
+        self,
+    ):
+        e = self.ev("测试")
+        for _ in range(15):
+            self.app.memory.record_message(
+                e.unified_msg_origin, "one", "one", "天台局就是晚饭后组队观星"
+            )
+        self.ctx.llm_generate.return_value = NS(
+            completion_text=json.dumps(
+                {
+                    "topic_digest": "约了晚上的观星活动",
+                    "member_notes": [],
+                    "glossary": [{"term": "天台局", "meaning": "晚饭后组队观星"}],
+                },
+                ensure_ascii=False,
+            )
+        )
+        await self.app._run_background_digest(e, 15)
+        self.ctx.llm_generate.assert_awaited_once()
+        self.assertIn("天台局", self.app._glossary(e.unified_msg_origin, "来天台局吗"))
+        req = await self.direct(self.ev("天台局还有空位吗", direct=True), "还有！")
+        self.assertIn("不模仿", str(req.extra_user_content_parts))
+        self.assertNotIn("晚饭后组队观星", guidance(req))
+
+    async def test_short_retry_and_missing_provider(self):
+        e = self.ev("你说呢", direct=True)
+        await self.direct(e, "要不试试这个？")
+        query = self.ev("然后呢", mid="2")
+        await self.receive(query)
+        gen = self.app.maybe_join(query)
+        self.assertEqual((await anext(gen)).prompt, "然后呢")
+        repeated = self.ev("然后呢？", direct=True, mid="3")
+        await self.receive(repeated)
+        self.assertTrue(repeated.block)
+        await gen.aclose()
+        self.assertFalse(self.app.social.inflight)
+        await self.direct(self.ev("今晚呢", direct=True), "嗯？")
+        self.ctx.get_current_chat_provider_id.side_effect = LookupError("unavailable")
+        query = self.ev("然后呢", mid="4")
+        await self.receive(query)
+        self.assertFalse([v async for v in self.app.maybe_join(query)])
+        self.ctx.llm_generate.assert_not_awaited()
+
+    async def test_no_paid_work_when_session_disallows_or_memory_off(self):
+        e = self.ev("测试")
+        self.restrictions.return_value = {"provider_settings.enable": False}
+        await self.app._run_background_digest(e, 40)
+        self.ctx.llm_generate.assert_not_called()
+        self.app.cfg["enable_group_memory"] = False
+        self.assertIn("未开启", await self.app.recall_group_memory(e, "测试"))
+        self.assertIn("未开启", (await anext(self.app.cmd_digest(e))))
+        out = await anext(self.app.cmd_status(e))
+        self.assertIn(f"离线设定块：{self.app.lore_db.chunk_count} 条", out)
+        metadata = (Path(self.folder.name) / PLUGIN_ID / "metadata.yaml").read_text("utf8")
+        self.assertIn(re.search(r"^version:\s+(\S+)", metadata, re.M)[1], out)
+        self.ctx.register_web_api.assert_called_once()
+
+    async def ask(self, text, *other, sender="one", contexts=(), room=""):
+        e = self.ev(text, *other, direct=True, sender=sender)
+        req = e.request_llm(prompt=text, conversation=NS(cid="dialogue"))
+        req.system_prompt = "人格"
+        req.contexts = list(contexts)
+        if room:
+            req.extra_user_content_parts = [{"type": "text", "text": room}]
+        await self.app.on_llm_request(e, req)
+        return e, req
+
+    async def test_system_prompt_never_changes_between_turns(self):
+        turns = {}
+        for text, other in (
+            ("哈哈哈笑死", ()),
+            ("星绘的主动技能觉醒三是什么效果", ()),
+            ("请问 nginx 反代报错 502 怎么排查", ()),
+            ("图里那个角色是谁", ()),
+            ("这个对吗", (self.comp.Image(file="no"),)),
+        ):
+            e, req = await self.ask(text, *other)
+            turns[e.get_extra("_xiaohui_turn_mode")] = guidance(req)
+            self.assertTrue(all(p["_no_save"] for p in req.extra_user_content_parts))
+            self.assertEqual(req.prompt, text)
+            turns.setdefault("system", set()).add(req.system_prompt)
+        self.assertEqual(set(turns), {"casual", "lore", "assistant", "system"})
+        (system,) = turns["system"]
+        self.assertTrue(system.startswith("人格\n\n"))
+        self.assertIn("临时护甲等量的护甲值", turns["lore"])
+        self.app.cfg["enable_auto_router"] = False
+        _, req = await self.ask("图里那个角色是谁", sender="two")
+        self.assertEqual(req.system_prompt, system)
+        self.assertIn("没有明确关联的图片", guidance(req))
+
+    async def test_lookup_tool_adds_only_new_passages_and_stops(self):
+        e, req = await self.ask("星绘主动技能觉醒三怎么点")
+        seen = guidance(req)
+        self.assertLess(len(seen), 2000 + 700)
+        for query in ("星绘 主动技能 觉醒", "星绘 大招 数值", "星绘 战术技能 数值"):
+            text = await self.app.search_strinova_wiki(e, query)
+            self.assertLessEqual(len(text), 2200 + 10)
+            for passage in text.split("\n\n"):
+                self.assertNotIn(passage, seen)
+            seen += text
+        self.assertIn("星空之门", seen)
+        self.assertIn("不要再次回想", await self.app.search_strinova_wiki(e, "星绘 剧情"))
+        other, _ = await self.ask("早呀")
+        first = await self.app.search_strinova_wiki(other, "崩溃症")
+        self.assertIn("星绘的个人诊疗笔记", first)
+        self.assertIn("上文都有了", await self.app.search_strinova_wiki(other, "崩溃症"))
+        self.assertIn("暂无", await self.app.search_strinova_wiki(other, "qwxv"))
+
+    async def test_old_tool_results_stay_whole_only_for_a_direct_followup(self):
+        call = {"id": "c1", "type": "function", "function": {"name": "t", "arguments": "{}"}}
+        history = [
+            {"role": "user", "content": "查一下"},
+            {"role": "assistant", "content": "", "tool_calls": [call]},
+            {"role": "tool", "tool_call_id": "c1", "content": "详情" * 900},
+            {"role": "assistant", "content": "查到了。"},
+        ]
+        _, req = await self.ask("早", contexts=history, sender="one")
+        self.assertIn("原长 1800 字", req.contexts[2]["content"])
+        _, req = await self.ask("那第二条呢", contexts=history, sender="one")
+        self.assertEqual(req.contexts, history)
+        _, req = await self.ask("晚上吃什么", contexts=history, sender="two")
+        self.assertEqual(req.contexts[2]["tool_call_id"], "c1")
+        self.assertLess(len(req.contexts[2]["content"]), 240)
+
+    async def test_banter_sees_less_of_the_room_than_a_recap(self):
+        lines = "\n".join(f"[u{i % 9}/10:00:{i:02d}]: 第{i}条消息" for i in range(40))
+        room = (
+            "<system_reminder>You are in a group chat. Belows are group chat context after "
+            f"your last reply:\n--- BEGIN CONTEXT---\n{lines}\n--- END CONTEXT ---\n</system_reminder>"
+        )
+        _, req = await self.ask("哈哈哈笑死", room=room)
+        light = req.extra_user_content_parts[0]["text"]
+        self.assertIn("（最新 15 条）", light)
+        _, req = await self.ask("你们刚才在聊啥", room=room)
+        full = req.extra_user_content_parts[0]["text"]
+        self.assertIn("（最新 25 条）", full)
+        self.assertIn("第39条消息", light)
+        self.assertLess(len(light), len(full))

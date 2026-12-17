@@ -67,11 +67,15 @@ class RoomTests(unittest.TestCase):
             "下班回来好累",
             "我想吃火锅了",
             "有没有人一起去看星星",
-            "有人在吗？",
         ):
             self.assertGreaterEqual(
                 Room().observe(text, "a", 1, roll=0).delay, 60, text
             )
+        # A question need not go unanswered for a whole minute.
+        for text in ("有人在吗？", "这期CP到底搬去哪里了"):
+            d = Room().observe(text, "a", 1, roll=0)
+            self.assertEqual(d.action, "unanswered")
+            self.assertTrue(8 <= d.delay <= 28)
         self.assertEqual(
             Room().observe("哈哈哈哈", "a", 1, direct=True, quoted_bot=True).action,
             "nod",
@@ -89,8 +93,8 @@ class RoomTests(unittest.TestCase):
             d = r.observe(text, str(i % 2), i, roll=0)
         self.assertEqual(d.action, "bridge")
         self.assertEqual(len(d.threads), 2)
-        self.assertIn("我还在上班", r.prompt(d, 150))
-        self.assertGreater(d.delay, 120)
+        self.assertIn("我还在上班", r.prompt(d, 30))
+        self.assertTrue(12 <= d.delay <= 40)
         for i in range(8):
             r.observe("上班真开心", str(i % 3), i + 4, roll=1)
         self.assertEqual(r.observe("我刚下班", "b", 12, roll=0.1).action, "listen")

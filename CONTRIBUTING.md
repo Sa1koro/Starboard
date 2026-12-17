@@ -13,6 +13,7 @@
 | 公开信息查证 | `xiaohui/retrieval.py` | 测试正常结果、空结果、权限拒绝、超时和隐私过滤 |
 | 图注与记忆 | `xiaohui/pictures.py`、`xiaohui/memory.py` | 用模拟事件检查图片关联、短期缓存和群隔离 |
 | 卡丘知识更新 | `wiki/notes.json`、`wiki/klbq/`、`wiki/scripts/` | 离线重建，比较查询和数据库内容 |
+| 提示词长度和缓存 | `xiaohui/prompt.py`、`xiaohui/memory.py`、`main.py` | `python tools/audit_token_budget.py` 与旧提交对比；不要把每轮变化的内容写进系统提示 |
 | 打包 | `tools/package_plugin.py` | 新增运行文件时同步维护 `FILES`，解压到空目录验证 |
 
 ## 本地检查
