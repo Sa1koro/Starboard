@@ -274,6 +274,9 @@ class StrinovaLoreDB:
             query = re.sub(r"你们?(?:家|那[里儿边]?|这[里儿边])", " 星庇所 ", query)
         # Common question fragments otherwise swamp rarer names in dialogue.
         query = re.sub(r"为?什么|怎么|发生|有没有|是不是|[了过]吗|剧情|故事", " ", query)
+        sky = any(w in query for w in ("观星", "天文观测", "看星星", "望远镜"))
+        if sky:
+            query = query.replace("楼顶", "屋顶")
         terms = _extract_search_terms(query, anchors)
         scored = []
         for row in self._passages:
@@ -287,6 +290,9 @@ class StrinovaLoreDB:
                 continue
             text = content.lower()
             score = 5 * coverage + sum(min(len(term), 4) for term in terms if term in text)
+            if sky:
+                # Place names often outnumber the sparse dialogue about an activity.
+                score += 6 * sum(w in text for w in ("观星", "天文观测", "看星星", "屋顶"))
             if inpatient:
                 score += 3 * sum(word in text for word in CARE_TERMS)
             if score or season or episode:

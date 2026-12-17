@@ -28,7 +28,7 @@ _QUOTED = re.compile(
 _ASK = re.compile(
     r"[?？]|什么|怎么|为啥|为什么|哪[个位张里]|是谁|是啥|看看|看下|辨认|识别|分析|描述|解读|翻译|帮我看|认得|能看|读图|吗$"
 )
-_FAILURE = "[本轮未取得这张图的有效描述。请说明看不清，请对方重新引用或发送清晰图片，不要猜测。]"
+_FAILURE = "[未取得这张图的有效描述。说明具体哪部分没读到，别猜；对方重发过就不要再要求重复发同一张。]"
 _AMBIGUOUS = "[有多张图片，无法确定所指。请对方单独引用或重发目标图片，不要任选一张。]"
 _NOTICES = {
     "[Image Captioning Failed]",
@@ -301,7 +301,10 @@ class VisionBridge:
             and active
             and pic.refs
             and not text.startswith("/")
-            and (DETAIL_QUERY.search(text) or (not caption and _ASK.search(text)))
+            and (
+                DETAIL_QUERY.search(text)
+                or (not caption and (turn.images or turn.quoted or _ASK.search(text)))
+            )
         ):
             try:
                 fresh = await asyncio.wait_for(

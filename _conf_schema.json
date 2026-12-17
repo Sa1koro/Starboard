@@ -16,7 +16,7 @@
     "type": "bool", "default": true
   },
   "smart_participation": {
-    "description": "察言观色（仅原生主动回复开启、概率为0且白名单明确列出的群）。点名就回应，冷场才考虑搭话。",
+    "description": "启用主动观察、同人续聊和点名问候；仅限框架原生主动回复开启且概率为 0 的白名单群。",
     "type": "bool", "default": false
   },
   "followup_seconds": {
@@ -27,16 +27,44 @@
     "description": "一次明确点名后可连续识别的免 @ 追问次数，最多 3 次，设 0 关闭。",
     "type": "int", "default": 2
   },
-  "chime_provider_id": {
-    "description": "允许冷场搭话的模型 ID，必须与当前对话模型完全一致。空值禁用主动生成，不影响本地点名问候。",
+  "observation_rate": {
+    "description": "群聊查看频率（0–100）。高价值分享与提问可越过积累阈值；0 关闭环境搭话，不影响明确点名和同人续聊。",
+    "type": "int", "default": 70
+  },
+  "initiative": {
+    "description": "主动参与意愿（0–100）。越高越愿意贡献新话头，0 关闭主动搭话。与观察频率独立。",
+    "type": "int", "default": 60
+  },
+  "planner_mode": {
+    "description": "行为判断：local 用本地评分；llm 用轻量聊天模型；decision 使用 AstrBot 判断提供商。后两项需指定提供商，会增加调用。",
+    "type": "string", "options": ["local", "llm", "decision"], "default": "local"
+  },
+  "planner_provider_id": {
+    "description": "专用于判断的完整提供商 ID。llm 填聊天提供商；decision 填判断提供商。留空时不调用，不自动降级。",
     "type": "string", "default": ""
   },
+  "planner_hourly_limit": {
+    "description": "每群滚动一小时内最多判断请求数（0–120，含模糊续聊、失败和放弃）。",
+    "type": "int", "default": 12
+  },
+  "planner_timeout_seconds": {
+    "description": "判断超时秒数（2–30）。超时不追发、不切其他提供商。",
+    "type": "int", "default": 8
+  },
+  "chime_provider_id": {
+    "description": "主动搭话正文的完整模型 ID。留空不主动生成；同人免 @ 追问复用当前会话，不受此项影响。",
+    "type": "string", "default": "", "_special": "select_provider"
+  },
+  "allow_independent_chime": {
+    "description": "明确允许主动搭话单独使用上方模型。关闭时若与会话主模型不一致，暂不搭话并在观测台提示。",
+    "type": "bool", "default": false
+  },
   "chime_cooldown_seconds": {
-    "description": "同群两次冷场生成至少间隔秒数（最低300）",
+    "description": "同群两次主动起草至少间隔秒数（最低 60）；明确点名和同人追问不受此间隔限制。",
     "type": "int", "default": 720
   },
   "chime_hourly_limit": {
-    "description": "每群每小时冷场生成上限，跳过或失败也计入。0 关闭。",
+    "description": "每群滚动一小时的主动起草上限（0–20）。起草后放弃或失败也计入。0 关闭。",
     "type": "int", "default": 2
   },
   "enable_auto_router": {
@@ -68,6 +96,10 @@
     "description": "启用三层群聊滚动话题摘要与群友印象档案引擎",
     "type": "bool",
     "default": true
+  },
+  "learn_glossary": {
+    "description": "在群摘要中整理本群黑话，只在相关对话中解释词义，不学习说话语气，不额外请求模型。",
+    "type": "bool", "default": true
   },
   "hot_window_messages": {
     "description": "当轮保留的最近鲜活原始群消息条数",

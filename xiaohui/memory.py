@@ -468,7 +468,7 @@ class GroupMemoryStore:
         digest_text: str,
         member_notes: list[dict[str, str]],
         *,
-        glossary: list[dict[str, str]] = [],
+        glossary: list[dict[str, str]] | None = None,
     ) -> None:
         now = time.time()
         with self._connect() as conn:

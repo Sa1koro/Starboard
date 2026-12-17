@@ -55,6 +55,8 @@ class LoreRankingTests(unittest.TestCase):
                 for hits in self.both_paths(query):
                     self.assertIn("第2赛季", hits[0].splitlines()[0])
                     self.assertTrue("88区" in hits[0] and "科摩斯塔" in hits[0])
+        for hits in self.both_paths("你星庇所楼顶不是号称 88区最佳天文观测点？"):
+            self.assertIn("第二好", hits[0])
         for hits in self.both_paths("星庇所的屋顶是第几好的观星场地？"):
             self.assertIn("星绘/档案馆", hits[0])
             self.assertIn("第二好", hits[0])
