@@ -23,6 +23,7 @@ FILES = (
     "caption_prompt.txt",
     DATABASE,
     "xiaohui/__init__.py",
+    "xiaohui/compat.py",
     "xiaohui/followup.py",
     "xiaohui/lore_db.py",
     "xiaohui/memory.py",

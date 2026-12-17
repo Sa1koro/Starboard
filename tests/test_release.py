@@ -81,6 +81,7 @@ class ReleaseTests(unittest.TestCase):
                         "metadata.yaml",
                         "_conf_schema.json",
                         "persona.json",
+                        "xiaohui/compat.py",
                         "xiaohui/router.py",
                         DATABASE,
                     }

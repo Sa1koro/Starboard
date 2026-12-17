@@ -690,7 +690,7 @@ class XiaohuiCorePlugin(Star):
         searches = self.search_stats[umo]
         usage = self.reply_usage[umo]
         msg = (
-            f"✨ 小绘核心引擎状态 v0.4.1\n"
+            f"✨ 小绘核心引擎状态 v0.4.2\n"
             f"• 本群免 @ 续聊 {room.counters['continued'] if room else 0} 次（重载以来），窗口 {self.social.window_seconds} 秒，最多 {self.social.window_turns} 轮\n"
             f"• 本群 AnySearch 预查：命中 {searches['hits']}，未取得证据 {searches['miss']}\n"
             f"• 重载后本会话最终回复样本 {usage['responses']} 条：输入 {usage['input_other'] + usage['input_cached']}（含缓存 {usage['input_cached']}），输出 {usage['output']}，非完整账单\n"

@@ -2,7 +2,7 @@
 
 > “星庇所的屋顶，可是本地区第二好的观星场地——虽然是我自己自封的啦。”
 
-`Starboard`（星空板）是一个面向《卡拉彼丘》玩家 QQ 群的 AstrBot「星绘」人格插件项目（插件 ID `astrbot_plugin_xiaohui_core`，当前版本 **v0.4.1**，基于 AstrBot 4.29.4 验证）。
+`Starboard`（星空板）是一个面向《卡拉彼丘》玩家 QQ 群的 AstrBot「星绘」人格插件项目（插件 ID `astrbot_plugin_xiaohui_core`，当前版本 **v0.4.2**，支持 AstrBot 4.29.4 和 4.30.x）。
 
 [安装与使用](docs/usage.md) · [架构设计](docs/architecture.md) · [测评与模型对比](docs/evaluation.md) · [命名与设定彩蛋](docs/brand.md) · [更新日志](CHANGELOG.md) · [Wiki 维护](wiki/README.md) · [参与开发](CONTRIBUTING.md)
 
@@ -63,7 +63,7 @@
 
 ## 快速安装
 
-1. 在仓库根目录运行 `python tools/package_plugin.py`（仅需 Python 标准库，随包已附带设定数据库），生成 `dist/astrbot_plugin_xiaohui_core-v0.4.1.zip`。
+1. 在仓库根目录运行 `python tools/package_plugin.py`（仅需 Python 标准库，随包已附带设定数据库），生成 `dist/astrbot_plugin_xiaohui_core-v0.4.2.zip`。
 2. 在 AstrBot 插件管理上传该 ZIP。如果从旧版本升级，插件 ID 保持 `astrbot_plugin_xiaohui_core` 不变，升级前先备份运行数据目录和配置。
 3. 打开 [persona.json](persona.json)，在 AstrBot 人格管理中创建或更新星绘人格（保持 `begin_dialogs` 为空），为目标群聊配置好人格与聊天模型。
 4. 在群里发送 `/xh_status`，确认设定库已加载 `2,090` 条片段；再分别试一句闲聊、一句卡丘技能问题和一句技术提问，观察三态路由计数变化。如需开启免 @ 续聊与冷场搭话，按 [群聊参与设置](docs/usage.md#群聊参与设置) 补齐白名单和 `chime_provider_id`。
@@ -84,7 +84,7 @@ xiaohui/                三态路由、离线设定检索、发言时机、续�
 data/                   随包发布的离线 SQLite 设定库（strinova_lore.sqlite3）
 wiki/                   BWIKI 快照、31 条星绘手工笔记、抓取与知识库重建脚本
 tools/                  发布打包与离线测评汇总脚本
-tests/                  39 项离线回归测试
+tests/                  离线回归测试，含新旧版会话权限和工具调用
 docs/                   使用指南、架构设计、多模型测评与命名彩蛋（brand.md）
 ```
 

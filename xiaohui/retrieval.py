@@ -261,25 +261,18 @@ def compact_hits(raw: str, query: str) -> str:
 
 
 async def run_anysearch(context, event, tool, query):
-    from astrbot.core.astr_agent_context import AgentContextWrapper, AstrAgentContext
-    from astrbot.core.astr_agent_hooks import MAIN_AGENT_HOOKS
-    from astrbot.core.astr_agent_tool_exec import FunctionToolExecutor
-    from astrbot.core.star.session_plugin_manager import SessionPluginManager
+    from .compat import session_allows, tool_runtime
 
-    if not await SessionPluginManager.is_plugin_enabled_for_session(
-        event.unified_msg_origin, "astrbot_plugin_anysearch"
-    ):
+    if not await session_allows(context, event, "astrbot_plugin_anysearch"):
         return ""
-    wrapped = AgentContextWrapper(
-        context=AstrAgentContext(context=context, event=event), tool_call_timeout=12
-    )
+    wrapped, hooks, executor = tool_runtime(context, event)
     args = {"query": query, "max_results": 4}
-    await MAIN_AGENT_HOOKS.on_tool_start(wrapped, tool, args)
+    await hooks.on_tool_start(wrapped, tool, args)
     if event.is_stopped() or args.get("query") != query:
         return ""
     output = []
     last = None
-    async for result in FunctionToolExecutor.execute(
+    async for result in executor.execute(
         tool=tool, run_context=wrapped, **args
     ):
         last = result
@@ -288,7 +281,7 @@ async def run_anysearch(context, event, tool, query):
         for item in getattr(result, "content", None) or []:
             if getattr(item, "type", None) == "text":
                 output.append(item.text)
-    await MAIN_AGENT_HOOKS.on_tool_end(wrapped, tool, args, last)
+    await hooks.on_tool_end(wrapped, tool, args, last)
     if event.is_stopped():
         return ""
     return "\n".join(output)

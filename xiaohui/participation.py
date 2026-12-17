@@ -9,9 +9,8 @@ from dataclasses import replace
 
 import astrbot.api.message_components as Comp
 from astrbot.api import logger
-from astrbot.core.star.session_llm_manager import SessionServiceManager
-from astrbot.core.star.session_plugin_manager import SessionPluginManager
 
+from .compat import session_allows
 from .followup import ReplyWindow
 from .router import sanitize_casual_reply
 from .social import Room, accept_chime, chime_instruction, topic
@@ -144,15 +143,12 @@ class Participation:
             event.set_extra("_xh_gate", gate)
 
     async def allowed(self, event):
-        umo = event.unified_msg_origin
         return (
             self.enabled(event)
             and not event.is_stopped()
             and not event.get_result()
             and not getattr(event, "_has_send_oper", False)
-            and await SessionServiceManager.is_session_enabled(umo)
-            and await SessionServiceManager.is_llm_enabled_for_session(umo)
-            and await SessionPluginManager.is_plugin_enabled_for_session(umo, PLUGIN)
+            and await session_allows(self.context, event, PLUGIN)
         )
 
     def delivered(self, event, text):
