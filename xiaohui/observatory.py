@@ -6,8 +6,10 @@ import time
 from collections import Counter, OrderedDict, deque
 from dataclasses import dataclass, field
 
+from .retrieval import SOURCES, source_label
+
 PLUGIN = "astrbot_plugin_xiaohui_core"
-VERSION = "v0.5.3"
+VERSION = "v0.5.4"
 
 STAGE = {
     "views": "观察",
@@ -187,6 +189,9 @@ class Observatory:
                 }
             )
         planner = plugin.social.planner
+        sources = search_available(
+            plugin.context, plugin.cfg.get("search_sources", list(SOURCES))
+        )
         return {
             "version": VERSION,
             "now": now,
@@ -197,19 +202,30 @@ class Observatory:
                 "smart_participation": bool(plugin.cfg.get("smart_participation")),
                 "caption_only": bool(plugin.cfg.get("caption_only")),
                 "search_enabled": bool(plugin.cfg.get("enable_anysearch")),
-                "search_available": search_available(plugin.context),
+                "search_available": bool(sources),
+                "search_sources": [source_label(name) for name in sources],
             },
             "groups": rows,
         }
 
 
-def search_available(context) -> bool:
-    """Global availability only. Each request still checks its own permissions."""
+def search_available(context, order, umo=None) -> list[str]:
+    """Registered sources in order. Each request still checks its own permissions."""
+    native = ""
     try:
-        star = context.get_registered_star("astrbot_plugin_anysearch")
-        if not star or not star.activated:
-            return False
-        tool = context.get_llm_tool_manager().get_func("anysearch_search")
-        return bool(tool and tool.active)
+        # The host attaches its selected search service per request, not to the registry.
+        cfg = context.get_config(umo=umo).get("provider_settings", {})
+        if cfg.get("web_search"):
+            provider = cfg.get("websearch_provider", "tavily")
+            native = f"web_search_{provider}".removesuffix("_ai_search")
     except (AttributeError, LookupError):
-        return False
+        pass
+    found = []
+    for name in dict.fromkeys(order):
+        try:
+            tool = context.get_llm_tool_manager().get_func(name)
+        except (AttributeError, LookupError):
+            tool = None
+        if name == native or tool and tool.active:
+            found.append(name)
+    return found

@@ -6,7 +6,7 @@ import unittest
 from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
-from xiaohui.retrieval import run_anysearch
+from xiaohui.retrieval import run_search
 
 PLUGIN = "astrbot_plugin_xiaohui_core"
 SEARCH = "astrbot_plugin_anysearch"
@@ -118,10 +118,8 @@ class CompatibilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await social.allowed(self.event))
 
     async def check_tool(self):
-        tool = object()
-        self.assertEqual(
-            await run_anysearch(self.context, self.event, tool, "abc"), "hit"
-        )
+        tool = SimpleNamespace(name="anysearch_search")
+        self.assertEqual(await run_search(self.context, self.event, tool, "abc"), "hit")
         self.assertEqual(
             self.calls, [(tool, self.event, {"query": "abc", "max_results": 4})]
         )
@@ -133,12 +131,13 @@ class CompatibilityTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_430_search_uses_runtime_hooks_and_respects_denial(self):
         self.modern()
+        tool = SimpleNamespace(name="anysearch_search")
         await self.check_tool()
         self.overrides.return_value = {"disabled_plugins": [SEARCH]}
-        self.assertFalse(await run_anysearch(self.context, self.event, object(), "abc"))
+        self.assertFalse(await run_search(self.context, self.event, tool, "abc"))
         self.overrides.return_value = {}
         self.event.plugins_name = [PLUGIN]
-        self.assertFalse(await run_anysearch(self.context, self.event, object(), "abc"))
+        self.assertFalse(await run_search(self.context, self.event, tool, "abc"))
         self.assertEqual(len(self.calls), 1)
         self.hooks.on_tool_start.assert_awaited_once()
 
@@ -164,5 +163,43 @@ class CompatibilityTests(unittest.IsolatedAsyncioTestCase):
         await self.check_tool()
         plugin_enabled.assert_awaited_with(self.umo, SEARCH)
         plugin_enabled.return_value = False
-        self.assertFalse(await run_anysearch(self.context, self.event, object(), "abc"))
+        tool = SimpleNamespace(name="anysearch_search")
+        self.assertFalse(await run_search(self.context, self.event, tool, "abc"))
         self.assertEqual(len(self.calls), 1)
+
+    async def test_each_source_obeys_its_own_plugin_switch(self):
+        self.modern()
+        bing = SimpleNamespace(
+            name="web_search_bing",
+            handler_module_path="data.plugins.astrbot_plugin_bing_search.main",
+        )
+        other = SimpleNamespace(
+            name="web_search_custom",
+            handler_module_path="data.plugins.custom.tools.web",
+        )
+        native = SimpleNamespace(name="web_search_tavily", handler_module_path=None)
+        self.context.get_all_stars = lambda: [
+            SimpleNamespace(name=name, module_path=f"data.plugins.{name}.main")
+            for name in ("astrbot_plugin_bing_search", "custom")
+        ]
+        for tool, args in (
+            (bing, {"query": "abc", "count": 8}),
+            (native, {"query": "abc", "max_results": 5}),
+            (other, {"query": "abc"}),
+        ):
+            self.assertEqual(
+                await run_search(self.context, self.event, tool, "abc"), "hit"
+            )
+            self.assertEqual(self.calls[-1], (tool, self.event, args))
+        self.overrides.return_value = {
+            "disabled_plugins": ["astrbot_plugin_bing_search", "custom"]
+        }
+        self.assertFalse(await run_search(self.context, self.event, bing, "abc"))
+        self.assertFalse(await run_search(self.context, self.event, other, "abc"))
+        self.assertTrue(await run_search(self.context, self.event, native, "abc"))
+        self.overrides.return_value = {}
+        unknown = SimpleNamespace(
+            name="web_search_x", handler_module_path="data.plugins.x.main"
+        )
+        self.assertFalse(await run_search(self.context, self.event, unknown, "abc"))
+        self.assertEqual(len(self.calls), 4)

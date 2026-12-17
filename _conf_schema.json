@@ -1,7 +1,13 @@
 {
   "enable_anysearch": {
-    "description": "对时效问题和明确的追问按需检索，包括同一位群友刚提到的主题或引用的图片关键词。仅使用已授权的 AnySearch。",
+    "description": "对时效问题和明确的追问按需检索，包括同一位群友刚提到的主题或引用的图片关键词。查询词会发给下面的搜索来源，只用当前会话已授权的工具。",
     "type": "bool", "default": false
+  },
+  "search_sources": {
+    "description": "搜索来源和先后顺序。前一个没额度、超时或没有相关结果时换下一个，每条消息最多试三个。删掉的来源不会使用，没装或没启用的自动跳过。",
+    "hint": "内置搜索要先在配置文件里打开「启用网页搜索」并选好提供商。其他插件只要返回与内置搜索相同的 JSON，也可以把工具名加进来。",
+    "type": "list",
+    "default": ["web_search_tavily", "web_search_baidu", "web_search_bocha", "web_search_brave", "web_search_exa", "web_search_firecrawl", "web_search_serpapi", "web_search_deepseek", "web_search_anysearch", "web_search_bing", "anysearch_search"]
   },
   "caption_only": {
     "description": "群聊主模型只读图注。复用已有图注，主模型声明支持图片时也不向它补发原图。配置独立识图提供商后配合下方补读。",

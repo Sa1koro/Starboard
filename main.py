@@ -34,7 +34,16 @@ from .xiaohui.participation import Participation
 from .xiaohui.passive import PassivePreviews
 from .xiaohui.pictures import RecentPictures
 from .xiaohui.prompt import attach_guidance, fold_history
-from .xiaohui.retrieval import AUTO, DIRECT, WEB, Plan, SearchContext, prepare_search
+from .xiaohui.retrieval import (
+    AUTO,
+    DIRECT,
+    SOURCES,
+    WEB,
+    Plan,
+    SearchContext,
+    prepare_search,
+    source_label,
+)
 from .xiaohui.router import (
     MODE_ASSISTANT,
     MODE_CASUAL,
@@ -140,6 +149,7 @@ class XiaohuiCorePlugin(Star):
         self.previews = PassivePreviews()
         self.search = SearchContext()
         self.search_stats = defaultdict(Counter)
+        self.search_resting: dict[str, tuple[float, str]] = {}
         self.reply_usage = defaultdict(Counter)
         self._last_asker: dict[str, str] = {}
         self._prune_handle = None
@@ -598,7 +608,13 @@ class XiaohuiCorePlugin(Star):
         if plan is not None:
             event.set_extra("_xh_evidence", plan.kind)
             search_instruction = await prepare_search(
-                self.context, event, req, plan, self.search_stats[umo]
+                self.context,
+                event,
+                req,
+                plan,
+                self.search_stats[umo],
+                sources=self._get("search_sources", list(SOURCES)),
+                resting=self.search_resting,
             )
             if plan.kind == WEB and is_group:
                 self.metrics.record(
@@ -776,17 +792,28 @@ class XiaohuiCorePlugin(Star):
         met = self.metrics.groups.get(umo)
         counts = met.counts if met else Counter()
         planner = self.social.planner
+        sources = search_available(
+            self.context, self._get("search_sources", list(SOURCES)), umo
+        )
+        now = time.monotonic()
         search_state = (
             "已关闭"
             if not self._get("enable_anysearch", False)
-            else "已注册"
-            if search_available(self.context)
-            else "工具未启用"
+            else " → ".join(
+                source_label(name)
+                + (
+                    "，暂停中"
+                    if self.search_resting.get(name, (0, ""))[0] > now
+                    else ""
+                )
+                for name in sources
+            )
+            or "没有可用的搜索工具"
         )
         msg = (
             f"✨ 小绘核心引擎状态 {VERSION}\n"
             f"• 本群免 @ 续聊 {counts['followups']} 次（重载以来），窗口 {self.social.window_seconds} 秒，最多 {self.social.window_turns} 轮\n"
-            f"• 本群 AnySearch（{search_state}）预查：命中 {searches['hits']}，未取得证据 {searches['miss']}\n"
+            f"• 本群联网预查（{search_state}）：命中 {searches['hits']}，未取得证据 {searches['miss']}\n"
             f"• 重载后本会话最终回复样本 {usage['responses']} 条：输入 {tokens_in}（含缓存 {usage['input_cached']}，命中率 {hit_rate}），输出 {usage['output']}，非完整账单\n"
             f"• 本群察言观色：{state}，静默剩余 {quiet} 秒，判断：{planner.mode}{'' if planner.ready else '（未就绪）'}\n"
             f"• 观察 {counts['observed']}，候选 {counts['views']}，模型判断 {counts['planner']}，主动起草 {counts['requests']}，发出 {counts['posted']}，撤销 {counts['cancelled']}\n"
