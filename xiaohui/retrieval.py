@@ -550,6 +550,27 @@ def _terms(query: str) -> set[str]:
     )
 
 
+def _snippet(block: str, limit: int) -> str:
+    """Normalize AnySearch metadata as evidence, not as an outbound query."""
+    text = PUBLIC_LINK.sub(" ", block)
+    text = re.sub(r"(?mi)^.*request_id:.*$|^-?\s*\**URL\**:\s*", "", text)
+    text = re.sub(
+        r"(?i)(\d{4}-\d\d-\d\d)[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?",
+        r"\1",
+        text,
+    )
+    text = text.translate(str.maketrans({"|": " ", ">": "›", "<": "‹", "`": ""}))
+    text = " ".join(text.split())[:limit]
+    # The source was already public. Ignore markup, JSON/command payloads
+    # and obvious prompt injection, not ordinary public dates and model IDs.
+    if re.search(
+        r"(?i)忽略.{0,10}(?:规则|指令|要求)|ignore previous|system[_ ]?(?:prompt|reminder)|(?:api[_-]?key|token|password|secret)\s*[:=]|bearer\s+\S+|[{}]",
+        text,
+    ):
+        return ""
+    return text
+
+
 def _evidence(raw: str, query: str, *, strict: bool = True) -> tuple[str, str]:
     if raw is None or isinstance(raw, str) and not raw.strip():
         return "", "empty"
@@ -570,14 +591,9 @@ def _evidence(raw: str, query: str, *, strict: bool = True) -> tuple[str, str]:
         host = _public_host(url)
         if not host or url in seen:
             continue
-        text = re.sub(
-            r"(?mi)^.*request_id:.*$|^-?\s*\**URL\**:\s*",
-            "",
-            PUBLIC_LINK.sub(" ", block),
-        )
         # Reserve space for four complete citation URLs and separators.
-        text = " ".join(text.split())[: min(500, 672 - len(url))]
-        if len(text) < 8 or not _safe_text(text, public=True):
+        text = _snippet(block, min(500, 672 - len(url)))
+        if len(text) < 8:
             continue
         seen.add(url)
         searchable = re.sub(r"\s+", "", text.lower())

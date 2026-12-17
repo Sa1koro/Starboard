@@ -301,6 +301,17 @@ class PrefetchTests(unittest.IsolatedAsyncioTestCase):
             await self.run_prefetch(decide(text), runner=runner)
         runner.assert_not_called()
 
+    async def test_real_anysearch_publication_shape(self):
+        body = (
+            "## Search Results (1 results, 150ms)\n\n### 1. Qwen4 公开模型卡\n"
+            "- **URL**: https://example.org/card\n- **Published**: 2026-12-01T13:16:00\n"
+            "- > Source: example.org | Published: 2026-12-01T13:16:00 # Qwen4 | 版本 `v2`"
+        )
+        await self.run_prefetch(runner=AsyncMock(return_value=body))
+        self.assertEqual(self.event.get_extra("_xh_search_reason"), "hit")
+        self.assertIn("2026-12-01", self.req.extra_user_content_parts[0]["text"])
+        self.assertIn("版本 v2", self.req.extra_user_content_parts[0]["text"])
+
     async def test_only_safe_relevant_temporary_evidence(self):
         for url in (
             "http://localhost/",

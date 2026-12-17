@@ -7,7 +7,7 @@ from collections import Counter, OrderedDict, deque
 from dataclasses import dataclass, field
 
 PLUGIN = "astrbot_plugin_xiaohui_core"
-VERSION = "v0.5.1"
+VERSION = "v0.5.2"
 
 STAGE = {
     "views": "观察",
