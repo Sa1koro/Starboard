@@ -1,11 +1,19 @@
 {
   "enable_anysearch": {
-    "description": "检索判断。对时效性公开问题预查已授权的 AnySearch 插件，过滤其他通用网页搜索工具。",
+    "description": "对时效问题和明确的追问按需检索，包括同一位群友刚提到的主题或引用的图片关键词。仅使用已授权的 AnySearch。",
     "type": "bool", "default": false
   },
   "caption_only": {
-    "description": "群聊主模型只读图注。需同时配置文本主模型及单独的识图提供商，追问不再将缓存原图补给主模型。",
+    "description": "群聊主模型只读图注。复用已有图注，主模型声明支持图片时也不向它补发原图。配置独立识图提供商后配合下方补读。",
     "type": "bool", "default": false
+  },
+  "vision_normalize_passive": {
+    "description": "只读图注时，在群聊感知阶段给动图、特殊格式和大图生成临时静态预览。原图不变；与框架群消息持久化并用时保留原图。",
+    "type": "bool", "default": true
+  },
+  "vision_detail_enabled": {
+    "description": "开启只读图注时，缺图注或追问图中文字细节可交给已配置的识图模型补读。可能增加图注请求。",
+    "type": "bool", "default": true
   },
   "smart_participation": {
     "description": "察言观色（仅原生主动回复开启、概率为0且白名单明确列出的群）。点名就回应，冷场才考虑搭话。",

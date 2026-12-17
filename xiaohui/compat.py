@@ -77,6 +77,26 @@ async def session_allows(context, event, plugin: str) -> bool:
         return False
 
 
+def adapt_temporary_parts(req):
+    """The native runner accepts dictionaries but some provider SDKs require parts."""
+    parts = getattr(req, "extra_user_content_parts", None)
+    if not parts:
+        return
+    try:
+        from astrbot.core.agent.message import ImageURLPart, TextPart
+    except ImportError:
+        return  # Stay compatible with minimal SDKs that only accept dictionaries.
+    for i, part in enumerate(parts):
+        if not isinstance(part, dict) or not part.get("_no_save"):
+            continue
+        if part.get("type") == "text" and isinstance(part.get("text"), str):
+            parts[i] = TextPart(text=part["text"]).mark_as_temp()
+        elif part.get("type") == "image_url" and isinstance(
+            part.get("image_url"), dict
+        ):
+            parts[i] = ImageURLPart(image_url=part["image_url"]).mark_as_temp()
+
+
 def tool_runtime(context, event):
     """Use the original event, permission-wrapped tool and framework hooks."""
     from astrbot.core.astr_agent_context import AgentContextWrapper, AstrAgentContext

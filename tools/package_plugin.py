@@ -28,10 +28,12 @@ FILES = (
     "xiaohui/lore_db.py",
     "xiaohui/memory.py",
     "xiaohui/participation.py",
+    "xiaohui/passive.py",
     "xiaohui/pictures.py",
     "xiaohui/retrieval.py",
     "xiaohui/router.py",
     "xiaohui/social.py",
+    "xiaohui/vision.py",
 )
 
 
