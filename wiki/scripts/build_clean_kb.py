@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build local Markdown bundles and the SQLite knowledge base from a Wiki snapshot."""
+"""Build the SQLite knowledge base from a Wiki snapshot and the curated notes."""
 
 from __future__ import annotations
 
@@ -15,8 +15,10 @@ from pathlib import Path
 from typing import Any
 
 WIKI_ROOT = Path(__file__).resolve().parents[1]
-KLBQ_DIR = WIKI_ROOT / "klbq"
-CLEAN_KB_DIR = WIKI_ROOT / "clean_kb"
+RAW_DIR = WIKI_ROOT / "raw"
+BUILD_DIR = WIKI_ROOT / "build"
+BUNDLED_DATABASE = WIKI_ROOT.parent / "data" / "strinova_lore.sqlite3"
+NOTES_CATEGORY = "星绘诊疗笔记(主观记忆)"
 
 # Categories to exclude to prevent fanfic hallucinations and patch/UI table bloat
 EXCLUDED_CATEGORIES = {
@@ -573,12 +575,24 @@ def read_notes(path: Path) -> list[dict[str, str]]:
         chunks.append(
             {
                 "title": title,
-                "category": "星绘诊疗笔记(主观记忆)",
+                "category": NOTES_CATEGORY,
                 "section": "核心认知",
                 "content": f"【星绘的个人诊疗笔记 | {title}】\n{body}",
             }
         )
     return chunks
+
+
+def skip_reason(title: str, categories: list[str]) -> str:
+    """Say why a page stays out of the database. Empty when nothing excludes it."""
+    if title in EXCLUDED_EXACT_TITLES:
+        return "标题在排除名单里"
+    if match := EXCLUDED_TITLE_RE.search(title):
+        return f"标题含「{match[0]}」"
+    if title in ALLOWED_SUBMISSIONS:
+        return ""
+    excluded = [c for c in categories if c == "投稿作品" or c in EXCLUDED_CATEGORIES]
+    return f"分类「{excluded[0]}」" if excluded else ""
 
 
 def build_all(source: Path, output: Path, notes: Path) -> dict[str, Any]:
@@ -597,19 +611,10 @@ def build_all(source: Path, output: Path, notes: Path) -> dict[str, Any]:
             raise ValueError(f"Missing or invalid indexed page: {page['file']}")
     output.mkdir(parents=True, exist_ok=True)
     all_chunks: list[dict[str, str]] = []
-    grouped_md: dict[str, list[str]] = {
-        "01_星绘核心档案与剧情.md": [],
-        "02_世界观与阵营设定.md": [],
-        "03_超弦体角色档案.md": [],
-        "04_角色剧情与通讯.md": [],
-        "05_地图与武器道具.md": [],
-    }
 
     # 1. Tier-0 curated notes
     curated = read_notes(notes)
     all_chunks.extend(curated)
-    if curated:
-        grouped_md["01_星绘核心档案与剧情.md"].extend(c["content"] for c in curated)
 
     kept_pages = 0
     skipped_pages = 0
@@ -617,22 +622,11 @@ def build_all(source: Path, output: Path, notes: Path) -> dict[str, Any]:
     for item in pages:
         title = str(item.get("title", "")).strip()
         topics = [c for c in item.get("categories", []) if c != MAINTENANCE_CATEGORY]
-        cats = set(topics)
-        file_rel = item["file"]
-
-        if title in EXCLUDED_EXACT_TITLES or EXCLUDED_TITLE_RE.search(title):
-            skipped_pages += 1
-            continue
-        if "投稿作品" in cats and title not in ALLOWED_SUBMISSIONS:
-            skipped_pages += 1
-            continue
-        if cats & EXCLUDED_CATEGORIES and title not in ALLOWED_SUBMISSIONS:
+        if skip_reason(title, topics):
             skipped_pages += 1
             continue
 
-        fp = source / file_rel
-
-        raw_text = fp.read_text(encoding="utf-8", errors="replace")
+        raw_text = (source / item["file"]).read_text(encoding="utf-8", errors="replace")
         cleaned = clean_markdown(
             raw_text, strip_italics_opinion=(title in ALLOWED_SUBMISSIONS), title=title
         )
@@ -646,34 +640,7 @@ def build_all(source: Path, output: Path, notes: Path) -> dict[str, Any]:
             if title in ALLOWED_SUBMISSIONS or title == "角色阵营"
             else next(iter(topics), "其他")
         )
-        page_chunks = split_sections(title, primary_cat, cleaned)
-        all_chunks.extend(page_chunks)
-
-        rendered_page = f"# {title}\n\n{cleaned}\n"
-        if "星绘" in title:
-            grouped_md["01_星绘核心档案与剧情.md"].append(rendered_page)
-        elif (
-            title in ALLOWED_SUBMISSIONS
-            or title == "角色阵营"
-            or "赛季剧情" in cats
-            or "剧情故事" in cats
-        ):
-            grouped_md["02_世界观与阵营设定.md"].append(rendered_page)
-        elif "超弦体" in cats or "档案馆" in cats:
-            grouped_md["03_超弦体角色档案.md"].append(rendered_page)
-        elif (
-            "角色剧情" in cats
-            or "卡丘通讯" in cats
-            or "誓约" in cats
-            or "活动剧情" in cats
-        ):
-            grouped_md["04_角色剧情与通讯.md"].append(rendered_page)
-        else:
-            grouped_md["05_地图与武器道具.md"].append(rendered_page)
-
-    for fname, blocks in grouped_md.items():
-        if blocks:
-            (output / fname).write_text("\n\n---\n\n".join(blocks), encoding="utf-8")
+        all_chunks.extend(split_sections(title, primary_cat, cleaned))
 
     # 2. Build SQLite FTS5 + Entity index
     if not kept_pages:
@@ -708,7 +675,7 @@ def build_all(source: Path, output: Path, notes: Path) -> dict[str, Any]:
             for ch in all_chunks:
                 prio = (
                     0
-                    if "星绘诊疗笔记" in ch["category"]
+                    if ch["category"] == NOTES_CATEGORY
                     else (1 if ch["category"] in ("超弦体", "世界观设定") else 2)
                 )
                 cur = conn.execute(
@@ -747,9 +714,6 @@ def build_all(source: Path, output: Path, notes: Path) -> dict[str, Any]:
         "skipped_pages": skipped_pages,
         "total_chunks": len(all_chunks),
         "curated_notes": len(curated),
-        "clean_md_files": {
-            f: (output / f).stat().st_size for f in grouped_md if (output / f).exists()
-        },
     }
 
 
@@ -758,11 +722,11 @@ def main() -> None:
     parser.add_argument(
         "--source",
         type=Path,
-        default=KLBQ_DIR,
+        default=RAW_DIR,
         help="Directory with index.json and pages/",
     )
     parser.add_argument(
-        "--output", type=Path, default=CLEAN_KB_DIR, help="Local preview directory"
+        "--output", type=Path, default=BUILD_DIR, help="Where to put the candidate database"
     )
     parser.add_argument("--notes", type=Path, default=WIKI_ROOT / "notes.json")
     parser.add_argument(
@@ -773,7 +737,7 @@ def main() -> None:
     args = parser.parse_args()
     result = build_all(args.source, args.output, args.notes)
     if args.install:
-        dest = WIKI_ROOT.parent / "data" / "strinova_lore.sqlite3"
+        dest = BUNDLED_DATABASE
         dest.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=dest.parent) as work:
             copy = Path(work) / dest.name

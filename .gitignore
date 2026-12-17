@@ -1,9 +1,7 @@
 # Local build products and staging snapshots
-/wiki/clean_kb/
-/wiki/klbq_00/
-/wiki/klbq_new/
-/wiki/klbq_test*/
-/wiki/klbq_previous/
+/wiki/build/
+/wiki/raw_*/
+/wiki/readable_*/
 /dist/
 /build/
 *.zip

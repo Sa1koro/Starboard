@@ -761,7 +761,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--output-dir",
-        default=str(WIKI_ROOT / "klbq_new"),
+        default=str(WIKI_ROOT / "raw_new"),
         help="Output directory for markdown export.",
     )
     parser.add_argument(
