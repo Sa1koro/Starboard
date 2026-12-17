@@ -82,7 +82,7 @@
 
 ## 仓库结构
 
-原先的 BWIKI 抓取脚本、页面快照和旧版合并导出已经整体归入 [wiki/](wiki/README.md)，现在仓库以小绘精灵插件本身为入口，同时保留完整的知识库更新链路：
+原先的 BWIKI 抓取脚本和页面快照已经整体归入 [wiki/](wiki/README.md)，现在仓库以小绘精灵插件本身为入口，同时保留完整的知识库更新链路：
 
 ```text
 main.py                 AstrBot 插件入口、钩子、工具与命令
@@ -93,11 +93,13 @@ persona.json            星绘人格模板（v0.3.0 起已去除了预设对话�
 caption_prompt.txt      可选的群聊识图提示词
 xiaohui/                三态路由、离线设定检索、发言时机、续聊、群记忆与图片关联
 data/                   随包发布的离线 SQLite 设定库（strinova_lore.sqlite3）
-wiki/                   BWIKI 快照、31 条星绘手工笔记、抓取与知识库重建脚本
+wiki/                   BWIKI 原始快照、设定库的可读版、31 条星绘手工笔记、抓取与重建脚本
 tools/                  发布打包、离线测评汇总与 token 审计脚本
 tests/                  离线回归测试，含新旧版会话权限和工具调用
 docs/                   使用指南、省 token 清单、架构设计、多模型测评与命名彩蛋（brand.md）
 ```
+
+想知道小绘的设定库里到底有什么，打开 [设定库总览](wiki/readable/总览.md)，里面的文字直接从 SQLite 导出。
 
 仓库由原先的 `Strinova_wiki` 更名为 `Starboard`，完整保留原先提交历史；原先的 BWIKI 工具和页面快照已集中到 [wiki/](wiki/README.md)。
 

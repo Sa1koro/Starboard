@@ -13,6 +13,16 @@
   - 切块上限约 800 字，拆开的小节重复小标题并注明（续）
   - 新增别名：星弦甲生 → 星绘，破晓帷幕 → 令
 
+- 新增 `export_readable.py`：从 SQLite 导出可读版，每个页面一个文件，附总览、别名表和未收录页面的原因
+- `build_clean_kb.py`：不再生成五份分组 Markdown 预览，候选库改放 `wiki/build/`
+- 删除 `merge_knowledgebase.py` 和 `clean_offline_knowledgebase.py`
+
+### 目录
+
+- `klbq/` 改名为 `raw/`，内容不变
+- 新增 `readable/`，测试会核对它和随包数据库一致
+- 删除 `knowledgebase/` 和 `Knowledgebase_offline/`：两者都是 902 页快照的重复副本，插件不读取。需要时可从 git 历史取回
+
 ### 数据（快照仍为 2026-11-09，902 页）
 
 - 重建设定库：306 页保留，596 页跳过，2,307 个片段，106 条别名

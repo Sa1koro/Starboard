@@ -12,7 +12,7 @@
 | 人格、回答详略 | `persona.json`、`xiaohui/router.py` | 复核简短对话、多轮跟进和认真提问 |
 | 公开信息查证 | `xiaohui/retrieval.py` | 测试正常结果、空结果、权限拒绝、超时和隐私过滤 |
 | 图注与记忆 | `xiaohui/pictures.py`、`xiaohui/memory.py` | 用模拟事件检查图片关联、短期缓存和群隔离 |
-| 卡丘知识更新 | `wiki/notes.json`、`wiki/klbq/`、`wiki/scripts/` | 离线重建，比较查询和数据库内容 |
+| 卡丘知识更新 | `wiki/notes.json`、`wiki/raw/`、`wiki/scripts/` | 离线重建并导出可读版，用 `git diff wiki/readable` 看数据库改了什么 |
 | 提示词长度和缓存 | `xiaohui/prompt.py`、`xiaohui/memory.py`、`main.py` | `python tools/audit_token_budget.py` 与旧提交对比；不要把每轮变化的内容写进系统提示 |
 | 打包 | `tools/package_plugin.py` | 新增运行文件时同步维护 `FILES`，解压到空目录验证 |
 
@@ -26,9 +26,9 @@ python tools/package_plugin.py
 git diff --check
 ```
 
-完整测试在临时目录里从当前快照重建数据库，逐行核对设定、索引和别名。只想跑一个模块时，例如 `python -m unittest discover -s tests -p test_followup.py -v`。已安装 Ruff 时可以运行 `ruff check --select E9,F,I main.py xiaohui tools tests wiki/scripts/build_clean_kb.py`。
+完整测试在临时目录里从当前快照重建数据库，逐行核对设定、索引和别名，再核对 `wiki/readable/` 与数据库一致。只想跑一个模块时，例如 `python -m unittest discover -s tests -p test_followup.py -v`。已安装 Ruff 时可以运行 `ruff check --select E9,F,I main.py xiaohui tools tests wiki/scripts/build_clean_kb.py wiki/scripts/export_readable.py`。
 
-需要重新抓取时，再按 [Wiki 文档](wiki/README.md) 准备抓取依赖。页面、分类发生变化后，重新生成插件数据库和需要保留的旧版导出，核查数据变更。避免把脚本重构和大量页面更新混在同一笔提交中。
+需要重新抓取时，再按 [Wiki 文档](wiki/README.md) 准备抓取依赖。页面、分类发生变化后，重新生成插件数据库和可读版，核查数据变更。避免把脚本重构和大量页面更新混在同一笔提交中。
 
 ## 送审与发布
 
