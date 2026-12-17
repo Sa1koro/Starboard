@@ -73,11 +73,11 @@ COMMON_NOISE = re.compile(
 )
 ADDRESS = re.compile(r"[\u4e00-\u9fff]{2,8}(?:天气|气温|会下雨)")
 EXPO = re.compile(
-    r"(?:comic\s*up|cp\s*\d*|漫展|同人展).{0,24}(?:上海|搬回|举办|开票|开催|场馆|定档|移师|改期|停办|不让办)|上海.{0,8}(?:comic\s*up|cp\d*|漫展).{0,12}(?:开了|开票|举办|改期|停办)",
+    r"(?:comic\s*up|(?<![a-z])cp(?![a-z])\s*\d*|漫展|同人展).{0,24}(?:上海|搬回|举办|开票|开催|场馆|定档|移师|改期|停办|不让办)|上海.{0,8}(?:comic\s*up|cp\d*|漫展).{0,12}(?:开了|开票|举办|改期|停办)",
     re.IGNORECASE,
 )
 APPS = re.compile(
-    r"软件|应用|apps?(?![a-z])|客户端|浏览器|播放器|输入法|下载器|工具|平台|网站",
+    r"软件|应用|apps?(?![a-z])|客户端|浏览器|播放器|输入法|下载器|工具|平台|网站|安卓|iOS|iPad|SideStore|LiveContainer",
     re.IGNORECASE,
 )
 RECOMMEND = re.compile(r"推荐|哪[些个款家]|好用的|有(?:什么|啥|没有)|怎么选|替代品")
@@ -293,17 +293,30 @@ def _topic(text: str) -> str:
     text = PUBLIC_LINK.sub(" ", text).replace("\r", " ").replace("\n", " ")
     if not _safe_text(text, public=True):
         return ""
+    # Discard conversational filler surrounding actual names or quoted labels.
+    text = re.split(
+        r"[，。；]\s*(?:但我|不过我|可我|要不|如果前辈|我手头)", text, maxsplit=1
+    )[0]
+    text = re.sub(
+        r"^(?:这回|这次)?(?:终于)?(?:能)?看清(?:楚)?图[啦了]?[，。]?", "", text
+    )
     titles = re.findall(r"[《「“【]([^》」”】]{2,28})[》」”】]", text)
+    if titles:
+        text = re.sub(r"[《「“【][^》」”】]{2,28}[》」”】]", " ", text)
     visible = _question(text) if SEARCH.search(text) else text
     words = WORDS.findall(TOPIC_NOISE.sub(" ", visible))
     terms = [
         word
         for word in words
-        if 2 <= len(word) <= (48 if word.isascii() else 14)
+        if (
+            2 <= len(word) <= (48 if word.isascii() else 14)
+            or word.isdecimal()
+            and MODEL.search(text)
+        )
         and not NO_SUBJECT.fullmatch(word)
         and not DETAIL.fullmatch(word)
         and not re.search(
-            r"^[我你他她]|(?:说|觉得|聊天|告诉|发给|帮忙|谢谢|哈哈|不知|不太|不能|需要|可以|建议)",
+            r"^[我你他她]|(?:说|觉得|聊天|告诉|发给|帮忙|谢谢|哈哈|不知|不太|不能|需要|可以|建议|自洽|本身逻辑)",
             word,
         )
     ]
@@ -520,6 +533,13 @@ def _terms(query: str) -> set[str]:
         " ",
         query.lower(),
     )
+    # A spreadsheet mentioning “刷新” is not evidence for a map question.
+    anchors = re.sub(
+        r"刷新|点位|机制|规律|地图|进行|数据|对比|规则|出处|查询|信息|所以|本身|逻辑|需要|一下|这个|可以",
+        " ",
+        query,
+    )
+    query = anchors if re.search(r"[\u3400-\u9fff]{2}|[a-z0-9]{2}", anchors) else query
     return set(re.findall(r"(?=([\u3400-\u9fff]{2}))", query)) | set(
         re.findall(r"[a-z0-9]{2,}|[\u3400-\u9fff]\d+", query)
     )
@@ -690,7 +710,20 @@ async def prepare_search(
     if not evidence:
         stats[reason] += 1
         stats["miss"] += 1
-        return "本轮需要核实外部事实，但没有取得可用搜索证据。明确说明哪些信息未能核实，不能断言型号不存在、纠正版本、猜测实时数据或编造引用。不要改用其他搜索服务。"
+        detail = {
+            "irrelevant": "搜到的网页与讨论对象不匹配。",
+            "missing": "该会话没有可用的搜索工具。",
+            "inactive": "搜索工具未启用。",
+            "denied": "该会话没有检索权限。",
+            "timeout": "搜索请求超时。",
+            "forbidden": "搜索服务拒绝了本次请求。",
+            "unauthorized": "搜索服务未通过鉴权。",
+            "empty": "没有搜到结果。",
+        }.get(reason, "本次没拿到可用结果。")
+        return (
+            detail
+            + "只说明这次未能核实的部分，不要宣称永远无法联网。能从图或已知条件直接推出来的照常讲，不另找搜索服务。"
+        )
     stats["hits"] += 1
     req.extra_user_content_parts.append(
         {

@@ -221,6 +221,17 @@ class VisionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.generate.await_args.kwargs["chat_provider_id"], "visual")
         self.assertEqual(self.stats["g"]["miss"], 1)
 
+    async def test_caption_refusals_do_not_block_recovery(self):
+        req = request(
+            {
+                "text": "<image_caption>抱歉，我无法查看这张图片，请重新上传。</image_caption>"
+            }
+        )
+        result, text = await self.attach(Event("recover", "这是什么？", Image()), req)
+        self.assertIn("A-17", result.caption)
+        self.assertNotIn("重新上传", text)
+        self.generate.assert_awaited_once()
+
     async def test_failed_detail_keeps_valid_caption(self):
         self.generate.side_effect = TimeoutError
         ev = Event("p", "左下角那几行", Image())
@@ -314,7 +325,10 @@ class VisionTests(unittest.IsolatedAsyncioTestCase):
         for mid, text in (("new", "我写的代码"), ("newer", "明天去哪？")):
             result, _ = await self.attach(Event(mid, text))
             self.assertFalse(result.has_picture)
+        unrelated, _ = await self.attach(Event("other", "你自己不会看？"))
+        self.assertFalse(unrelated.has_picture)
         stamp = image.extra["_xh_received"]
+        self.cache.resolve("g", "a", stamp, "", quote_id="img")
         self.assertIsNone(self.cache.resolve("g", "a", stamp + 121, "你自己不会看？"))
         self.assertIsNone(self.cache.resolve("g", "a", stamp + 301, "这张图里有什么？"))
         self.assertIsNotNone(

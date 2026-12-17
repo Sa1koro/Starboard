@@ -342,15 +342,17 @@ class VisionBridge:
                 quote_sender=turn.qsender,
             )
         if not (pic or native or failed):
-            if (
-                IMAGE_QUERY.search(text)
-                or SHORT_FOLLOW.fullmatch(text)
-                or DETAIL_QUERY.search(text)
-            ):
+            visual = IMAGE_QUERY.search(text) or DETAIL_QUERY.search(text)
+            if visual or (turn.qid and SHORT_FOLLOW.fullmatch(text)):
                 req.system_prompt = (
                     (req.system_prompt or "")
                     + "\n没有明确关联的图片。指代不明时请对方引用目标图，别拿群里其他图片代替。"
                 )
+            elif text and getattr(event, "is_at_or_wake_command", False):
+                # A different topic ends implicit focus, not exact reply links.
+                key = (turn.umo, turn.sender)
+                if key in self.cache.focus and self.cache.focus[key][1] <= now:
+                    del self.cache.focus[key]
             return VisionResult()
 
         stats = self._stats(turn.umo)
@@ -389,6 +391,10 @@ class VisionBridge:
             if pic.montage:
                 req.extra_user_content_parts.append(_temp(_ANIMATION))
             raw = True
+        if raw and ambiguous:
+            req.system_prompt = (
+                req.system_prompt or ""
+            ) + "\n引用中有多张图片，指代不明确时先确认，不要任选一张。"
         if caption and (only or native or not raw):
             req.extra_user_content_parts.append(
                 _temp(f"<image_caption>{caption}</image_caption>")

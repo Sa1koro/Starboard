@@ -34,14 +34,14 @@ class ContextTests(unittest.TestCase):
     def setUp(self):
         self.search = SearchContext()
 
-    def test_public_requests_and_real_names(self):
+    def test_public_requests_and_names(self):
         for question, subject in (
             ("CP怎么又搬回上海开了 之前记得不是不让上海办了嘛", "上海"),
             ("现在有什么好用的翻译APP推荐", "翻译"),
             ("推荐个最近还在更新的记账软件", "记账"),
             ("搜一下星绘的觉醒效果", "星绘"),
             ("小绘，搜星绘", "星绘"),
-            ("帮我搜周杰伦 20261217 演唱会", "周杰伦 20261217"),
+            ("帮我搜林星遥 20261217 演唱会", "林星遥 20261217"),
             (
                 "搜索 Qwen/Qwen3-235B-A22B-Instruct-2507",
                 "Qwen/Qwen3-235B-A22B-Instruct-2507",
@@ -52,6 +52,21 @@ class ContextTests(unittest.TestCase):
                 self.assertEqual(plan.kind, WEB)
                 self.assertIn(subject, plan.query)
                 self.assertLessEqual(len(plan.query), 145)
+
+    def test_map_followup_rejects_spreadsheet_keyword_overlap(self):
+        response = "这回看清图啦，是一张核电站地图的点位刷新规律图。图里写的“东2和仿星互斥所以四选三”本身逻辑倒是自洽的，但我手头没有这张地图实际的刷新机制数据。"
+        q = self.search.plan(
+            event(), "去搜刷新机制数据进行对比", quoted_text=response
+        ).query
+        for keyword in ["核电站", "仿星", "东2", "四选三"]:
+            self.assertIn(keyword, q)
+        self.assertNotIn("我手头", q)
+        self.assertFalse(compact_hits(hit("Excel 刷新机制原理与数据对比"), q))
+        self.assertTrue(compact_hits(hit("核电站 仿星 东2 刷新机制实测"), q))
+        self.assertEqual(
+            decide("推荐现在 iOS 看漫画都用啥，我已 SideStore + LiveContainer").kind,
+            WEB,
+        )
 
     def test_quoted_or_recent_game_terms_survive(self):
         topic = "我记得核电站的东2和仿星是互斥的，应该是四选三。"
@@ -139,6 +154,10 @@ class ContextTests(unittest.TestCase):
             event(), "搜一下Qwen4这个模型的价格", caption="不相关图片"
         )
         self.assertIn("Qwen4", plan.query)
+        model = self.search.plan(
+            event(), "帮我搜一下这个价格", quoted_text="Gemini 4 Argon"
+        )
+        self.assertIn("Gemini 4 Argon", model.query)
         self.assertNotIn("不相关", plan.query)
         self.assertNotIn("晚饭", decide("吃完晚饭，帮我搜一下今天的新闻").query)
         self.assertEqual(self.search.plan(event(), "请搜一下最近的天气").kind, FOLLOW)
