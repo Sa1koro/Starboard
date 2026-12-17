@@ -36,7 +36,7 @@ function showSettings({ version, uptime_s, now, settings = {} }) {
   byId("snapshot").textContent = `${version ?? ""} · 已运行 ${uptime(uptime_s ?? 0)} · ${time(now)} 更新`;
   const modes = { local: "本地规则", llm: "LLM 规划", decision: "决策模式" };
   const state = (on) => on ? "开启" : "关闭";
-  const available = settings.search_available ? "工具已注册" : "工具未启用";
+  const available = settings.search_sources?.join("、") || "没有可用的搜索工具";
   fields("settings", [
     ["当前模式", modes[settings.planner_mode] ?? "—"],
     ["规划器", settings.planner_ready ? "就绪" : "未就绪", settings.planner_mode !== "local" && !settings.planner_ready],

@@ -92,6 +92,9 @@ class DecideTests(unittest.TestCase):
             self.assertFalse(compact_hits(bad, "Qwen"))
 
 
+ONLY = ("anysearch_search",)
+
+
 class FakeTools:
     def __init__(self):
         self.tools = [
@@ -123,7 +126,13 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
     async def test_single_prefetch_is_temporary(self):
         plan = decide("Qwen4出了没有")
         note = await prepare_search(
-            None, self.event, self.req, plan, self.stats, runner=self.runner
+            None,
+            self.event,
+            self.req,
+            plan,
+            self.stats,
+            runner=self.runner,
+            sources=ONLY,
         )
         self.runner.assert_awaited_once_with(
             None, self.event, self.tools.get_tool("anysearch_search"), plan.query
@@ -139,7 +148,13 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_no_web_keeps_other_tools(self):
         await prepare_search(
-            None, self.event, self.req, decide("别搜"), self.stats, runner=self.runner
+            None,
+            self.event,
+            self.req,
+            decide("别搜"),
+            self.stats,
+            runner=self.runner,
+            sources=ONLY,
         )
         self.runner.assert_not_called()
         self.assertFalse(self.req.func_tool.get_tool("web_search_tavily"))
@@ -154,6 +169,7 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
             decide("Qwen4出了没有"),
             self.stats,
             runner=self.runner,
+            sources=ONLY,
         )
         self.runner.assert_not_called()
         self.assertIn("未能核实", note)
@@ -166,6 +182,7 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
             decide("Qwen4出了没有"),
             self.stats,
             runner=self.runner,
+            sources=ONLY,
         )
         self.assertFalse(self.req.extra_user_content_parts)
         self.assertFalse(self.req.func_tool.get_tool("anysearch_search"))
@@ -179,6 +196,7 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
             decide("Qwen4出了没有"),
             self.stats,
             runner=self.runner,
+            sources=ONLY,
         )
         self.assertEqual(self.stats["timeout"], 1)
         self.assertEqual(self.stats["miss"], 1)

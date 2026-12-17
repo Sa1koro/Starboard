@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from astrbot.api import logger
 
+from .observatory import PLUGIN
+
 try:
     from astrbot.core.star.session_llm_manager import SessionServiceManager
 except ModuleNotFoundError as exc:
@@ -95,6 +97,23 @@ def adapt_temporary_parts(req):
             part.get("image_url"), dict
         ):
             parts[i] = ImageURLPart(image_url=part["image_url"]).mark_as_temp()
+
+
+def tool_owner(context, tool) -> str:
+    """Plugin whose session switch governs this tool. Empty if it can't be told."""
+    module = getattr(tool, "handler_module_path", None)
+    if not module:
+        # The host's own search tools belong to no plugin: check the session and ours.
+        return {
+            "anysearch_search": "astrbot_plugin_anysearch",
+            "web_search_bing": "astrbot_plugin_bing_search",
+        }.get(tool.name, PLUGIN)
+    package = ".".join(module.split(".")[:3]) + "."
+    for star in context.get_all_stars():
+        path = star.module_path or ""
+        if path == module or path.startswith(package):
+            return star.name or ""
+    return ""
 
 
 def tool_runtime(context, event):

@@ -5,6 +5,7 @@ import json
 import re
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -417,9 +418,36 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertIn("未开启", (await anext(self.app.cmd_digest(e))))
         out = await anext(self.app.cmd_status(e))
         self.assertIn(f"离线设定块：{self.app.lore_db.chunk_count} 条", out)
-        metadata = (Path(self.folder.name) / PLUGIN_ID / "metadata.yaml").read_text("utf8")
+        metadata = (Path(self.folder.name) / PLUGIN_ID / "metadata.yaml").read_text(
+            "utf8"
+        )
         self.assertIn(re.search(r"^version:\s+(\S+)", metadata, re.M)[1], out)
         self.ctx.register_web_api.assert_called_once()
+
+    async def test_status_and_observatory_list_search_sources(self):
+        e = self.ev("测试")
+        self.assertIn("没有可用的搜索工具", await anext(self.app.cmd_status(e)))
+        self.ctx.get_config = lambda umo=None: self.botcfg
+        tools = {
+            "web_search_bing": NS(active=True),
+            "anysearch_search": NS(active=True),
+            "web_search_custom": NS(active=True),
+        }
+        self.ctx.get_llm_tool_manager = lambda: NS(get_func=tools.get)
+        settings = self.botcfg["provider_settings"]
+        settings.update(web_search=False, websearch_provider="baidu_ai_search")
+        self.assertIn("（必应 → AnySearch）", await anext(self.app.cmd_status(e)))
+        settings["web_search"] = True
+        self.app.search_resting["web_search_baidu"] = (time.monotonic() + 60, "quota")
+        self.assertIn(
+            "（百度，暂停中 → 必应 → AnySearch）", await anext(self.app.cmd_status(e))
+        )
+        self.app.cfg["search_sources"] = ["web_search_custom", "web_search_bing"]
+        shown = self.app.metrics.snapshot(self.app)["settings"]
+        self.assertEqual(shown["search_sources"], ["web_search_custom", "必应"])
+        self.assertTrue(shown["search_available"])
+        self.app.cfg["enable_anysearch"] = False
+        self.assertIn("联网预查（已关闭）", await anext(self.app.cmd_status(e)))
 
     async def ask(self, text, *other, sender="one", contexts=(), room=""):
         e = self.ev(text, *other, direct=True, sender=sender)
@@ -465,15 +493,23 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn(passage, seen)
             seen += text
         self.assertIn("星空之门", seen)
-        self.assertIn("不要再次回想", await self.app.search_strinova_wiki(e, "星绘 剧情"))
+        self.assertIn(
+            "不要再次回想", await self.app.search_strinova_wiki(e, "星绘 剧情")
+        )
         other, _ = await self.ask("早呀")
         first = await self.app.search_strinova_wiki(other, "崩溃症")
         self.assertIn("星绘的个人诊疗笔记", first)
-        self.assertIn("上文都有了", await self.app.search_strinova_wiki(other, "崩溃症"))
+        self.assertIn(
+            "上文都有了", await self.app.search_strinova_wiki(other, "崩溃症")
+        )
         self.assertIn("暂无", await self.app.search_strinova_wiki(other, "qwxv"))
 
     async def test_old_tool_results_stay_whole_only_for_a_direct_followup(self):
-        call = {"id": "c1", "type": "function", "function": {"name": "t", "arguments": "{}"}}
+        call = {
+            "id": "c1",
+            "type": "function",
+            "function": {"name": "t", "arguments": "{}"},
+        }
         history = [
             {"role": "user", "content": "查一下"},
             {"role": "assistant", "content": "", "tool_calls": [call]},

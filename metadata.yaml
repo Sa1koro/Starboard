@@ -1,7 +1,7 @@
 name: astrbot_plugin_xiaohui_core
 display_name: 小绘精灵 · 星绘群聊助手
 desc: 星绘的群聊参与、图文记忆、卡拉彼丘离线检索与问答风格路由。
-version: v0.5.3
+version: v0.5.4
 author: xyrh
 repo: https://github.com/Sa1koro/Starboard
 astrbot_version: '>=4.29.4'
