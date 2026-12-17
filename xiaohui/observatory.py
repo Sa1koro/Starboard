@@ -7,7 +7,7 @@ from collections import Counter, OrderedDict, deque
 from dataclasses import dataclass, field
 
 PLUGIN = "astrbot_plugin_xiaohui_core"
-VERSION = "v0.5.0"
+VERSION = "v0.5.1"
 
 STAGE = {
     "views": "观察",
@@ -83,6 +83,8 @@ REASON = {
     "sticker": "纯表情",
     "misconfigured": "搭话与主模型不一致",
     "malformed": "无法解析结果",
+    "quota": "搜索免费额度耗尽",
+    "rate_limit": "搜索临时限流",
     "unauthorized": "鉴权失败",
     "unsafe": "未发起外部查询",
     "stopped": "会话已中止",
@@ -146,6 +148,8 @@ class Observatory:
                     "stopped",
                     "runtime",
                     "malformed",
+                    "quota",
+                    "rate_limit",
                     "unauthorized",
                     "forbidden",
                     "timeout",

@@ -409,5 +409,5 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertIn("未开启", (await anext(self.app.cmd_digest(e))))
         out = await anext(self.app.cmd_status(e))
         self.assertIn("2090", out)
-        self.assertIn("v0.5.0", out)
+        self.assertIn("v0.5.1", out)
         self.ctx.register_web_api.assert_called_once()

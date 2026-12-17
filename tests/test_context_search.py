@@ -257,6 +257,8 @@ class PrefetchTests(unittest.IsolatedAsyncioTestCase):
     async def test_fixed_failure_codes_no_query_or_fallback(self):
         for result, reason in (
             ("error: Permission denied. Your ID: fixture", "denied"),
+            ("Free quota exhausted. A valid API key is required to continue.", "quota"),
+            ("HTTP 429 Too many requests", "rate_limit"),
             ("未配置 API Key", "unauthorized"),
             ("HTTP 403 Forbidden", "forbidden"),
             (TimeoutError(), "timeout"),

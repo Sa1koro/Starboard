@@ -485,6 +485,11 @@ def filter_search_tools(tools, plan: Plan):
 
 
 FAILURES = (
+    ("quota", r"free quota (?:is )?exhausted|免费(?:搜索)?额度(?:已)?(?:耗尽|用完)"),
+    (
+        "rate_limit",
+        r"\bHTTP\s*429\b|rate limit(?:ed| exceeded)|too many requests|请求过于频繁",
+    ),
     ("forbidden", r"(?<!\d)403(?!\d)|forbidden|禁止访问"),
     (
         "unauthorized",
@@ -673,6 +678,8 @@ async def _prefetch(context, event, tool, query, stats, runner):
                 "inactive",
                 "error",
                 "unauthorized",
+                "quota",
+                "rate_limit",
                 "forbidden",
                 "timeout",
             ):
@@ -717,6 +724,8 @@ async def prepare_search(
             "denied": "该会话没有检索权限。",
             "timeout": "搜索请求超时。",
             "forbidden": "搜索服务拒绝了本次请求。",
+            "quota": "搜索服务的免费额度已用完。不要让群友提供密钥。",
+            "rate_limit": "本次搜索被临时限流。",
             "unauthorized": "搜索服务未通过鉴权。",
             "empty": "没有搜到结果。",
         }.get(reason, "本次没拿到可用结果。")
