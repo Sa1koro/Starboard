@@ -38,6 +38,7 @@ FILES = (
     "xiaohui/retrieval.py",
     "xiaohui/router.py",
     "xiaohui/social.py",
+    "xiaohui/status.py",
     "xiaohui/vision.py",
     "views/observatory/index.html",
     "views/observatory/style.css",

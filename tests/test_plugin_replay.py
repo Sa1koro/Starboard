@@ -417,7 +417,8 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertIn("未开启", await self.app.recall_group_memory(e, "测试"))
         self.assertIn("未开启", (await anext(self.app.cmd_digest(e))))
         out = await anext(self.app.cmd_status(e))
-        self.assertIn(f"离线设定块：{self.app.lore_db.chunk_count} 条", out)
+        self.assertIn(f"卡丘设定 {self.app.lore_db.chunk_count:,} 条", out)
+        self.assertIn("群记忆：关", out)
         metadata = (Path(self.folder.name) / PLUGIN_ID / "metadata.yaml").read_text(
             "utf8"
         )
@@ -426,7 +427,10 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
 
     async def test_status_and_observatory_list_search_sources(self):
         e = self.ev("测试")
-        self.assertIn("没有可用的搜索工具", await anext(self.app.cmd_status(e)))
+        async def status(detail=""):
+            return await anext(self.app.cmd_status(e, detail))
+
+        self.assertIn("联网预查已开，没有可用来源", await status())
         self.ctx.get_config = lambda umo=None: self.botcfg
         tools = {
             "web_search_bing": NS(active=True),
@@ -436,18 +440,19 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.ctx.get_llm_tool_manager = lambda: NS(get_func=tools.get)
         settings = self.botcfg["provider_settings"]
         settings.update(web_search=False, websearch_provider="baidu_ai_search")
-        self.assertIn("（必应 → AnySearch）", await anext(self.app.cmd_status(e)))
+        self.assertIn("弦序列稳定", await status())
+        self.assertIn("1. 必应\n2. AnySearch\n", await status("详细"))
         settings["web_search"] = True
         self.app.search_resting["web_search_baidu"] = (time.monotonic() + 60, "quota")
-        self.assertIn(
-            "（百度，暂停中 → 必应 → AnySearch）", await anext(self.app.cmd_status(e))
-        )
+        self.assertIn("百度额度用完，已换必应", await status())
+        self.assertIn("1. 百度：额度用完，停 1 分钟\n2. 必应", await status("详细"))
         self.app.cfg["search_sources"] = ["web_search_custom", "web_search_bing"]
         shown = self.app.metrics.snapshot(self.app)["settings"]
         self.assertEqual(shown["search_sources"], ["web_search_custom", "必应"])
         self.assertTrue(shown["search_available"])
         self.app.cfg["enable_anysearch"] = False
-        self.assertIn("联网预查（已关闭）", await anext(self.app.cmd_status(e)))
+        self.assertIn("【联网预查】关", await status("详细"))
+        self.assertNotIn("【联网预查】", await status())
 
     async def ask(self, text, *other, sender="one", contexts=(), room=""):
         e = self.ev(text, *other, direct=True, sender=sender)

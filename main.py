@@ -47,11 +47,14 @@ from .xiaohui.retrieval import (
 from .xiaohui.router import (
     MODE_ASSISTANT,
     MODE_CASUAL,
+    MODE_CODES,
+    MODE_LABELS,
     MODE_LORE,
     build_mode_directive,
     classify_intent,
     sanitize_casual_reply,
 )
+from .xiaohui.status import DETAIL_WORDS, Reading, Source, render
 from .xiaohui.vision import VisionBridge
 
 JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
@@ -160,7 +163,7 @@ class XiaohuiCorePlugin(Star):
                 f"/{PLUGIN}/observatory",
                 self.get_observatory,
                 ["GET"],
-                "小绘精灵运行统计",
+                "星空板读数",
             )
         logger.info(
             f"[XiaohuiCore] Initialized {VERSION}: lore_chunks={self.lore_db.chunk_count}"
@@ -775,57 +778,51 @@ class XiaohuiCorePlugin(Star):
             return f"本群近期记忆库中未找到与「{query}」相关的记录。"
         return "\n\n".join(parts)
 
-    @filter.command("xh_status")
-    async def cmd_status(self, event: AstrMessageEvent):
-        """查看小绘核心引擎状态（路由计数、卡丘设定库、本群记忆统计）"""
+    @filter.command("xh_status", alias={"星空板"})
+    async def cmd_status(self, event: AstrMessageEvent, detail: str = ""):
+        """查看星绘弦序列：本群观测读数、当前模式、记忆和需要留意的故障。后面加「详细」看完整读数"""
         umo = event.unified_msg_origin
-        st = self.memory.stats(umo)
-        ov = self.mode_overrides.get(umo, "auto")
+        in_group = bool(event.get_group_id())
         room = self.social.rooms.get(umo)
-        state = "开" if self.social.enabled(event) else "关"
-        quiet = max(0, int(room.quiet_until - time.monotonic())) if room else 0
-        stats = self.picture_stats.get(umo, {})
-        searches = self.search_stats[umo]
-        usage = self.reply_usage[umo]
-        tokens_in = usage["input_other"] + usage["input_cached"]
-        hit_rate = f"{usage['input_cached'] / tokens_in:.0%}" if tokens_in else "暂无"
         met = self.metrics.groups.get(umo)
-        counts = met.counts if met else Counter()
-        planner = self.social.planner
-        sources = search_available(
-            self.context, self._get("search_sources", list(SOURCES)), umo
-        )
         now = time.monotonic()
-        search_state = (
-            "已关闭"
-            if not self._get("enable_anysearch", False)
-            else " → ".join(
-                source_label(name)
-                + (
-                    "，暂停中"
-                    if self.search_resting.get(name, (0, ""))[0] > now
-                    else ""
+        searching = bool(self._get("enable_anysearch", False))
+        sources = []
+        if searching:
+            for name in search_available(
+                self.context, self._get("search_sources", list(SOURCES)), umo
+            ):
+                until, reason = self.search_resting.get(name, (0, ""))
+                left = int(until - now)
+                sources.append(
+                    Source(source_label(name), reason if left > 0 else "", max(0, left))
                 )
-                for name in sources
-            )
-            or "没有可用的搜索工具"
+        remembers = in_group and self._get("enable_group_memory", True)
+        reading = Reading(
+            version=VERSION,
+            uptime=int(now - self.metrics.start),
+            lore=self.lore_db.chunk_count,
+            in_group=in_group,
+            active=self.social.enabled(event),
+            configured=bool(self._get("smart_participation", False)),
+            quiet=max(0, int(room.quiet_until - now)) if room else 0,
+            planner=self.social.planner.mode,
+            planner_ready=self.social.planner.ready,
+            window=(self.social.window_seconds, self.social.window_turns),
+            override=self.mode_overrides.get(umo, "auto"),
+            counts=met.counts if met else {},
+            modes=met.modes if met else {},
+            all_modes=self.mode_counts,
+            search_on=searching,
+            sources=sources,
+            search=self.search_stats[umo],
+            pictures=self.picture_stats.get(umo, {}),
+            memory=self.memory.stats(umo) if remembers else None,
+            usage=self.reply_usage[umo],
+            digest_failures=self._digest_failures[umo],
         )
-        msg = (
-            f"✨ 小绘核心引擎状态 {VERSION}\n"
-            f"• 本群免 @ 续聊 {counts['followups']} 次（重载以来），窗口 {self.social.window_seconds} 秒，最多 {self.social.window_turns} 轮\n"
-            f"• 本群联网预查（{search_state}）：命中 {searches['hits']}，未取得证据 {searches['miss']}\n"
-            f"• 重载后本会话最终回复样本 {usage['responses']} 条：输入 {tokens_in}（含缓存 {usage['input_cached']}，命中率 {hit_rate}），输出 {usage['output']}，非完整账单\n"
-            f"• 本群察言观色：{state}，静默剩余 {quiet} 秒，判断：{planner.mode}{'' if planner.ready else '（未就绪）'}\n"
-            f"• 观察 {counts['observed']}，候选 {counts['views']}，模型判断 {counts['planner']}，主动起草 {counts['requests']}，发出 {counts['posted']}，撤销 {counts['cancelled']}\n"
-            f"• 图片消息 {stats.get('seen', 0)}，取得图注 {stats.get('caption', 0)}，追图 {stats.get('follow', 0)}，补读 {stats.get('targeted', 0)}，补读失败 {stats.get('failed', 0)}\n"
-            f"• 当前会话路由模式：{ov}\n"
-            f"• 累计路由分布：日常搭话 {self.mode_counts.get(MODE_CASUAL, 0)} | "
-            f"卡丘设定 {self.mode_counts.get(MODE_LORE, 0)} | "
-            f"全能顾问 {self.mode_counts.get(MODE_ASSISTANT, 0)}\n"
-            f"• 卡拉彼丘离线设定块：{self.lore_db.chunk_count} 条\n"
-            f"• 本群记忆：原话 {st['messages']} 条 | 摘要 {st['digests']} 段 | 档案 {st['profiles']} 人 | 黑话 {st.get('glossary', 0)} 条"
-        )
-        yield event.plain_result(msg)
+        wanted = (detail or "").strip().lower() in DETAIL_WORDS
+        yield event.plain_result(render(reading, wanted))
 
     @filter.command("xh_digest")
     async def cmd_digest(self, event: AstrMessageEvent):
@@ -857,18 +854,20 @@ class XiaohuiCorePlugin(Star):
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("xh_mode")
     async def cmd_mode(self, event: AstrMessageEvent, mode: str = "auto"):
-        """切换本会话小绘路由模式：auto / casual / lore / assistant"""
+        """切换本会话的模式：自动 auto / 闲聊 casual / 卡丘 lore / 认真 assistant"""
         m = (mode or "auto").strip().lower()
-        if m not in ("auto", MODE_CASUAL, MODE_LORE, MODE_ASSISTANT):
+        m = MODE_CODES.get(m, m)
+        if m != "auto" and m not in MODE_LABELS:
             yield event.plain_result(
-                "可选模式：auto（自动路由）、casual（日常简短）、lore（卡丘设定）、assistant（全能顾问）"
+                "可选模式：\n"
+                + "\n".join(f"{label} {code}" for label, code in MODE_CODES.items())
             )
             return
         if m == "auto":
             self.mode_overrides.pop(event.unified_msg_origin, None)
         else:
             self.mode_overrides[event.unified_msg_origin] = m
-        yield event.plain_result(f"已将本会话小绘路由模式设为：{m}")
+        yield event.plain_result(f"本会话模式：{MODE_LABELS.get(m, '自动')}（{m}）")
 
     async def terminate(self) -> None:
         self.social.close()

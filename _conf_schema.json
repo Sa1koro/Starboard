@@ -62,7 +62,7 @@
     "type": "string", "default": "", "_special": "select_provider"
   },
   "allow_independent_chime": {
-    "description": "明确允许主动搭话单独使用上方模型。关闭时若与会话主模型不一致，暂不搭话并在观测台提示。",
+    "description": "明确允许主动搭话单独使用上方模型。关闭时若与会话主模型不一致，暂不搭话并在星空板提示。",
     "type": "bool", "default": false
   },
   "chime_cooldown_seconds": {
@@ -74,17 +74,17 @@
     "type": "int", "default": 2
   },
   "enable_auto_router": {
-    "description": "启用三态自动意图路由（日常搭话 / 卡丘设定 / 全能星绘助手）",
+    "description": "启用三态路由，按每句话自动选闲聊、卡丘或认真模式",
     "type": "bool",
     "default": true
   },
   "casual_max_sentences": {
-    "description": "日常搭话模式建议句数上限",
+    "description": "闲聊模式建议句数上限",
     "type": "int",
     "default": 2
   },
   "strip_stage_directions_in_casual": {
-    "description": "日常水群模式下自动剥离句首/段首冗余括号动作舞台腔（如“（眨眨眼，把手指交叠在身前）”）",
+    "description": "闲聊模式下自动剥离句首/段首冗余括号动作舞台腔（如“（眨眨眼，把手指交叠在身前）”）",
     "type": "bool",
     "default": true
   },

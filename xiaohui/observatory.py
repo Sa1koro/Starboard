@@ -2,28 +2,43 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections import Counter, OrderedDict, deque
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from .retrieval import SOURCES, source_label
 
 PLUGIN = "astrbot_plugin_xiaohui_core"
-VERSION = "v0.5.4"
 
+
+def _version() -> str:
+    """metadata.yaml is the only place the version is written."""
+    try:
+        text = (Path(__file__).resolve().parents[1] / "metadata.yaml").read_text("utf-8")
+    except OSError:
+        return "v?"
+    found = re.search(r"^version:[ \t]+(\S+)", text, re.MULTILINE)
+    return found[1] if found else "v?"
+
+
+VERSION = _version()
+
+# One word per stage, shared by /xh_status, the panel and docs/glossary.md.
 STAGE = {
-    "views": "观察",
+    "views": "想接话",
     "planner": "判断",
     "requests": "起草",
-    "posted": "已搭话",
-    "direct": "点名回复",
+    "posted": "主动开口",
+    "direct": "点名",
     "followups": "续聊",
     "greetings": "问候",
     "muted": "静默",
     "cancelled": "撤销",
     "skipped": "旁听",
     "repeat": "去重",
-    "search": "搜索",
+    "search": "联网预查",
     "vision": "识图",
     "digest_ok": "记忆更新",
     "digest_failed": "摘要未完成",

@@ -7,6 +7,9 @@ import re
 MODE_CASUAL = "casual"
 MODE_LORE = "lore"
 MODE_ASSISTANT = "assistant"
+# What people see. The codes stay in configuration, logs and prompts.
+MODE_LABELS = {MODE_CASUAL: "闲聊", MODE_LORE: "卡丘", MODE_ASSISTANT: "认真"}
+MODE_CODES = {"自动": "auto", **{label: code for code, label in MODE_LABELS.items()}}
 
 FORCE_ASSISTANT_PREFIXES = ("认真问", "正经问", "详细说", "展开讲", "严肃问", "/ask ")
 FORCE_LORE_PREFIXES = ("卡丘设定", "查设定", "卡拉彼丘")
