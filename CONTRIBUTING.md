@@ -14,6 +14,7 @@
 | 图注与记忆 | `xiaohui/pictures.py`、`xiaohui/memory.py` | 用模拟事件检查图片关联、短期缓存和群隔离 |
 | 卡丘知识更新 | `wiki/notes.json`、`wiki/raw/`、`wiki/scripts/` | 离线重建并导出可读版，用 `git diff wiki/readable` 看数据库改了什么 |
 | 提示词长度和缓存 | `xiaohui/prompt.py`、`xiaohui/memory.py`、`main.py` | `python tools/audit_token_budget.py` 与旧提交对比；不要把每轮变化的内容写进系统提示 |
+| 星空板界面 | `design/system/`、`design/pages/` | `python design/system/bundle.py` 重新生成面板，再用 `tools/panel_preview.py` 看一遍，见[设计系统说明](design/system/README.md#改完以后) |
 | 打包 | `tools/package_plugin.py` | 新增运行文件时同步维护 `FILES`，解压到空目录验证 |
 
 ## 本地检查
@@ -34,7 +35,7 @@ git diff --check
 
 1. 为问题准备不含真实账号的最小例子。规则测试固定时钟或随机数，工具测试模拟注册和权限条件。行为改动同时更新相关文档。
 2. 用 `git status --short`、`git diff --cached --stat` 和 `git diff --cached --check` 检查待提交内容。提交信息建议使用 `feat:`、`fix:`、`data:`、`build:` 或 `docs:` 表明主题。
-3. 如果要发布新版本，同步更新 `metadata.yaml`、`main.py` 状态文本、[更新日志](CHANGELOG.md)和首页的版本示例。运行测试和打包命令，检查 ZIP 内只有一个以插件 ID 命名的目录。`dist/` 留在本地，发布时可上传构建产物。
+3. 如果要发布新版本，版本号只改 `metadata.yaml`，`/xh_status` 和星空板会自己读。再把 [更新日志](CHANGELOG.md) 顶部的「未发布」改成新版本号，更新首页和使用指南里的版本示例；`tests/test_release.py` 会检查这几处是否一致。新写的界面文案和文档按 [术语表](docs/glossary.md) 用词。运行测试和打包命令，检查 ZIP 内只有一个以插件 ID 命名的目录。`dist/` 留在本地，发布时可上传构建产物。
 4. 在单独的测试群验证实际适配器，检查点名、免 @、群图、静默和工具失败后的响应。涉及真实模型和搜索的测试需要事先确认提供商、费用以及可以发送的数据。
 
 ## 数据和隐私
