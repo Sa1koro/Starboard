@@ -69,6 +69,8 @@ python tools/package_plugin.py
 
 来源为 [卡拉彼丘 BWIKI](https://wiki.biligame.com/klbq/)。更新前检查站点使用条款、许可、访问频率和署名要求，遇到访问限制时停止。只有下面的步骤会联网。
 
+原站内容采用 CC BY-NC-SA 4.0。本目录的快照、可读版、星绘笔记和重建出的设定库沿用这一许可，署名和改动说明见 [NOTICE.md](../NOTICE.md)。原站许可变了，先更新 NOTICE.md 再发布。
+
 先抓两页，检查中文文件名、分类、标题和表格：
 
 ```sh

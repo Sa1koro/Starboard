@@ -105,6 +105,7 @@ wiki/                   BWIKI 原始快照、设定库的可读版、31 条星�
 tools/                  发布打包、离线测评汇总与 token 审计脚本
 tests/                  离线回归测试，含新旧版会话权限和工具调用
 docs/                   使用指南、术语表、省 token 清单、架构设计、多模型测评与命名彩蛋（brand.md）
+LICENSE、NOTICE.md      代码许可全文；设定资料的许可与署名
 ```
 
 想知道小绘的设定库里到底有什么，打开 [设定库总览](wiki/readable/总览.md)，里面的文字直接从 SQLite 导出。
@@ -114,3 +115,9 @@ docs/                   使用指南、术语表、省 token 清单、架构设�
 ## 数据来源与说明
 
 游戏设定资料整理自 [卡拉彼丘 BWIKI](https://wiki.biligame.com/klbq/) 与项目维护的 [星绘笔记](wiki/notes.json)（后者采用第一人称口吻，含适度创作表达）。游戏数值随赛季变动时，以对应版本的官方公告为准。本项目为非官方玩家社区项目，游戏角色、设定与 Wiki 内容的权利归各自权利人所有。
+
+## 许可
+
+代码以 [AGPL-3.0-or-later](LICENSE) 发布。修改后通过网络向他人提供服务时，也要向这些用户提供源码。
+
+`wiki/` 下的 BWIKI 快照、可读版、星绘笔记，以及随包发布的设定库，改编自卡拉彼丘 WIKI，沿用原站的 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，不得用于商业用途。署名和改动说明见 [NOTICE.md](NOTICE.md)。

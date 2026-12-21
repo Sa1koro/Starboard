@@ -95,6 +95,8 @@ class ReleaseTests(unittest.TestCase):
                         "xiaohui/router.py",
                         "xiaohui/status.py",
                         DATABASE,
+                        "LICENSE",
+                        "NOTICE.md",
                     }
                     <= names
                 )
