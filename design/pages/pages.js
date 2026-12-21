@@ -445,7 +445,7 @@
     var box = roomBtn.getBoundingClientRect();
     fill(menu, rooms().map(function (r, i) {
       return el("button" + (i === S.room ? ".is-on" : ""), { type: "button", role: "menuitemradio", "aria-checked": String(i === S.room), "data-room": i },
-        [num("NO." + pad(i + 1), true), el("span", { text: nameOf(r) }), el("small", { text: r.room ? comma(r.records) + " 条记录" : "没有记录" })]);
+        [num("NO." + pad(i + 1), true), el("span.sb-name", { text: nameOf(r) }), el("small", { text: r.room ? comma(r.records) + " 条记录" : "没有记录" })]);
     }));
     menu.hidden = false;
     menu.style.left = Math.max(8, Math.min(box.left, window.innerWidth - menu.offsetWidth - 8)) + "px";
@@ -528,7 +528,7 @@
       el("span.sb-tag", { "data-stage": tag, text: STAGE[tag] }),
       el("b.sb-row-who.sb-name", { text: r.nickname }),
       el("span.sb-row-text", null, [r.caption ? el("i.sb-pic", { text: "显影" }) : null, say(r.caption || r.text)]),
-      lostOf(r) ? state("fault", "没有下文", true) : st === "pending" ? null : state(STATUS[st][0], STATUS[st][1], true),
+      DRAFTS[draftKey(r.id)] ? state("wait", "没保存", true) : lostOf(r) ? state("fault", "没有下文", true) : st === "pending" ? null : state(STATUS[st][0], STATUS[st][1], true),
       el("time", { text: clock(r.at) }),
       el("i.sb-row-mark", { "aria-hidden": "true" }),
       el("a.sb-row-hit", { href: "#patrol/" + r.id, "aria-label": "看这一条：" + clock(r.at) + " " + STAGE[tag] })
@@ -571,7 +571,7 @@
         (using ? "现在用的是" + using.label + "。" : "现在没有可用的来源。"));
     });
     if (set.search_enabled && !B.sources.length) notes.push("天文望远镜开着，但是没有一个来源能用。去 AstrBot 里启用联网搜索的工具，或者在插件设置里换一个来源。");
-    if (set.planner_mode !== "local" && !set.planner_ready) notes.push("判断模型没有就绪，现在用的是本地判断。");
+    if (set.planner_mode !== "local" && !set.planner_ready) notes.push("判断模型没有就绪，她想主动开口或者续聊的时候会先旁听。");
     if (set.smart_participation && !B.chime) notes.push("没有配搭话模型，她现在不会主动开口。");
     if (r.digest_failures) notes.push("意识海连着 " + r.digest_failures + " 次没有整理成。");
     slot("home-alert").hidden = !notes.length;
@@ -756,6 +756,14 @@
     var p = S.patrol, i = p.items.map(function (r) { return r.id; }).indexOf(p.id), next = p.items[i + by];
     if (i >= 0 && next) jump("#patrol/" + next.id);
   }
+  /* 复盘里还没保存的改动，按「分所/记录」记在这里。换一条、换分所、点刷新都还在，回到那一条时原样放回去。
+     沙盒里存不了本地，也拦不住关掉整页，所以只在这一页开着的时候管用 */
+  var DRAFTS = {};
+  function draftKey(id) { return roomId() + "/" + id; }
+  function remark(id) {                               // 左边那一行跟着标上「没保存」，或者去掉
+    var li = $('.sb-row[data-id="' + id + '"]', slot("patrol-list")), r = S.patrol.items.filter(function (x) { return x.id === id; })[0];
+    if (li && r) li.parentNode.replaceChild(rowOf(r, li.classList.contains("is-selected")), li);
+  }
   function score(name, legend, small, value) {
     return el("fieldset.sb-score", null, [
       el("legend", null, [legend, el("small", { text: small })]),
@@ -772,17 +780,19 @@
     var replayBtn = el("button.sb-btn.is-sm", { type: "button", on: { click: function () { replay(fig, flow, replayBtn); } } }, el("span", { text: "回放" }));
     var saved = el("span.pg-saved", { role: "status", text: p.flash });
     var submit = el("button.sb-btn.is-primary", { type: "submit" }, el("span", { text: "保存反馈" }));
+    var key = draftKey(d.id), kept = DRAFTS[key];
+    var base = { ds: d.decision_score || 0, rs: spoke ? d.reply_score || 0 : 0, preferred: d.preferred || "", note: d.note || "", approved: !!d.approved };
     p.flash = "";
 
     var form = el("form.sb-form", { novalidate: true }, [
       score("ds", "该不该开口", "给她的决定打分", d.decision_score),
       spoke ? score("rs", "说得怎么样", d.reply ? "给她的回答打分" : "给没发出去的草稿打分", d.reply_score) : el("p.sb-note", { text: "这一句她没有写回答，只评决定就行。" }),
-      el("label.sb-label.is-wide", null, ["期望回复", el("textarea.sb-input", { name: "preferred", rows: 2, maxlength: 2400, placeholder: "她当时该怎么说。觉得她不该开口，就填 SKIP" })]),
+      el("label.sb-label.is-wide", null, ["期望回复", el("textarea.sb-input.sb-private", { name: "preferred", rows: 2, maxlength: 2400, placeholder: "她当时该怎么说。觉得她不该开口，就填 SKIP" })]),
       el("div.pg-quick.is-wide", null, [
         d.reply ? el("button.sb-link", { type: "button", "data-fill": d.reply, text: "沿用她的原话" }) : null,
         el("button.sb-link", { type: "button", "data-fill": "SKIP", text: "填 SKIP（应该旁听）" })
       ]),
-      el("label.sb-label.is-wide", null, ["备注", el("textarea.sb-input", { name: "note", rows: 2, maxlength: 800, placeholder: "给自己或者别的管理员看的" })]),
+      el("label.sb-label.is-wide", null, ["备注", el("textarea.sb-input.sb-private", { name: "note", rows: 2, maxlength: 800, placeholder: "给自己或者别的管理员看的" })]),
       el("label.sb-check.is-wide", null, [el("input", { type: "checkbox", name: "approved", checked: d.approved }), el("span", { text: "批准这一条，导出时带上" })]),
       el("div.pg-form-end.is-wide", null, [
         submit, saved,
@@ -790,15 +800,39 @@
       ])
     ]);
     function dirty(text, fault) { saved.textContent = text; saved.classList.toggle("is-fault", !!fault); }
-    form.elements.preferred.value = d.preferred;
-    form.elements.note.value = d.note;
+    function values() {
+      var f = form.elements;
+      return { ds: Number(f.ds.value) || 0, rs: f.rs ? Number(f.rs.value) || 0 : 0, preferred: f.preferred.value, note: f.note.value, approved: f.approved.checked };
+    }
+    function put(v) {
+      var f = form.elements;
+      f.ds.value = String(v.ds);
+      if (f.rs) f.rs.value = String(v.rs);
+      f.preferred.value = v.preferred;
+      f.note.value = v.note;
+      f.approved.checked = v.approved;
+    }
+    function hold() {                                  // 每改一下都记一份；改回原样就不算没保存
+      var v = values(), had = !!DRAFTS[key];
+      var same = Object.keys(base).every(function (k) { return v[k] === base[k]; });
+      if (same) { delete DRAFTS[key]; dirty(""); }
+      else { v.revision = d.revision; DRAFTS[key] = v; dirty("有改动，还没保存。换一条也会替你留着"); }
+      if (had === same) remark(d.id);
+    }
+    put(base);
+    if (kept) {                                        // 上次没保存就走开了：原样放回去
+      put(kept);
+      if (kept.revision === d.revision) dirty("这是你上次没保存的改动");
+      else dirty("这一条后来在别处保存过。下面还是你上次没保存的改动，保存会盖掉那边的", true);
+    }
     form.addEventListener("click", function (ev) {
       var b = ev.target.closest ? ev.target.closest("button") : null;
       if (!b) return;
-      if (b.hasAttribute("data-fill")) { form.elements.preferred.value = b.getAttribute("data-fill"); dirty("有改动，还没保存"); }
+      if (b.hasAttribute("data-fill")) { form.elements.preferred.value = b.getAttribute("data-fill"); hold(); }
       if (b.getAttribute("data-act") === "delete") remove(d);
     });
-    form.addEventListener("input", function () { dirty("有改动，还没保存"); });
+    form.addEventListener("input", hold);
+    form.addEventListener("change", hold);
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
       if (submit.disabled) return;
@@ -811,6 +845,7 @@
         decision_score: Number(form.elements.ds.value), reply_score: form.elements.rs ? Number(form.elements.rs.value) : 0,
         preferred: form.elements.preferred.value.trim(), note: form.elements.note.value.trim(), approved: form.elements.approved.checked
       }).then(function () {
+        delete DRAFTS[key];
         p.flash = "已保存";
         return redraw("patrol", loadList).then(function () {
           if (back) refocus(slot("patrol-detail"), "form.sb-form " + back);
@@ -837,7 +872,7 @@
           el("b.sb-msg-who.sb-name", { text: d.nickname }),
           d.quote ? el("span.sb-msg-quote", null, say(d.quote)) : null,
           el("p", null, say(d.text)),
-          d.caption ? el("span.sb-msg-seen", null, ["影像所见：", d.caption]) : null
+          d.caption ? el("span.sb-msg-seen", null, ["影像所见：", say(d.caption)]) : null
         ]),
         el("div.sb-msg.is-hers" + (d.reply ? "" : ".is-none"), null, [
           el("b.sb-msg-who", { text: "小绘" }),
@@ -859,6 +894,7 @@
       if (!yes) return;
       call("review", { action: "delete", group: roomId(), id: d.id, revision: d.revision }).then(function () {
         var p = S.patrol, i = p.items.map(function (r) { return r.id; }).indexOf(d.id);
+        delete DRAFTS[draftKey(d.id)];
         p.gap = i < 0 ? null : i;
         p.id = 0;
         if (parse().id) setHash("#patrol");
@@ -891,7 +927,7 @@
       var text = el("textarea.sb-input.pg-export", { readonly: true, "aria-label": "导出的内容" }), note = el("span.pg-saved", { role: "status" });
       var day = new Date(S.snap.now * 1000), file = "starboard-" + day.getFullYear() + pad(day.getMonth() + 1) + pad(day.getDate()) + ".jsonl";
       text.value = res.jsonl;
-      ask({ title: "导出已批准的记录", text: "一共 " + res.count + " 条，一行一条，JSONL 格式。昵称已经换成「群友」。", wide: true, no: "关上", body: [text, el("div.pg-form-end", null, [
+      ask({ title: "导出已批准的记录", text: "一共 " + res.count + " 条，一行一条，JSONL 格式。说话人的昵称和 @ 已经换成「群友」，别的群友的名字、你手写的期望回复里提到的名字不会自动换掉，发给别人之前再看一遍。", wide: true, no: "关上", body: [text, el("div.pg-form-end", null, [
         el("button.sb-btn.is-sm", { type: "button", on: { click: function () { copyFrom(text, note); } } }, el("span", { text: "复制" })),
         el("button.sb-btn.is-sm", { type: "button", on: { click: function () { download(file, text.value); note.textContent = "已经交给浏览器保存：" + file; } } }, el("span", { text: "存成文件" })),
         note
@@ -902,7 +938,7 @@
   }
   function drawCompare() {
     var mine = latest("compare");
-    return call("review", { action: "summary", group: roomId() }).then(function (res) {
+    return call("panel", { action: "summary", group: roomId() }).then(function (res) {   // 面板这份把「没开口」拆成想接没接、旁听
       if (!mine()) return;
       function mark(avg, n) { return n ? Number(avg).toFixed(1) + "（" + n + " 条）" : "还没评"; }
       if (!res.items.length) {
@@ -914,7 +950,7 @@
           .concat(["复盘过", "该不该开口", "说得怎么样", "已批准"].map(function (h) { return el("th.is-num", { text: h }); })))),
         el("tbody", null, res.items.map(function (r) {
           return el("tr", null, [el("td", { text: KIND[r.kind] || r.kind }), el("td", { text: r.model || "没有用模型" }), el("td", { text: r.variant || "—" }),
-            el("td.is-num", { text: comma(r.n) }), el("td.is-num", { text: mark(r.decision, r.dn) }), el("td.is-num", { text: r.kind === "silent" ? "不适用" : mark(r.response, r.rn) }), el("td.is-num", { text: comma(r.approved) })]);
+            el("td.is-num", { text: comma(r.n) }), el("td.is-num", { text: mark(r.decision, r.dn) }), el("td.is-num", { text: r.kind === "idle" && !r.rn ? "不适用" : mark(r.response, r.rn) }), el("td.is-num", { text: comma(r.approved) })]);
         }))
       ]);
     });

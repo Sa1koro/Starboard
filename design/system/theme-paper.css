@@ -12,7 +12,7 @@
   --sb-inset:#E9EBF3;       /* 托盘、底板 */
   --sb-ink:#22242A;
   --sb-ink2:#4E5368;
-  --sb-ink3:#8C92A8;
+  --sb-ink3:#6B728D;
   --sb-line:#D5D9E6;
   --sb-line2:#B4B9CC;
   --sb-accent:#BC2C38;      /* 选中、确认、正在进行 */
@@ -375,7 +375,7 @@
 
 /* 筛选的小牌子：右边剪一个尖 */
 [data-look=paper] .sb-chips button{padding:2px 16px 2px 10px;background:var(--sb-inset);clip-path:polygon(0 0,100% 0,calc(100% - 7px) 50%,100% 100%,0 100%)}
-[data-look=paper] .sb-chips button small{color:#6A6F84}
+[data-look=paper] .sb-chips button small{color:#5E6378}
 [data-look=paper] .sb-chips button:hover{background:var(--sb-line)}
 [data-look=paper] .sb-chips button.is-on{background:var(--sb-ink);color:#fff;font-weight:700}
 [data-look=paper] .sb-chips button.is-on small{color:var(--sb-line2)}
@@ -405,6 +405,7 @@
 
 /* 前后消息：托盘里的一页，正在看的那句用荧光笔划过 */
 [data-look=paper] .sb-thread{padding:8px 6px;background:var(--sb-inset)}
+[data-look=paper] .sb-thread time{color:var(--sb-ink2)}   /* 垫了底色，ink3 在这里不够清楚 */
 [data-look=paper] .sb-thread li.is-focus{background:var(--pp-cream);box-shadow:2px 2px 0 var(--pp-shadow)}
 [data-look=paper] .sb-msg-seen .sb-pic{margin-right:6px}
 

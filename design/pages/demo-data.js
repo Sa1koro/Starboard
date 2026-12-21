@@ -4,7 +4,7 @@
 
    页面脚本只通过 StarboardDemo.post(名字, 内容) 拿数据，和接在面板上时走的 StarboardAPI.post（live.js）是同一个口子，
    返回的形状照着后端写，成功是 {ok: true, …}，不成功是 {ok: false, error: "…"}：
-     post("panel",  {action: boot | counts | records | look})                    → xiaohui/panel.py
+     post("panel",  {action: boot | counts | records | summary | look})          → xiaohui/panel.py
      post("review", {action: list | detail | summary | save | delete | export})  → xiaohui/review.py
      post("memory", {action: members | digests | glossary | forget})             → xiaohui/panel.py
      post("lore",   {action: overview | entries | entry | aliases | probe})      → xiaohui/panel.py
@@ -336,6 +336,11 @@
     { kind: "direct", model: MAIN, variant: PV_OLD, n: 4, dn: 4, decision: 4.5, rn: 4, response: 3.8, approved: 0 },
     { kind: "chime", model: LITE, variant: PV_OLD, n: 3, dn: 3, decision: 3.3, rn: 3, response: 3.0, approved: 0 }
   ];
+  // 面板自己的那份（panel summary）：「没开口」拆成想接没接、旁听，和记录列表一样。写了没发出去的草稿也有回复分
+  var SPLIT = SUMMARY.filter(function (r) { return r.kind !== "silent"; }).concat([
+    { kind: "near", model: LITE, variant: PV, n: 3, dn: 3, decision: 3.7, rn: 2, response: 3.5, approved: 0 },
+    { kind: "idle", model: "", variant: PV, n: 6, dn: 6, decision: 4.3, rn: 0, response: null, approved: 0 }
+  ]).sort(function (a, b) { return b.n - a.n; });
 
   /* ───────── 3. 群记忆：post("memory", …) ───────── */
 
@@ -594,6 +599,7 @@
       m = matching(body, function (x) { return x.kind === "silent" && isNear(x) === (body.kind === "near"); });
       return done({ total: !m.q && m.status === "all" ? TOTAL[body.kind] : m.rows.length, items: paged(m.rows, body, 20).map(brief) });
     }
+    if (a === "summary") return done({ items: clone(SPLIT) });
     return fail("操作无效");
   }
 

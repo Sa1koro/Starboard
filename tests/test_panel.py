@@ -267,6 +267,37 @@ class PanelTests(unittest.TestCase):
         self.assertFalse(self.ask(self.panel.records, "records", group=key, kind="near")["ok"])
         self.assertFalse(self.ask(self.panel.memory, "members", group=key)["ok"])
 
+    def test_summary_keeps_scores_of_withdrawn_drafts(self):
+        drafted = self.log("A", stage="已撤销", draft="今晚我也来")
+        key = self.room("A")
+        idle = self.log("A")
+        spoke = self.log("A", kind="chime", stage="已发送", reply="来了")
+        self.log("B", stage="已撤销", draft="不会算进 A")
+        for row, ds, rs in ((drafted, 3, 4), (idle, 5, 0), (spoke, 4, 5)):
+            saved = self.store.handle(
+                "alice",
+                {"action": "save", "group": key, "id": row["id"], "revision": 0,
+                 "decision_score": ds, "reply_score": rs},
+            )
+            self.assertTrue(saved["ok"], saved)
+
+        # The review summary lumps both halves of `silent` together.
+        lumped = self.store.handle("alice", {"action": "summary", "group": key})["items"]
+        self.assertEqual({r["kind"] for r in lumped}, {"silent", "chime"})
+
+        rows = {r["kind"]: r for r in self.ok(self.panel.summary, "summary", group=key)["items"]}
+        self.assertEqual(set(rows), {"near", "idle", "chime"})
+        self.assertEqual((rows["near"]["rn"], rows["near"]["response"]), (1, 4.0))
+        self.assertEqual((rows["near"]["dn"], rows["near"]["decision"]), (1, 3.0))
+        self.assertEqual((rows["idle"]["n"], rows["idle"]["rn"]), (1, 0))
+        self.assertEqual(rows["chime"]["response"], 5.0)
+        self.assertEqual(
+            asyncio.run(self.panel.panel("alice", {"action": "summary", "group": key}))["items"],
+            self.ok(self.panel.summary, "summary", group=key)["items"],
+        )
+        self.assertFalse(self.ask(self.panel.summary, "summary", user="bob", group=key)["ok"])
+        self.assertFalse(self.ask(self.panel.summary, "summary", group="f" * 24)["ok"])
+
     def test_members_show_notes_without_accounts_and_forget_one(self):
         self.log("A")
         self.log("B")

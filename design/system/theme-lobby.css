@@ -12,7 +12,7 @@
   --sb-inset:#C9C9CD;
   --sb-ink:#202020;
   --sb-ink2:#3A3D42;
-  --sb-ink3:#74777D;
+  --sb-ink3:#5D6065;
   --sb-line:#C3C3C7;
   --sb-line2:#8E8E92;
   --sb-accent:#BC2C38;
@@ -355,7 +355,7 @@
 [data-look=lobby] .sb-chips button small{color:#55585E}
 [data-look=lobby] .sb-chips button:hover{border-color:var(--sb-ink);background:var(--sb-surface)}
 [data-look=lobby] .sb-chips button.is-on{background:var(--sb-accent);border-color:var(--sb-accent);color:#fff;font-weight:700}
-[data-look=lobby] .sb-chips button.is-on small{color:#F3C9CD}
+[data-look=lobby] .sb-chips button.is-on small{color:#FBE3E5}
 
 [data-look=lobby] .sb-pager button{border:1px solid var(--sb-ink);background:rgba(239,239,240,.6)}
 [data-look=lobby] .sb-pager button:hover{background:var(--sb-surface)}

@@ -257,6 +257,9 @@ textarea.sb-input{height:auto;padding:8px 12px;line-height:1.6;resize:vertical}
 /* 头像上的那个字是昵称的第一个字，也要一起遮 */
 .sb-app.is-masked .sb-chip-face{color:transparent!important;-webkit-text-stroke:0!important;user-select:none}
 .sb-app.is-masked .sb-chip-face img{visibility:hidden}
+/* 管理员手写的整段字（备注、期望回复）里随时可能有名字，认不出来，整段糊掉。光标留着，照样能写 */
+.sb-app.is-masked .sb-private{color:transparent!important;-webkit-text-stroke:0!important;text-shadow:0 0 8px var(--sb-ink2);caret-color:var(--sb-ink);user-select:none}
+.sb-app.is-masked .sb-private::placeholder{text-shadow:none}   /* 空框里的提示是写好的，不用糊 */
 
 @media (prefers-reduced-motion:reduce){
   .sb-app *,.sb-app *::before,.sb-app *::after{animation:none!important;transition:none!important}
@@ -486,7 +489,7 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
   --sb-inset:#E9EBF3;       /* 托盘、底板 */
   --sb-ink:#22242A;
   --sb-ink2:#4E5368;
-  --sb-ink3:#8C92A8;
+  --sb-ink3:#6B728D;
   --sb-line:#D5D9E6;
   --sb-line2:#B4B9CC;
   --sb-accent:#BC2C38;      /* 选中、确认、正在进行 */
@@ -849,7 +852,7 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
 
 /* 筛选的小牌子：右边剪一个尖 */
 [data-look=paper] .sb-chips button{padding:2px 16px 2px 10px;background:var(--sb-inset);clip-path:polygon(0 0,100% 0,calc(100% - 7px) 50%,100% 100%,0 100%)}
-[data-look=paper] .sb-chips button small{color:#6A6F84}
+[data-look=paper] .sb-chips button small{color:#5E6378}
 [data-look=paper] .sb-chips button:hover{background:var(--sb-line)}
 [data-look=paper] .sb-chips button.is-on{background:var(--sb-ink);color:#fff;font-weight:700}
 [data-look=paper] .sb-chips button.is-on small{color:var(--sb-line2)}
@@ -879,6 +882,7 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
 
 /* 前后消息：托盘里的一页，正在看的那句用荧光笔划过 */
 [data-look=paper] .sb-thread{padding:8px 6px;background:var(--sb-inset)}
+[data-look=paper] .sb-thread time{color:var(--sb-ink2)}   /* 垫了底色，ink3 在这里不够清楚 */
 [data-look=paper] .sb-thread li.is-focus{background:var(--pp-cream);box-shadow:2px 2px 0 var(--pp-shadow)}
 [data-look=paper] .sb-msg-seen .sb-pic{margin-right:6px}
 
@@ -959,7 +963,7 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
   --sb-inset:#C9C9CD;
   --sb-ink:#202020;
   --sb-ink2:#3A3D42;
-  --sb-ink3:#74777D;
+  --sb-ink3:#5D6065;
   --sb-line:#C3C3C7;
   --sb-line2:#8E8E92;
   --sb-accent:#BC2C38;
@@ -1302,7 +1306,7 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
 [data-look=lobby] .sb-chips button small{color:#55585E}
 [data-look=lobby] .sb-chips button:hover{border-color:var(--sb-ink);background:var(--sb-surface)}
 [data-look=lobby] .sb-chips button.is-on{background:var(--sb-accent);border-color:var(--sb-accent);color:#fff;font-weight:700}
-[data-look=lobby] .sb-chips button.is-on small{color:#F3C9CD}
+[data-look=lobby] .sb-chips button.is-on small{color:#FBE3E5}
 
 [data-look=lobby] .sb-pager button{border:1px solid var(--sb-ink);background:rgba(239,239,240,.6)}
 [data-look=lobby] .sb-pager button:hover{background:var(--sb-surface)}
@@ -1401,7 +1405,7 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
   --sb-inset:#E4E6F6;
   --sb-ink:#23264A;
   --sb-ink2:#4A4E78;
-  --sb-ink3:#7C82B4;
+  --sb-ink3:#6269A5;
   --sb-line:#D9DBEE;
   --sb-line2:#A9ADCB;
   --sb-accent:#484498;
@@ -1595,7 +1599,7 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
 [data-look=tablet] .sb-rows::before{content:"";position:absolute;left:62px;top:16px;bottom:16px;width:1px;background:#C2C6E4}
 [data-look=tablet] .sb-row{--sb-row:46px;gap:10px;padding-right:12px;border-radius:7px;font-size:14px}
 [data-look=tablet] .sb-row:hover{background:#E9EAF6}
-[data-look=tablet] .sb-row time{order:-2;width:44px;text-align:right;letter-spacing:.04em;color:#6A70A4}
+[data-look=tablet] .sb-row time{order:-2;width:44px;text-align:right;letter-spacing:.04em;color:var(--sb-ink3)}
 [data-look=tablet] .sb-row-mark{order:-1;position:relative;width:17px;height:17px;display:grid;place-items:center}
 [data-look=tablet] .sb-row-mark::before{content:"";width:8px;height:8px;border-radius:50%;background:#8C93C8}
 [data-look=tablet] .sb-row-who{width:82px;color:var(--sb-ink)}
@@ -1776,7 +1780,7 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
 
 /* 筛选的小牌子：胶囊 */
 [data-look=tablet] .sb-chips button{padding:2px 11px;border:1px solid #A9ADCB;border-radius:13px;background:#fff;color:var(--tb-title)}
-[data-look=tablet] .sb-chips button small{color:#7C82B4}
+[data-look=tablet] .sb-chips button small{color:var(--sb-ink3)}
 [data-look=tablet] .sb-chips button:hover{border-color:var(--sb-accent)}
 [data-look=tablet] .sb-chips button.is-on{background:var(--sb-accent);border-color:var(--sb-accent);color:#fff;font-weight:700}
 [data-look=tablet] .sb-chips button.is-on small{color:var(--tb-pale)}
@@ -1799,9 +1803,9 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
 [data-look=tablet] .sb-flow-sum{color:var(--sb-ink2)}
 [data-look=tablet] .sb-flow-body{padding-top:2px}
 [data-look=tablet] .sb-flow>li.is-now::before{left:-27.5px;top:10.5px;width:20px;height:20px;background:var(--sb-accent)}
-[data-look=tablet] .sb-flow>li.is-todo{color:#7C82B4}
+[data-look=tablet] .sb-flow>li.is-todo{color:var(--sb-ink3)}
 [data-look=tablet] .sb-flow>li.is-todo::before{left:-22px;top:16px;width:9px;height:9px;-webkit-mask:none;mask:none;border-radius:50%;background:var(--sb-surface);box-shadow:inset 0 0 0 1.4px #8C93C8}
-[data-look=tablet] .sb-flow>li.is-todo .sb-flow-head>b{color:#7C82B4}
+[data-look=tablet] .sb-flow>li.is-todo .sb-flow-head>b{color:var(--sb-ink3)}
 [data-look=tablet] .sb-flow>li.is-fault::before{background:var(--tb-pink)}
 [data-look=tablet] .sb-flow>li.is-fault .sb-flow-head>b{color:#C4266A}
 
@@ -1819,7 +1823,7 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
 [data-look=tablet] .sb-mini{padding:10px 12px;border:1px solid var(--sb-line2);border-radius:10px;background:#fff;color:var(--sb-ink)}
 [data-look=tablet] .sb-mini-face{border:1.5px solid var(--tb-gold-deep);border-radius:50%;background:#181C40;color:#fff;font-size:16px}
 [data-look=tablet] .sb-mini>b{color:var(--tb-title)}
-[data-look=tablet] .sb-mini-sub{color:#7C82B4}
+[data-look=tablet] .sb-mini-sub{color:var(--sb-ink3)}
 [data-look=tablet] .sb-mini-note{color:var(--sb-ink2)}
 [data-look=tablet] .sb-mini:hover{border-color:var(--sb-accent)}
 [data-look=tablet] .sb-mini.is-selected{background:var(--sb-accent);border-color:var(--sb-accent);color:#fff}
@@ -1961,7 +1965,7 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
     </a>
     <button class="sb-room" type="button" id="room" aria-haspopup="menu" aria-expanded="false" aria-label="换一个分所">
       <span class="sb-room-no" data-slot="room-no"></span>
-      <b data-slot="room-name"></b><em>分所</em>
+      <b class="sb-name" data-slot="room-name"></b><em>分所</em>
     </button>
     <nav class="sb-nav" aria-label="页面">
       <a href="#home" data-nav="home"><b>星庇所</b><i>总览</i></a>
@@ -1969,7 +1973,7 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
       <a href="#chips" data-nav="chips"><b>记忆芯片</b><i>群友印象</i></a>
       <a href="#atlas" data-nav="atlas"><b>星图</b><i>卡丘设定库</i></a>
     </nav>
-    <label class="sb-switch sb-mask"><input type="checkbox" role="switch" id="mask"><span>遮住昵称</span></label>
+    <label class="sb-switch sb-mask" title="盖住昵称、群名和复盘里手写的字，方便截图。只改屏幕上的样子，不改导出的内容；没认出来的名字可能还露着，截图前再看一眼"><input type="checkbox" role="switch" id="mask"><span>遮住昵称</span></label>
     <div class="sb-tools">
       <div class="sb-looks">
         <span>房间外观<small>界面主题</small></span>
@@ -2100,7 +2104,7 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
 
       <div class="pg-panel" role="tabpanel" data-panel="patrol:compare" hidden>
         <div class="pg-scroll"><table class="sb-table" data-slot="patrol-compare"></table></div>
-        <p class="sb-note">这张表只算复盘过的记录，括号里是这一项评过几条。同一种类型换了模型或提示词版本，会分成两行，方便前后比。</p>
+        <p class="sb-note">这张表只算复盘过的记录，括号里是这一项评过几条。「想接没接」的「说得怎么样」只算她写了却没发出去的草稿；「旁听」她没写回答，所以不适用。同一种类型换了模型或提示词版本，会分成两行，方便前后比。</p>
       </div>
     </div>
   </main>
@@ -3217,7 +3221,7 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
     var box = roomBtn.getBoundingClientRect();
     fill(menu, rooms().map(function (r, i) {
       return el("button" + (i === S.room ? ".is-on" : ""), { type: "button", role: "menuitemradio", "aria-checked": String(i === S.room), "data-room": i },
-        [num("NO." + pad(i + 1), true), el("span", { text: nameOf(r) }), el("small", { text: r.room ? comma(r.records) + " 条记录" : "没有记录" })]);
+        [num("NO." + pad(i + 1), true), el("span.sb-name", { text: nameOf(r) }), el("small", { text: r.room ? comma(r.records) + " 条记录" : "没有记录" })]);
     }));
     menu.hidden = false;
     menu.style.left = Math.max(8, Math.min(box.left, window.innerWidth - menu.offsetWidth - 8)) + "px";
@@ -3300,7 +3304,7 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
       el("span.sb-tag", { "data-stage": tag, text: STAGE[tag] }),
       el("b.sb-row-who.sb-name", { text: r.nickname }),
       el("span.sb-row-text", null, [r.caption ? el("i.sb-pic", { text: "显影" }) : null, say(r.caption || r.text)]),
-      lostOf(r) ? state("fault", "没有下文", true) : st === "pending" ? null : state(STATUS[st][0], STATUS[st][1], true),
+      DRAFTS[draftKey(r.id)] ? state("wait", "没保存", true) : lostOf(r) ? state("fault", "没有下文", true) : st === "pending" ? null : state(STATUS[st][0], STATUS[st][1], true),
       el("time", { text: clock(r.at) }),
       el("i.sb-row-mark", { "aria-hidden": "true" }),
       el("a.sb-row-hit", { href: "#patrol/" + r.id, "aria-label": "看这一条：" + clock(r.at) + " " + STAGE[tag] })
@@ -3343,7 +3347,7 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
         (using ? "现在用的是" + using.label + "。" : "现在没有可用的来源。"));
     });
     if (set.search_enabled && !B.sources.length) notes.push("天文望远镜开着，但是没有一个来源能用。去 AstrBot 里启用联网搜索的工具，或者在插件设置里换一个来源。");
-    if (set.planner_mode !== "local" && !set.planner_ready) notes.push("判断模型没有就绪，现在用的是本地判断。");
+    if (set.planner_mode !== "local" && !set.planner_ready) notes.push("判断模型没有就绪，她想主动开口或者续聊的时候会先旁听。");
     if (set.smart_participation && !B.chime) notes.push("没有配搭话模型，她现在不会主动开口。");
     if (r.digest_failures) notes.push("意识海连着 " + r.digest_failures + " 次没有整理成。");
     slot("home-alert").hidden = !notes.length;
@@ -3528,6 +3532,14 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
     var p = S.patrol, i = p.items.map(function (r) { return r.id; }).indexOf(p.id), next = p.items[i + by];
     if (i >= 0 && next) jump("#patrol/" + next.id);
   }
+  /* 复盘里还没保存的改动，按「分所/记录」记在这里。换一条、换分所、点刷新都还在，回到那一条时原样放回去。
+     沙盒里存不了本地，也拦不住关掉整页，所以只在这一页开着的时候管用 */
+  var DRAFTS = {};
+  function draftKey(id) { return roomId() + "/" + id; }
+  function remark(id) {                               // 左边那一行跟着标上「没保存」，或者去掉
+    var li = $('.sb-row[data-id="' + id + '"]', slot("patrol-list")), r = S.patrol.items.filter(function (x) { return x.id === id; })[0];
+    if (li && r) li.parentNode.replaceChild(rowOf(r, li.classList.contains("is-selected")), li);
+  }
   function score(name, legend, small, value) {
     return el("fieldset.sb-score", null, [
       el("legend", null, [legend, el("small", { text: small })]),
@@ -3544,17 +3556,19 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
     var replayBtn = el("button.sb-btn.is-sm", { type: "button", on: { click: function () { replay(fig, flow, replayBtn); } } }, el("span", { text: "回放" }));
     var saved = el("span.pg-saved", { role: "status", text: p.flash });
     var submit = el("button.sb-btn.is-primary", { type: "submit" }, el("span", { text: "保存反馈" }));
+    var key = draftKey(d.id), kept = DRAFTS[key];
+    var base = { ds: d.decision_score || 0, rs: spoke ? d.reply_score || 0 : 0, preferred: d.preferred || "", note: d.note || "", approved: !!d.approved };
     p.flash = "";
 
     var form = el("form.sb-form", { novalidate: true }, [
       score("ds", "该不该开口", "给她的决定打分", d.decision_score),
       spoke ? score("rs", "说得怎么样", d.reply ? "给她的回答打分" : "给没发出去的草稿打分", d.reply_score) : el("p.sb-note", { text: "这一句她没有写回答，只评决定就行。" }),
-      el("label.sb-label.is-wide", null, ["期望回复", el("textarea.sb-input", { name: "preferred", rows: 2, maxlength: 2400, placeholder: "她当时该怎么说。觉得她不该开口，就填 SKIP" })]),
+      el("label.sb-label.is-wide", null, ["期望回复", el("textarea.sb-input.sb-private", { name: "preferred", rows: 2, maxlength: 2400, placeholder: "她当时该怎么说。觉得她不该开口，就填 SKIP" })]),
       el("div.pg-quick.is-wide", null, [
         d.reply ? el("button.sb-link", { type: "button", "data-fill": d.reply, text: "沿用她的原话" }) : null,
         el("button.sb-link", { type: "button", "data-fill": "SKIP", text: "填 SKIP（应该旁听）" })
       ]),
-      el("label.sb-label.is-wide", null, ["备注", el("textarea.sb-input", { name: "note", rows: 2, maxlength: 800, placeholder: "给自己或者别的管理员看的" })]),
+      el("label.sb-label.is-wide", null, ["备注", el("textarea.sb-input.sb-private", { name: "note", rows: 2, maxlength: 800, placeholder: "给自己或者别的管理员看的" })]),
       el("label.sb-check.is-wide", null, [el("input", { type: "checkbox", name: "approved", checked: d.approved }), el("span", { text: "批准这一条，导出时带上" })]),
       el("div.pg-form-end.is-wide", null, [
         submit, saved,
@@ -3562,15 +3576,39 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
       ])
     ]);
     function dirty(text, fault) { saved.textContent = text; saved.classList.toggle("is-fault", !!fault); }
-    form.elements.preferred.value = d.preferred;
-    form.elements.note.value = d.note;
+    function values() {
+      var f = form.elements;
+      return { ds: Number(f.ds.value) || 0, rs: f.rs ? Number(f.rs.value) || 0 : 0, preferred: f.preferred.value, note: f.note.value, approved: f.approved.checked };
+    }
+    function put(v) {
+      var f = form.elements;
+      f.ds.value = String(v.ds);
+      if (f.rs) f.rs.value = String(v.rs);
+      f.preferred.value = v.preferred;
+      f.note.value = v.note;
+      f.approved.checked = v.approved;
+    }
+    function hold() {                                  // 每改一下都记一份；改回原样就不算没保存
+      var v = values(), had = !!DRAFTS[key];
+      var same = Object.keys(base).every(function (k) { return v[k] === base[k]; });
+      if (same) { delete DRAFTS[key]; dirty(""); }
+      else { v.revision = d.revision; DRAFTS[key] = v; dirty("有改动，还没保存。换一条也会替你留着"); }
+      if (had === same) remark(d.id);
+    }
+    put(base);
+    if (kept) {                                        // 上次没保存就走开了：原样放回去
+      put(kept);
+      if (kept.revision === d.revision) dirty("这是你上次没保存的改动");
+      else dirty("这一条后来在别处保存过。下面还是你上次没保存的改动，保存会盖掉那边的", true);
+    }
     form.addEventListener("click", function (ev) {
       var b = ev.target.closest ? ev.target.closest("button") : null;
       if (!b) return;
-      if (b.hasAttribute("data-fill")) { form.elements.preferred.value = b.getAttribute("data-fill"); dirty("有改动，还没保存"); }
+      if (b.hasAttribute("data-fill")) { form.elements.preferred.value = b.getAttribute("data-fill"); hold(); }
       if (b.getAttribute("data-act") === "delete") remove(d);
     });
-    form.addEventListener("input", function () { dirty("有改动，还没保存"); });
+    form.addEventListener("input", hold);
+    form.addEventListener("change", hold);
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
       if (submit.disabled) return;
@@ -3583,6 +3621,7 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
         decision_score: Number(form.elements.ds.value), reply_score: form.elements.rs ? Number(form.elements.rs.value) : 0,
         preferred: form.elements.preferred.value.trim(), note: form.elements.note.value.trim(), approved: form.elements.approved.checked
       }).then(function () {
+        delete DRAFTS[key];
         p.flash = "已保存";
         return redraw("patrol", loadList).then(function () {
           if (back) refocus(slot("patrol-detail"), "form.sb-form " + back);
@@ -3609,7 +3648,7 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
           el("b.sb-msg-who.sb-name", { text: d.nickname }),
           d.quote ? el("span.sb-msg-quote", null, say(d.quote)) : null,
           el("p", null, say(d.text)),
-          d.caption ? el("span.sb-msg-seen", null, ["影像所见：", d.caption]) : null
+          d.caption ? el("span.sb-msg-seen", null, ["影像所见：", say(d.caption)]) : null
         ]),
         el("div.sb-msg.is-hers" + (d.reply ? "" : ".is-none"), null, [
           el("b.sb-msg-who", { text: "小绘" }),
@@ -3631,6 +3670,7 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
       if (!yes) return;
       call("review", { action: "delete", group: roomId(), id: d.id, revision: d.revision }).then(function () {
         var p = S.patrol, i = p.items.map(function (r) { return r.id; }).indexOf(d.id);
+        delete DRAFTS[draftKey(d.id)];
         p.gap = i < 0 ? null : i;
         p.id = 0;
         if (parse().id) setHash("#patrol");
@@ -3663,7 +3703,7 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
       var text = el("textarea.sb-input.pg-export", { readonly: true, "aria-label": "导出的内容" }), note = el("span.pg-saved", { role: "status" });
       var day = new Date(S.snap.now * 1000), file = "starboard-" + day.getFullYear() + pad(day.getMonth() + 1) + pad(day.getDate()) + ".jsonl";
       text.value = res.jsonl;
-      ask({ title: "导出已批准的记录", text: "一共 " + res.count + " 条，一行一条，JSONL 格式。昵称已经换成「群友」。", wide: true, no: "关上", body: [text, el("div.pg-form-end", null, [
+      ask({ title: "导出已批准的记录", text: "一共 " + res.count + " 条，一行一条，JSONL 格式。说话人的昵称和 @ 已经换成「群友」，别的群友的名字、你手写的期望回复里提到的名字不会自动换掉，发给别人之前再看一遍。", wide: true, no: "关上", body: [text, el("div.pg-form-end", null, [
         el("button.sb-btn.is-sm", { type: "button", on: { click: function () { copyFrom(text, note); } } }, el("span", { text: "复制" })),
         el("button.sb-btn.is-sm", { type: "button", on: { click: function () { download(file, text.value); note.textContent = "已经交给浏览器保存：" + file; } } }, el("span", { text: "存成文件" })),
         note
@@ -3674,7 +3714,7 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
   }
   function drawCompare() {
     var mine = latest("compare");
-    return call("review", { action: "summary", group: roomId() }).then(function (res) {
+    return call("panel", { action: "summary", group: roomId() }).then(function (res) {   // 面板这份把「没开口」拆成想接没接、旁听
       if (!mine()) return;
       function mark(avg, n) { return n ? Number(avg).toFixed(1) + "（" + n + " 条）" : "还没评"; }
       if (!res.items.length) {
@@ -3686,7 +3726,7 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
           .concat(["复盘过", "该不该开口", "说得怎么样", "已批准"].map(function (h) { return el("th.is-num", { text: h }); })))),
         el("tbody", null, res.items.map(function (r) {
           return el("tr", null, [el("td", { text: KIND[r.kind] || r.kind }), el("td", { text: r.model || "没有用模型" }), el("td", { text: r.variant || "—" }),
-            el("td.is-num", { text: comma(r.n) }), el("td.is-num", { text: mark(r.decision, r.dn) }), el("td.is-num", { text: r.kind === "silent" ? "不适用" : mark(r.response, r.rn) }), el("td.is-num", { text: comma(r.approved) })]);
+            el("td.is-num", { text: comma(r.n) }), el("td.is-num", { text: mark(r.decision, r.dn) }), el("td.is-num", { text: r.kind === "idle" && !r.rn ? "不适用" : mark(r.response, r.rn) }), el("td.is-num", { text: comma(r.approved) })]);
         }))
       ]);
     });

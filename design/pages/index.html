@@ -30,7 +30,7 @@
     </a>
     <button class="sb-room" type="button" id="room" aria-haspopup="menu" aria-expanded="false" aria-label="换一个分所">
       <span class="sb-room-no" data-slot="room-no"></span>
-      <b data-slot="room-name"></b><em>分所</em>
+      <b class="sb-name" data-slot="room-name"></b><em>分所</em>
     </button>
     <nav class="sb-nav" aria-label="页面">
       <a href="#home" data-nav="home"><b>星庇所</b><i>总览</i></a>
@@ -38,7 +38,7 @@
       <a href="#chips" data-nav="chips"><b>记忆芯片</b><i>群友印象</i></a>
       <a href="#atlas" data-nav="atlas"><b>星图</b><i>卡丘设定库</i></a>
     </nav>
-    <label class="sb-switch sb-mask"><input type="checkbox" role="switch" id="mask"><span>遮住昵称</span></label>
+    <label class="sb-switch sb-mask" title="盖住昵称、群名和复盘里手写的字，方便截图。只改屏幕上的样子，不改导出的内容；没认出来的名字可能还露着，截图前再看一眼"><input type="checkbox" role="switch" id="mask"><span>遮住昵称</span></label>
     <div class="sb-tools">
       <div class="sb-looks">
         <span>房间外观<small>界面主题</small></span>
@@ -169,7 +169,7 @@
 
       <div class="pg-panel" role="tabpanel" data-panel="patrol:compare" hidden>
         <div class="pg-scroll"><table class="sb-table" data-slot="patrol-compare"></table></div>
-        <p class="sb-note">这张表只算复盘过的记录，括号里是这一项评过几条。同一种类型换了模型或提示词版本，会分成两行，方便前后比。</p>
+        <p class="sb-note">这张表只算复盘过的记录，括号里是这一项评过几条。「想接没接」的「说得怎么样」只算她写了却没发出去的草稿；「旁听」她没写回答，所以不适用。同一种类型换了模型或提示词版本，会分成两行，方便前后比。</p>
       </div>
     </div>
   </main>

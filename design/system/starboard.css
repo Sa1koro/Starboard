@@ -247,6 +247,9 @@ textarea.sb-input{height:auto;padding:8px 12px;line-height:1.6;resize:vertical}
 /* 头像上的那个字是昵称的第一个字，也要一起遮 */
 .sb-app.is-masked .sb-chip-face{color:transparent!important;-webkit-text-stroke:0!important;user-select:none}
 .sb-app.is-masked .sb-chip-face img{visibility:hidden}
+/* 管理员手写的整段字（备注、期望回复）里随时可能有名字，认不出来，整段糊掉。光标留着，照样能写 */
+.sb-app.is-masked .sb-private{color:transparent!important;-webkit-text-stroke:0!important;text-shadow:0 0 8px var(--sb-ink2);caret-color:var(--sb-ink);user-select:none}
+.sb-app.is-masked .sb-private::placeholder{text-shadow:none}   /* 空框里的提示是写好的，不用糊 */
 
 @media (prefers-reduced-motion:reduce){
   .sb-app *,.sb-app *::before,.sb-app *::after{animation:none!important;transition:none!important}

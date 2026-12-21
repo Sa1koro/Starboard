@@ -2,7 +2,7 @@
 
 Three POST endpoints, each a small action router like the review endpoint:
 
-    panel   boot (snapshot plus what the overview page needs), counts, records, look
+    panel   boot (snapshot plus what the overview page needs), counts, records, summary, look
     lore    overview, entries, entry, aliases, probe
     memory  members, digests, glossary, forget (registered only while review is on)
 
@@ -135,7 +135,7 @@ class Panel:
         action = body["action"]
         if action == "boot":
             return await self.boot(username)
-        if action in ("counts", "records"):
+        if action in ("counts", "records", "summary"):
             return await asyncio.to_thread(getattr(self, action), username, body)
         if action == "look":
             return self._guard(lambda: self._save_look(username, body.get("look")))
@@ -336,6 +336,44 @@ class Panel:
                     (*params, size, offset),
                 ).fetchall()
             return {"total": total, "items": [_row(r) for r in rows]}
+
+        return self._guard(work)
+
+    def summary(self, username, body):
+        """Review scores by kind, model and prompt version, as the review summary
+        gives them, but with `silent` split the way the record list is.
+
+        A draft she wrote and withdrew can carry a reply score. It counts under
+        `near`, so it is not hidden among records where she only listened.
+        """
+        store = self.store
+        if not store or not store.permitted(username):
+            return {"ok": False, "error": DENIED}
+
+        def work():
+            with store._db() as db:
+                key = self._room(store, db, body.get("group"))["id"]
+                store._expire(db)
+                rows = db.execute(
+                    """SELECT CASE WHEN kind!='silent' THEN kind
+                                   WHEN stage!=? THEN 'near' ELSE 'idle' END AS side,
+                              model, json_extract(detail,'$.prompt_version') AS variant,
+                              COUNT(*) AS n, COUNT(NULLIF(decision_score,0)) AS dn,
+                              ROUND(AVG(NULLIF(decision_score,0)),2) AS decision,
+                              COUNT(NULLIF(reply_score,0)) AS rn,
+                              ROUND(AVG(NULLIF(reply_score,0)),2) AS response,
+                              SUM(approved) AS approved
+                       FROM activities WHERE room=? AND reviewed=1
+                       GROUP BY side, model, variant
+                       ORDER BY n DESC, MAX(at) DESC LIMIT 100""",
+                    (_IDLE, key),
+                ).fetchall()
+            items = []
+            for r in rows:
+                item = dict(r)
+                item["kind"] = item.pop("side")
+                items.append(item)
+            return {"items": items}
 
         return self._guard(work)
 
