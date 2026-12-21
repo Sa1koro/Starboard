@@ -806,7 +806,7 @@ async def prepare_search(
     if plan.kind == PRIVATE:
         return "本轮涉及个人信息或项目状态。依据对方提供的证据回答，不得外搜、猜测余额或假装查过后台。缺证据只问一个关键问题。"
     if plan.kind == DIRECT:
-        return "本轮用现有内容直接回答，不联网，不虚构检索结果。"
+        return "这轮不联网，只依据现有内容回答，不声称查过。"
     if plan.kind == LOCAL:
         return "优先用本地卡丘设定核实，不引用其他游戏的资料。"
     if plan.kind == FOLLOW:
@@ -814,7 +814,7 @@ async def prepare_search(
     if plan.kind != WEB:
         return ""
     if _extra(event, "_xh_search_attempted") is True:
-        return "本轮已经尝试检索，不得重复请求或改用其他服务；只依据已取得的资料回答。"
+        return "只用本轮已有依据，不重复请求或另换服务。没有结果就不说查过。"
     evidence, reason = await _prefetch(
         context,
         event,
@@ -830,21 +830,11 @@ async def prepare_search(
     if not evidence:
         stats[reason] += 1
         stats["miss"] += 1
-        detail = {
-            "irrelevant": "搜到的网页与讨论对象不匹配。",
-            "missing": "该会话没有可用的搜索工具。",
-            "inactive": "搜索工具未启用。",
-            "denied": "该会话没有检索权限。",
-            "timeout": "搜索请求超时。",
-            "forbidden": "搜索服务拒绝了本次请求。",
-            "quota": "搜索服务的免费额度已用完。不要让群友提供密钥。",
-            "rate_limit": "本次搜索被临时限流。",
-            "unauthorized": "搜索服务未通过鉴权。",
-            "empty": "没有搜到结果。",
-        }.get(reason, "本次没拿到可用结果。")
+        # The provider's exact failure stays in telemetry, out of the dialogue.
         return (
-            detail
-            + "只说明这次未能核实的部分，不要宣称永远无法联网。能从图或已知条件直接推出来的照常讲，不另找搜索服务。"
+            "本轮未能核实新消息。先说从眼前材料能确定的部分。缺的细节若会影响答案，"
+            "就用星绘自己的话点明还差什么。地球上的新变化有时会比你听到的消息快一步，"
+            "熟人闲聊时可以顺口带过。认真求助时说清已知条件和下一步。只引用实际取得的证据。"
         )
     stats["hits"] += 1
     req.extra_user_content_parts.append(

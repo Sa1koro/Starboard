@@ -43,6 +43,32 @@ def usable_caption(value) -> str:
     return text.replace("<", "＜").replace(">", "＞")
 
 
+def caption_excerpt(caption: str, limit: int = 144) -> str:
+    """Keep a short scene description, visible labels and the end of long OCR."""
+    text = " ".join(caption.split())
+    if len(text) <= limit:
+        return text
+    # Select spans, not strings. Overlapping labels should occur once, and
+    # identical labels in different positions are still distinct evidence.
+    head = limit // 3
+    tail = len(text) - limit // 4
+    middle = text[head:tail]
+    clues = re.finditer(
+        r"《[^》]{1,40}》|“[^”]{1,32}”|「[^」]{1,32}」|"
+        r"(?:标题|配文|字幕|水印|编号|错误码|写着|显示为|比分|票价)[^，。；]{1,24}",
+        middle,
+    )
+    parts = [text[:head]]
+    left = limit - head - (len(text) - tail) - 1
+    for match in clues:
+        if len(match[0]) < left:
+            parts.append(match[0])
+            left -= len(match[0]) + 1
+    if len(parts) == 1:
+        parts[0] += middle[:left]
+    return "…".join([*parts, text[tail:]])
+
+
 def group_caption(context, event) -> str:
     """Read the exact native record before the built-in request hook consumes it."""
     try:
@@ -81,6 +107,14 @@ def group_caption(context, event) -> str:
                     if caption:
                         captions.append(caption)
                     break
+        if (
+            len(captions) > 1
+            and event.get_extra("_xh_image_candidate", None)
+            and hasattr(event, "set_extra")
+        ):
+            # Slashes inside a screenshot are ordinary text. Preserve the native
+            # boundaries for ambient prompts without changing the vision API.
+            event.set_extra("_xh_image_captions", tuple(captions[:3]))
         return " / ".join(captions)[:1800]
     except (AttributeError, IndexError, TypeError, KeyError, ValueError):
         return ""

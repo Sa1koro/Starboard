@@ -91,7 +91,7 @@ DETAIL = (
     "台词",
 )
 TOPICAL = ("卡拉彼丘", "卡丘", "上号", "观星", "流星", "排位", "夜空", "冰淇淋", "星空")
-LINK = re.compile(r"(?:https?://|www\.|b23\.tv/|BV[a-z0-9]{10})\S*", re.I)
+LINK = re.compile(r"(?:https?://|www\.|b23\.tv/|BV[a-z0-9]{10})\S*", re.IGNORECASE)
 
 
 def contains(text, words):
@@ -167,11 +167,14 @@ class Attention:
         view_rate=0.7,
         roll=0.5,
         supplement=False,
+        reaction=False,
     ) -> Opportunity | None:
         if view_rate <= 0 or not history:
             return None
         target = history[-1]
-        body = target.text.strip()
+        words = target.text.strip()
+        body = " ".join((words, target.preview, *target.captions)).strip()
+        bare_photo = media == "image" and not semantic_text(words)
         if not body or contains(body, JUNK) or not semantic_text(body):
             return None
         if media and semantic_text(body) in {
@@ -191,7 +194,7 @@ class Attention:
             media == "image"
             and contains(body, STICKER)
             and not contains(body, DETAIL)
-            and not question(body)
+            and not question(words)
         ):
             return None
         recent = [l for l in history if 0 <= now - l.at <= 200]
@@ -200,18 +203,24 @@ class Attention:
         gaps = [b.at - a.at for a, b in pairwise(recent[-10:]) if b.at > a.at]
         pace = min(30, max(2, median(gaps))) if gaps else 15
         threads = distinct_threads(recent[-8:]) if can_bridge else ()
-        if kind not in threads:
+        if kind not in threads or media or reaction or care:
             threads = ()
-        ask = question(body)
-        personal = contains(body, TOPICAL)
-        story = contains(body, SHARE)
-        if care:
+        ask = question(words) and not reaction
+        personal = contains(words, TOPICAL)
+        story = contains(words, SHARE)
+        if bare_photo:
+            # Allow time for a captioned photo's author to add a comment. At the
+            # usual initiative an isolated screenshot rarely merits a draft.
+            action, weight = "share", 0.42 if contains(body, DETAIL) else 0.34
+        elif reaction:
+            action, weight = "share", 0.54
+        elif care:
             action, weight = "care", 0.91
         elif threads:
             action, weight = "bridge", 0.77
         elif ask and kind not in ("吃喝", "兴趣", "工作学习"):
             action, weight = "unanswered", 0.96
-        elif media or story:
+        elif media or story or supplement:
             action, weight = (
                 "share",
                 0.84 if (media or len(semantic_text(body)) >= 12) else 0.68,
@@ -231,8 +240,8 @@ class Attention:
             weight *= 0.54
         if personal and action != "game":
             weight += 0.12
-        if supplement:
-            weight = max(0.76, weight)
+        if supplement and not reaction:
+            weight = max(0.84, weight)
         weight = min(1.0, weight)
         # Half-life is a conversation's cadence, not time since midnight. No
         # timer can fire on an empty room: each offer belongs to a new line.
@@ -242,7 +251,8 @@ class Attention:
         threshold = 1.65 - 0.85 * view_rate
         urgency = weight >= 0.82 and (not busy or ask or story or personal)
         chance = (view_rate**2) * weight * (0.16 if busy else 0.75)
-        if not urgency and self.value < threshold and roll >= chance:
+        watch_photo = bare_photo and not busy
+        if not (urgency or watch_photo) and self.value < threshold and roll >= chance:
             return None
         if (
             busy
@@ -260,9 +270,10 @@ class Attention:
         score = min(1.0, weight + 0.16 * max(0.0, self.value - weight))
         self.value = max(0.0, self.value - threshold)
         self.last_view = now
-        # Questions and new images get a short chance for someone else to speak.
-        # In a busy room an occasional, highly relevant aside fits a smaller gap.
-        if busy:
+        # A quiet photo can stay cancellable while we wait for its author's words.
+        if bare_photo:
+            delay = math.ceil(max(24, min(60, pace * 3)))
+        elif busy:
             delay = math.ceil(max(4, min(12, pace * 1.7)))
         elif action in ("share", "unanswered"):
             delay = math.ceil(max(8, min(28, pace * 1.3)))

@@ -84,7 +84,9 @@ class Participation:
         room = self.rooms[umo]
         room.counters[d.action] += 1
         event.set_extra("_xh_decision", d)
-        if d.action in ("repeat", "mute", "nod", "summon"):
+        if d.action in ("repeat", "mute", "nod", "summon") or (
+            d.reason == "other" and event.is_at_or_wake_command
+        ):
             # Prevent the default request, not other plugins.
             event.should_call_llm(True)
         if d.action in ("mute", "hush_reply"):
@@ -102,6 +104,8 @@ class Participation:
     def begin(self, event, quote):
         """Cheap first pass before passive image I/O. Direct wakes never wait on a planner."""
         umo = event.unified_msg_origin
+        if event.get_extra("_xh_generation", None) is not None:
+            return  # The same event may pass through the hook twice.
         if not self.enabled(event):
             self.cancel(umo)
             self.windows.pop(umo, None)
@@ -125,29 +129,37 @@ class Participation:
         quoting_other = any(
             isinstance(c, Comp.Reply) and str(c.sender_id) != me for c in chain
         )
-        other = not at_me and (
+        other = not (at_me or quoted) and (
             any(isinstance(c, (Comp.At, Comp.AtAll)) for c in chain) or quoting_other
         )
         media = any(
             not isinstance(c, (Comp.At, Comp.Plain, Comp.Reply, Comp.Face))
             for c in chain
         )
-        direct = bool(event.is_at_or_wake_command or at_me or quoted)
+        direct = bool(at_me or quoted or (event.is_at_or_wake_command and not other))
+        mid = str(getattr(getattr(event, "message_obj", None), "message_id", "") or "")
+        # A redelivery must not cancel its original pending draft. Some adapters
+        # reuse an ID on edits, so require the same visible contents as well.
+        if not (direct or other) and room.redelivered(mid, sender, text, now):
+            self._store(event, Decision(reason="duplicate"))
+            return
         prev_line = room.lines[-1] if room.lines else None
         supplement = bool(
             umo in self.pending
             and prev_line
             and prev_line.sender == sender
             and now - prev_line.at <= 18
-            and prev_line.text
-            and not (other or direct)
+            and prev_line.visible
+            and not (other or direct or media)
         )
         noise = not (direct or other or media) and bool(LAUGH.fullmatch(compact(text)))
         # A short aside already being drafted in a lively chat need not lose
         # its place to every interjection. Interrupt immediately for directed
         # turns, topic changes, or real answers to outstanding questions.
         active = self.busy_draft.get(umo)
-        if active and not (direct or other or media or noise or text.startswith("/")):
+        if active and not (
+            direct or other or media or noise or supplement or text.startswith("/")
+        ):
             gate, subject, until, left = active
             if (
                 subject
@@ -167,6 +179,7 @@ class Participation:
                     text,
                     sender,
                     now,
+                    mid=mid,
                     cooldown=self.cooldown,
                     hourly=self.hourly,
                     view_rate=0,
@@ -177,9 +190,11 @@ class Participation:
             room.generation += 1
         event.set_extra("_xh_generation", room.generation)
         if text.startswith("/") or event.get_extra("handlers_parsed_params", {}):
+            room.interrupt(now, sender)
             self.windows.pop(umo, None)
             return
         if at_all and not at_me:
+            room.interrupt(now, sender)
             self.windows.pop(umo, None)
             event.should_call_llm(True)
             return
@@ -232,16 +247,13 @@ class Participation:
         media_type, summary = shared_content(chain)
         if summary:
             event.set_extra("_xh_shared", summary)
-        if not (direct or continuing or other):
-            if supplement and prev_line:
-                text = f"{prev_line.text[:90]} {text}".strip()
-                media_type = media_type or "share"
-            if summary:
-                text = f"{text} {summary}".strip()
-            if any(isinstance(c, getattr(Comp, "Image", ())) for c in chain):
-                # Caption is available only after the builtin group observer runs.
-                event.set_extra("_xh_image_candidate", (text, supplement))
-                return
+        reply = next((c for c in chain if isinstance(c, Comp.Reply)), None)
+        if not (direct or continuing or other) and any(
+            isinstance(c, getattr(Comp, "Image", ())) for c in chain
+        ):
+            # Wait for the native description. A new photo starts its own turn.
+            event.set_extra("_xh_image_candidate", (text, mid))
+            return
         d = room.observe(
             text,
             sender,
@@ -251,7 +263,11 @@ class Participation:
             other=other,
             attachment=media,
             media=media_type,
+            preview=summary,
+            mid=mid,
             quote=quote,
+            quote_id=str(getattr(reply, "id", "") or ""),
+            quote_sender=str(getattr(reply, "sender_id", "") or ""),
             cooldown=self.cooldown,
             hourly=self.hourly,
             view_rate=self.view_rate,
@@ -274,21 +290,27 @@ class Participation:
         if event.get_extra("_xh_generation") != room.generation:
             self.metrics.record(umo, "skipped", "stale")
             return
-        text, supplement = pending
+        text, mid = pending
+        event.set_extra("_xh_image_candidate", None)
         if not caption and not text:
+            room.interrupt(time.monotonic(), str(event.get_sender_id()))
             self.metrics.record(umo, "skipped", "no_caption")
             return
-        body = " ".join((text, caption)).strip()
+        captions = event.get_extra("_xh_image_captions", ()) or (
+            (caption,) if caption else ()
+        )
+        event.set_extra("_xh_image_captions", None)
         d = room.observe(
-            body,
+            text,
             str(event.get_sender_id()),
             time.monotonic(),
             attachment=True,
             media="image",
+            captions=captions,
+            mid=mid,
             cooldown=self.cooldown,
             hourly=self.hourly,
             view_rate=self.view_rate,
-            supplement=supplement,
         )
         self._store(event, d)
 
@@ -355,11 +377,20 @@ class Participation:
         try:
             if not await self.context.get_current_chat_provider_id(umo=umo):
                 return None
-        except Exception:
+        except Exception:  # noqa: BLE001 - provider lookup errors close this turn.
             self.metrics.record(umo, "skipped", "no_provider")
             return None
         room = self.rooms[umo]
         if event.get_extra("_xh_review", False):
+            subject = topic(event.message_str)
+            if (
+                room.last_bot > prev.opened
+                or (subject and prev.subject and subject != prev.subject)
+                or time.monotonic() - prev.opened > self.window_seconds
+                or event.get_extra("_xh_generation") != room.generation
+            ):
+                self.metrics.record(umo, "skipped", "stale")
+                return None
             last = room.recent_replies[-1] if room.recent_replies else ""
             state = f"小绘上句：{last}\n原发言者接着说：{event.message_str[:160]}"
             verdict = await self.planner.choose(
@@ -468,18 +499,8 @@ class Participation:
                 terms = self.glossary(umo, prompt)
                 if terms:
                     prompt = terms + "\n" + prompt
-            if room.recent_replies:
-                prompt = (
-                    "你上次说过（勿重复）：「"
-                    + room.recent_replies[-1][:90]
-                    + "」\n"
-                    + prompt
-                )
-            scene = (
-                "正在热聊，除非能补新角度否则旁听。"
-                if d.busy
-                else "最后一条暂时没人接。"
-            )
+            # Previous bot replies are local echo checks, never ambient evidence.
+            scene = "大家正聊得起劲，留点空隙。" if d.busy else "群里刚静了一会儿。"
             verdict = await self.planner.choose(
                 umo, scene + "\n" + prompt, default=self.planner.default_action(d)
             )
@@ -498,9 +519,10 @@ class Participation:
                 return skip("pass")
             if not await self.allowed(event) or gate.is_set():
                 return ""
-            if not self.cfg.get("allow_independent_chime", False):
-                if pid != await self.context.get_current_chat_provider_id(umo=umo):
-                    return skip("misconfigured")
+            if not self.cfg.get(
+                "allow_independent_chime", False
+            ) and pid != await self.context.get_current_chat_provider_id(umo=umo):
+                return skip("misconfigured")
             if gate.is_set():
                 return ""
             now = time.monotonic()
@@ -514,10 +536,12 @@ class Participation:
             room.counters["requests"] += 1
             self.metrics.record(umo, "requests", d.action)
             angle = ANGLES["react" if verdict.action == "wait" else verdict.action]
+            subject = prompt.splitlines()[-1] if now >= room.theme_until else ""
+            system = chime_instruction(d, subject=subject) + scene + angle
             result = await asyncio.wait_for(
                 self.context.llm_generate(
                     chat_provider_id=pid,
-                    system_prompt=chime_instruction(d) + scene + angle,
+                    system_prompt=system,
                     prompt=prompt,
                     contexts=[],
                     persist=False,
@@ -527,14 +551,17 @@ class Participation:
             if not await self.allowed(event) or gate.is_set():
                 return ""
             text = sanitize_casual_reply(result.completion_text or "")
-            originals = [l.text for l in list(room.lines)[-5:] if l.text] + list(
-                room.recent_replies
-            )
+            originals = [
+                part
+                for line in list(room.lines)[-5:]
+                for part in (line.text, line.preview, line.reference, *line.captions)
+                if part
+            ] + list(room.recent_replies)
             if text and is_echo(text, originals):
                 self.metrics.record(umo, "repeat", "echo")
                 return ""
             return accept_chime(text, d.allow_joke) or skip("skip")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - optional drafts fail closed.
             logger.warning(f"[XiaohuiCore] Optional reply failed: {type(exc).__name__}")
             return skip("timeout" if isinstance(exc, asyncio.TimeoutError) else "error")
         finally:

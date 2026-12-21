@@ -677,14 +677,14 @@ class XiaohuiCorePlugin(Star):
                 directive += "\n刚才在约游戏，这次可以自然带半句帮前辈加护甲的玩笑。只在合适时用，别说已经上线。"
             elif not hint:
                 directive += (
-                    "\n日常接话，用自己的语气就好，不主动拿技能、咖啡或星庇所作比喻。"
+                    "\n顺着眼前的小事说一句，留点空白给对方。"
                 )
         if event.get_extra("_xh_invited", False) and mode != MODE_CASUAL:
             directive += (
                 "\n群友是特意点你来参与这场讨论的，直接接他的话，别说他点错人了。"
             )
         if continuing:
-            directive += "\n这是刚刚与你聊天的那位群友在接上句。回答他新提到的部分；不要复读上条、怪他变脸或解释群聊机制。"
+            directive += "\n这是刚刚与你聊天的那位群友在接上句。顺着他新提到的部分往下说。"
         attach_guidance(
             req, picture.note if picture else "", directive, search_instruction
         )
