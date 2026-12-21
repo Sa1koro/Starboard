@@ -30,6 +30,7 @@ from .xiaohui.memory import (
     strip_historical_group_reminders_from_contexts,
 )
 from .xiaohui.observatory import PLUGIN, VERSION, Observatory, search_available
+from .xiaohui.panel import Panel
 from .xiaohui.participation import Participation
 from .xiaohui.passive import PassivePreviews
 from .xiaohui.pictures import RecentPictures
@@ -172,6 +173,9 @@ class XiaohuiCorePlugin(Star):
                 context.register_web_api(
                     f"/{PLUGIN}/review", self.review_api, ["POST"], "星空板群聊审阅"
                 )
+            # What the new panel reads: rooms, group memory and the lore library.
+            self.panel = Panel(self)
+            self.panel.register(context)
         logger.info(
             f"[XiaohuiCore] Initialized {VERSION}: lore_chunks={self.lore_db.chunk_count}"
         )

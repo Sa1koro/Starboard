@@ -30,6 +30,7 @@ FILES = (
     "xiaohui/lore_db.py",
     "xiaohui/memory.py",
     "xiaohui/observatory.py",
+    "xiaohui/panel.py",
     "xiaohui/trace.py",
     "xiaohui/participation.py",
     "xiaohui/passive.py",
@@ -48,6 +49,9 @@ FILES = (
     "views/observatory/style.css",
     "views/observatory/app.js",
     "views/observatory/icon.svg",
+    # Generated from design/ by design/system/bundle.py; tests check it is current.
+    "views/starboard/index.html",
+    "views/starboard/icon.svg",
 )
 
 

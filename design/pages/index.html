@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-look="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星空板</title>
+<!-- 先把上次选的房间外观套上，免得闪一下 -->
+<script>try{var k=localStorage.getItem("starboard.look");if(k)document.documentElement.setAttribute("data-look",k)}catch(e){}</script>
+<link rel="stylesheet" href="../system/starboard.css">
+<link rel="stylesheet" href="../system/theme-paper.css">
+<link rel="stylesheet" href="../system/theme-lobby.css">
+<link rel="stylesheet" href="../system/theme-tablet.css">
+<link rel="stylesheet" href="pages.css">
+</head>
+<body>
+<!-- 星空板的四个页面。外壳和零件来自设计系统（design/system），这里只有页面的骨架，内容由 pages.js 摆进去。
+     数据从哪来，看 pages.js 前面的那个脚本：单独打开看稿时是 demo-data.js，编的示例；
+     插件面板里的这一页（views/starboard）是 design/system/bundle.py 生成的，那里换成了 live.js，读真实的后端。 -->
+<div class="sb-app" id="app">
+  <header class="sb-bar">
+    <a class="sb-brand" href="#home">
+      <svg class="sb-logo" viewBox="0 0 34 34" aria-hidden="true">
+        <rect class="ln" x="1.5" y="5.5" width="31" height="23" rx="4" stroke-width="2"/>
+        <path class="ln" d="M13 6.5 9 27.5" stroke-width="1.4"/>
+        <path class="ln bars" d="M4 11h6M4 19h4" stroke-width="1.4"/>
+        <path class="ln bars2" d="M4 15h5M4 23h3" stroke-width="1.4"/>
+        <path class="st" d="M21.5 10.4c.67 3.64 1.96 4.93 5.6 5.6-3.64.67-4.93 1.96-5.6 5.6-.67-3.64-1.96-4.93-5.6-5.6 3.64-.67 4.93-1.96 5.6-5.6Z"/>
+      </svg>
+      <span><b>星空板</b><i class="sb-en">Starboard</i></span>
+    </a>
+    <button class="sb-room" type="button" id="room" aria-haspopup="menu" aria-expanded="false" aria-label="换一个分所">
+      <span class="sb-room-no" data-slot="room-no"></span>
+      <b data-slot="room-name"></b><em>分所</em>
+    </button>
+    <nav class="sb-nav" aria-label="页面">
+      <a href="#home" data-nav="home"><b>星庇所</b><i>总览</i></a>
+      <a href="#patrol" data-nav="patrol"><b>锚定巡查</b><i>记录与复盘</i></a>
+      <a href="#chips" data-nav="chips"><b>记忆芯片</b><i>群友印象</i></a>
+      <a href="#atlas" data-nav="atlas"><b>星图</b><i>卡丘设定库</i></a>
+    </nav>
+    <label class="sb-switch sb-mask"><input type="checkbox" role="switch" id="mask"><span>遮住昵称</span></label>
+    <div class="sb-tools">
+      <div class="sb-looks">
+        <span>房间外观<small>界面主题</small></span>
+        <div class="sb-seg is-sm" role="radiogroup" aria-label="房间外观">
+          <button type="button" role="radio" data-set-look="paper">纸片</button>
+          <button type="button" role="radio" data-set-look="lobby">大厅</button>
+          <button type="button" role="radio" data-set-look="tablet">平板</button>
+        </div>
+      </div>
+      <button class="sb-icon" type="button" id="reload" aria-label="刷新"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 8a7.2 7.2 0 1 0-.7 5.6M17 3v5h-5"/></svg></button>
+    </div>
+    <div class="sb-deco" aria-hidden="true"></div>
+  </header>
+
+  <!-- 头一回还没读到数据时，整页只有这一块 -->
+  <div class="sb-main pg-boot" data-slot="boot" role="status"><div class="sb-empty"><span class="sb-empty-mark" aria-hidden="true"></span><p>正在读星空板的读数</p></div></div>
+
+  <!-- ═════ 星庇所 · 总览 ═════ -->
+  <main class="sb-main" data-page="home" hidden>
+    <div class="sb-alert is-fault" role="alert" data-slot="oops" hidden><span class="sb-alert-mark" aria-hidden="true"></span><b>没读到</b><p></p></div>
+    <div class="sb-alert is-fault" role="status" data-slot="home-alert" hidden><span class="sb-alert-mark" aria-hidden="true"></span><b>波动</b><p></p></div>
+
+    <section class="sb-hero">
+      <div class="sb-hero-title"><h1>星庇所</h1><p>总览<i class="sb-en">Overview</i></p></div>
+      <div class="sb-sec-head"><h2>本次观测</h2><i class="sb-en">This session</i><span class="sb-sec-rule"></span><span class="sb-sec-aside" data-slot="home-since"></span></div>
+      <ul class="sb-stats" data-slot="home-stats"></ul>
+      <div class="sb-meter" data-slot="home-meter"></div>
+    </section>
+
+    <div class="sb-cols">
+      <div class="sb-stack">
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>弦能回路</h2><i class="sb-en">Route of one message</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">一句话的去向</span></div>
+          <div class="pg-stack" data-slot="home-route"></div>
+        </section>
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>这一天</h2><i class="sb-en">Last 24 hours</i><span class="sb-sec-rule"></span><span class="sb-sec-aside" data-slot="home-peak"></span></div>
+          <div class="sb-hours" data-slot="home-hours"></div>
+        </section>
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>刚刚的几句</h2><i class="sb-en">Latest</i><span class="sb-sec-rule"></span><span class="sb-sec-aside"><a class="sb-link" href="#patrol">去锚定巡查看全部</a></span></div>
+          <div class="sb-list" data-slot="home-recent"></div>
+        </section>
+      </div>
+
+      <div class="sb-stack">
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>她现在</h2><i class="sb-en">Right now</i><span class="sb-sec-rule"></span></div>
+          <dl class="sb-kv" data-slot="home-now"></dl>
+          <p class="pg-sub">这次观测里，她回答时用的口吻</p>
+          <ul class="sb-bars" data-slot="home-modes" style="--sb-bars-key:3em"></ul>
+        </section>
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>源能接续</h2><i class="sb-en">Connections</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">连接状态</span></div>
+          <p class="pg-sub">模型</p>
+          <dl class="sb-kv" data-slot="home-models"></dl>
+          <p class="pg-sub">天文望远镜的来源，从上往下试</p>
+          <dl class="sb-kv" data-slot="home-sources"></dl>
+        </section>
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>没开口的去向</h2><i class="sb-en">Why she stayed quiet</i><span class="sb-sec-rule"></span></div>
+          <div class="sb-tags" data-slot="home-quiet"></div>
+          <ul class="sb-bars" data-slot="home-reasons"></ul>
+        </section>
+      </div>
+    </div>
+
+    <div class="sb-cols is-three">
+      <section class="sb-sec">
+        <div class="sb-sec-head"><h2>天文望远镜</h2><i class="sb-en">Web lookup</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">联网预查</span></div>
+        <dl class="sb-kv" data-slot="home-search"></dl>
+      </section>
+      <section class="sb-sec">
+        <div class="sb-sec-head"><h2>显影</h2><i class="sb-en">Image reading</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">图片理解</span></div>
+        <dl class="sb-kv" data-slot="home-images"></dl>
+      </section>
+      <section class="sb-sec">
+        <div class="sb-sec-head"><h2>她记着的</h2><i class="sb-en">Memory</i><span class="sb-sec-rule"></span></div>
+        <dl class="sb-kv" data-slot="home-memory"></dl>
+      </section>
+    </div>
+
+    <p class="sb-note">这一页的数从插件这次启动算起，重启就清零。弦能是采样值，不等于实际计费。</p>
+  </main>
+
+  <!-- ═════ 锚定巡查 · 记录与复盘 ═════ -->
+  <main class="sb-main is-calm" data-page="patrol" hidden>
+    <div class="sb-alert is-fault" role="alert" data-slot="oops" hidden><span class="sb-alert-mark" aria-hidden="true"></span><b>没读到</b><p></p></div>
+    <section class="sb-hero is-slim">
+      <div class="sb-hero-title"><h1>锚定巡查</h1><p>记录与复盘<i class="sb-en">Records &amp; review</i></p></div>
+      <div class="sb-sec-head"><h2>巡查记录</h2><i class="sb-en">Records</i><span class="sb-sec-rule"></span><span class="sb-sec-aside" data-slot="patrol-keep"></span></div>
+      <ul class="sb-stats" data-slot="patrol-stats"></ul>
+    </section>
+
+    <div data-slot="patrol-off" hidden></div>
+
+    <div class="pg-panel" data-slot="patrol-on">
+      <div class="sb-tabs" role="tablist" data-tabs="patrol">
+        <button type="button" role="tab" data-tab="records">逐条记录</button>
+        <button type="button" role="tab" data-tab="compare">评分对比<small>按类型、模型、提示词版本</small></button>
+      </div>
+
+      <div class="pg-panel" role="tabpanel" data-panel="patrol:records">
+        <div class="pg-panel is-tight">
+          <div class="sb-chips" role="radiogroup" aria-label="类型" data-slot="patrol-kinds"></div>
+          <div class="sb-toolbar">
+            <label class="sb-label">复盘状态
+              <select class="sb-select" data-slot="patrol-status">
+                <option value="all">全部</option>
+                <option value="pending">待复盘</option>
+                <option value="reviewed">已复盘</option>
+                <option value="approved">已批准</option>
+              </select>
+            </label>
+            <label class="sb-label is-grow">搜索<input class="sb-input" type="search" placeholder="搜昵称或一句话" data-slot="patrol-q"></label>
+            <div class="sb-toolbar-end"><button class="sb-btn is-sm" type="button" data-act="export"><span>导出已批准</span></button></div>
+          </div>
+        </div>
+        <div class="sb-split" style="--sb-split:41%">
+          <div class="sb-split-side">
+            <div class="sb-list" data-slot="patrol-list"></div>
+            <div class="sb-pager-row" data-slot="patrol-pager"></div>
+          </div>
+          <div class="sb-split-main" data-slot="patrol-detail"></div>
+        </div>
+        <div class="sb-keys"><span><kbd>Ctrl+Enter</kbd>保存反馈</span><span><kbd>J</kbd>下一条</span><span><kbd>K</kbd>上一条</span></div>
+      </div>
+
+      <div class="pg-panel" role="tabpanel" data-panel="patrol:compare" hidden>
+        <div class="pg-scroll"><table class="sb-table" data-slot="patrol-compare"></table></div>
+        <p class="sb-note">这张表只算复盘过的记录，括号里是这一项评过几条。同一种类型换了模型或提示词版本，会分成两行，方便前后比。</p>
+      </div>
+    </div>
+  </main>
+
+  <!-- ═════ 记忆芯片 · 群友印象 ═════ -->
+  <main class="sb-main is-calm" data-page="chips" hidden>
+    <div class="sb-alert is-fault" role="alert" data-slot="oops" hidden><span class="sb-alert-mark" aria-hidden="true"></span><b>没读到</b><p></p></div>
+    <section class="sb-hero is-slim">
+      <div class="sb-hero-title"><h1>记忆芯片</h1><p>群友印象<i class="sb-en">What she remembers</i></p></div>
+      <div class="sb-sec-head"><h2>群记忆</h2><i class="sb-en">Group memory</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">只在这间分所里用，不带到别的群</span></div>
+      <ul class="sb-stats" data-slot="chips-stats"></ul>
+    </section>
+
+    <div data-slot="chips-shut" hidden></div>
+
+    <div class="pg-panel" data-slot="chips-on">
+    <div class="sb-tabs" role="tablist" data-tabs="chips">
+      <button type="button" role="tab" data-tab="members">引航者<small>群友</small></button>
+      <button type="button" role="tab" data-tab="digests">意识海<small>话题摘要</small></button>
+      <button type="button" role="tab" data-tab="glossary">战术短语<small>群内黑话</small></button>
+    </div>
+
+    <div class="pg-panel" role="tabpanel" data-panel="chips:members">
+      <div data-slot="chips-none" hidden></div>
+      <div class="sb-toolbar" data-slot="chips-tools">
+        <label class="sb-label is-grow">搜索<input class="sb-input" type="search" placeholder="搜昵称或印象" data-slot="chips-q"></label>
+        <label class="sb-label">排序
+          <select class="sb-select" data-slot="chips-sort">
+            <option value="recent">最近更新</option>
+            <option value="most">发言最多</option>
+          </select>
+        </label>
+      </div>
+      <div class="sb-split pg-short" style="--sb-split:43%" data-slot="chips-split">
+        <div class="sb-split-side">
+          <div class="sb-minis" data-slot="chips-list"></div>
+          <div class="sb-pager-row" data-slot="chips-pager"></div>
+        </div>
+        <div class="sb-split-main" data-slot="chips-detail"></div>
+      </div>
+    </div>
+
+    <div class="pg-panel" role="tabpanel" data-panel="chips:digests" hidden>
+      <p class="sb-note">群里每攒够一批消息，她就整理成一小段，回答时拿来当背景。最多留 30 段，再多就把最旧的挤掉。</p>
+      <ol class="sb-flow" data-slot="chips-digests"></ol>
+      <div class="pg-stack" data-slot="chips-digests-pager"></div>
+    </div>
+
+    <div class="pg-panel" role="tabpanel" data-panel="chips:glossary" hidden>
+      <p class="sb-note">这个群自己的说法。只听到一次的先记两周，还不会用；再被印证一次，她才拿来理解群里的话，也记得更久。</p>
+      <div class="pg-scroll"><table class="sb-table" data-slot="chips-glossary"></table></div>
+    </div>
+    </div>
+  </main>
+
+  <!-- ═════ 星图 · 卡丘设定库 ═════ -->
+  <main class="sb-main is-calm" data-page="atlas" hidden>
+    <div class="sb-alert is-fault" role="alert" data-slot="oops" hidden><span class="sb-alert-mark" aria-hidden="true"></span><b>没读到</b><p></p></div>
+    <section class="sb-hero is-slim">
+      <div class="sb-hero-title"><h1>星图</h1><p>卡丘设定库<i class="sb-en">Lore library</i></p></div>
+      <div class="sb-sec-head"><h2>设定库</h2><i class="sb-en">Library</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">随插件带的离线库，这里只能看</span></div>
+      <ul class="sb-stats" data-slot="atlas-stats"></ul>
+    </section>
+
+    <div class="sb-tabs" role="tablist" data-tabs="atlas">
+      <button type="button" role="tab" data-tab="entries">条目</button>
+      <button type="button" role="tab" data-tab="aliases">别名表</button>
+      <button type="button" role="tab" data-tab="probe">试一句话<small>看她会翻到哪几段</small></button>
+    </div>
+
+    <div class="pg-panel" role="tabpanel" data-panel="atlas:entries">
+      <div class="pg-panel is-tight">
+        <div class="sb-chips" role="radiogroup" aria-label="分类" data-slot="atlas-cats"></div>
+        <div class="sb-toolbar">
+          <label class="sb-label is-grow">搜索<input class="sb-input" type="search" placeholder="搜条目名或别名" data-slot="atlas-q"></label>
+        </div>
+      </div>
+      <div class="sb-split" style="--sb-split:36%">
+        <div class="sb-split-side">
+          <div class="sb-list" data-slot="atlas-list"></div>
+          <div class="sb-pager-row" data-slot="atlas-pager"></div>
+        </div>
+        <div class="sb-split-main" data-slot="atlas-detail"></div>
+      </div>
+    </div>
+
+    <div class="pg-panel" role="tabpanel" data-panel="atlas:aliases" hidden>
+      <div class="sb-toolbar">
+        <label class="sb-label is-grow">搜索<input class="sb-input" type="search" placeholder="搜别名或条目名" data-slot="atlas-alias-q"></label>
+      </div>
+      <p class="sb-note">群友说的名字和条目名对不上时，靠这张表认。强别名出现就算认出；弱别名太短或者有歧义，还要看这句话里别的词。</p>
+      <div class="pg-scroll"><table class="sb-table" data-slot="atlas-aliases"></table></div>
+      <div class="sb-pager-row" data-slot="atlas-aliases-pager"></div>
+    </div>
+
+    <div class="pg-panel" role="tabpanel" data-panel="atlas:probe" hidden>
+      <form class="sb-toolbar" data-slot="atlas-probe">
+        <label class="sb-label is-grow">群里的一句话<input class="sb-input" type="text" name="q" autocomplete="off"></label>
+        <div class="sb-toolbar-end"><button class="sb-btn is-go" type="submit"><span>试一下</span></button></div>
+      </form>
+      <p class="sb-note">只查设定库，不调用模型，也不会发到群里。</p>
+      <div class="pg-panel" data-slot="atlas-probe-out"></div>
+    </div>
+  </main>
+
+  <div class="sb-menu" id="menu" role="menu" aria-label="分所" hidden></div>
+  <dialog class="sb-dialog" id="dialog"></dialog>
+</div>
+
+<script src="../system/starboard.js"></script>
+<script src="demo-data.js"></script>
+<script src="pages.js"></script>
+</body>
+</html>

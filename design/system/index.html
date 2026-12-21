@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-look="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星空板设计系统</title>
+<!-- 先把上次选的房间外观套上，免得闪一下 -->
+<script>try{var k=localStorage.getItem("starboard.look");if(k)document.documentElement.setAttribute("data-look",k)}catch(e){}</script>
+<link rel="stylesheet" href="starboard.css">
+<link rel="stylesheet" href="theme-paper.css">
+<link rel="stylesheet" href="theme-lobby.css">
+<link rel="stylesheet" href="theme-tablet.css">
+<style>
+html,body{margin:0}
+/* 以下几条只是这张展示页自己用的 */
+html:not([data-look="paper"]) .demo-paper-only{display:none}
+.demo-stickers{display:flex;flex-wrap:wrap;align-items:center;gap:22px}
+</style>
+</head>
+<body>
+<!-- 这一页是设计系统的展示页：同一份结构，右上角「房间外观」换三套主题。
+     聊天内容是编的，图形全部自己画，没有用官方素材。 -->
+<div class="sb-app" id="top">
+  <header class="sb-bar">
+    <a class="sb-brand" href="#top">
+      <svg class="sb-logo" viewBox="0 0 34 34" aria-hidden="true">
+        <rect class="ln" x="1.5" y="5.5" width="31" height="23" rx="4" stroke-width="2"/>
+        <path class="ln" d="M13 6.5 9 27.5" stroke-width="1.4"/>
+        <path class="ln bars" d="M4 11h6M4 19h4" stroke-width="1.4"/>
+        <path class="ln bars2" d="M4 15h5M4 23h3" stroke-width="1.4"/>
+        <path class="st" d="M21.5 10.4c.67 3.64 1.96 4.93 5.6 5.6-3.64.67-4.93 1.96-5.6 5.6-.67-3.64-1.96-4.93-5.6-5.6 3.64-.67 4.93-1.96 5.6-5.6Z"/>
+      </svg>
+      <span><b>星空板</b><i class="sb-en">Starboard</i></span>
+    </a>
+    <button class="sb-room" type="button" aria-label="换一个分所">
+      <span class="sb-room-no"><span class="sb-num is-sm" data-digits>NO.03</span></span>
+      <b>八十八区开黑群</b><em>分所</em>
+    </button>
+    <nav class="sb-nav" aria-label="页面">
+      <a class="is-on" aria-current="page" href="#top"><b>星庇所</b><i>总览</i></a>
+      <a href="#top"><b>锚定巡查</b><i>记录与复盘</i></a>
+      <a href="#top"><b>记忆芯片</b><i>群友印象</i></a>
+      <a href="#top"><b>星图</b><i>卡丘设定库</i></a>
+    </nav>
+    <div class="sb-tools">
+      <div class="sb-looks">
+        <span>房间外观<small>界面主题</small></span>
+        <div class="sb-seg is-sm" role="radiogroup" aria-label="房间外观">
+          <button type="button" role="radio" data-set-look="paper">纸片</button>
+          <button type="button" role="radio" data-set-look="lobby">大厅</button>
+          <button type="button" role="radio" data-set-look="tablet">平板</button>
+        </div>
+      </div>
+      <button class="sb-icon" type="button" aria-label="刷新"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 8a7.2 7.2 0 1 0-.7 5.6M17 3v5h-5"/></svg></button>
+    </div>
+    <div class="sb-deco" aria-hidden="true"></div>
+  </header>
+
+  <main class="sb-main">
+    <div class="sb-alert is-fault" role="status"><span class="sb-alert-mark" aria-hidden="true"></span><b>波动</b><p>判断模型的额度用完了。14:02 起改用本地判断，换个密钥或等明天恢复。</p></div>
+
+    <section class="sb-hero">
+      <div class="sb-hero-title"><h1>星庇所</h1><p>总览<i class="sb-en">Overview</i></p></div>
+      <div class="sb-sec-head"><h2>今日概况</h2><i class="sb-en">Today</i><span class="sb-sec-rule"></span></div>
+      <ul class="sb-stats">
+        <li style="--w:4.2;--share:1"><b>听到</b><i class="sb-en">Heard</i><span class="sb-num" data-digits>412</span></li>
+        <li style="--w:2.5;--share:.138"><b>想接话</b><i class="sb-en">Considered</i><span class="sb-num" data-digits>57</span></li>
+        <li style="--w:2;--share:.056"><b>起草</b><i class="sb-en">Drafted</i><span class="sb-num" data-digits>23</span></li>
+        <li class="is-end" style="--w:2.2;--share:.044"><b>主动开口</b><i class="sb-en">Spoke up</i><span class="sb-num" data-digits>18</span></li>
+      </ul>
+      <div class="sb-meter"><b>弦能</b><span>Token 用量</span><span class="sb-meter-track"><i style="--v:19"></i><i style="--v:81"></i></span><span class="sb-meter-key">判断<span class="sb-num is-sm" data-digits>9.1K</span></span><span class="sb-meter-key">起草<span class="sb-num is-sm" data-digits>39.1K</span></span></div>
+    </section>
+
+    <div class="sb-cols">
+      <div class="sb-stack">
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>弦能回路</h2><i class="sb-en">Route of one message</i><span class="sb-sec-rule"></span></div>
+          <figure class="sb-route">
+            <figcaption><span class="sb-name">阿橘</span>：今晚排位有人吗，缺个支援</figcaption>
+            <ol class="sb-route-steps">
+              <li class="is-done"><b>听到</b><small>21:04:11</small></li>
+              <li class="is-done" data-time="0.2 s"><b>想接话</b><small>约游戏</small></li>
+              <li class="is-done" data-cost="312 弦能" data-time="0.4 s"><b>判断</b><small>值得接</small></li>
+              <li class="is-now"><b>起草</b><small>进行中</small></li>
+              <li class="is-todo"><b>主动开口</b><small>等待</small></li>
+            </ol>
+          </figure>
+        </section>
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>巡查记录</h2><i class="sb-en">Records</i><span class="sb-sec-rule"></span></div>
+          <div class="sb-list">
+            <div class="sb-group"><b>今天</b><i class="sb-en">Today</i><span class="sb-group-fill"></span><span class="sb-count"><span class="sb-num" data-digits>6</span><span class="sb-num is-sm" data-digits>/128</span></span></div>
+            <ul class="sb-rows">
+              <li class="sb-row is-live"><span class="sb-tag" data-stage="requests">起草</span><b class="sb-row-who sb-name">阿橘</b><span class="sb-row-text">今晚排位有人吗，缺个支援</span><time>21:04</time><i class="sb-row-mark" aria-hidden="true"></i></li>
+              <li class="sb-row is-selected"><span class="sb-tag" data-stage="direct">点名</span><b class="sb-row-who sb-name">不吃香菜</b><span class="sb-row-text">小绘，星绘大招传送要读几秒</span><time>20:51</time><i class="sb-row-mark" aria-hidden="true"></i></li>
+              <li class="sb-row"><span class="sb-tag" data-stage="skipped">旁听</span><b class="sb-row-who sb-name">夜猫子七号</b><span class="sb-row-text">哈哈哈哈哈哈</span><time>20:47</time><i class="sb-row-mark" aria-hidden="true"></i></li>
+              <li class="sb-row"><span class="sb-tag" data-stage="followups">续聊</span><b class="sb-row-who sb-name">白给大师</b><span class="sb-row-text"><i class="sb-pic">显影</i>一张结算截图，支援位拿了全场最佳</span><time>20:30</time><i class="sb-row-mark" aria-hidden="true"></i></li>
+              <li class="sb-row"><span class="sb-tag" data-stage="posted">主动开口</span><b class="sb-row-who sb-name">咸鱼翻身</b><span class="sb-row-text">星绘的盾到底能挡多少伤害啊</span><time>20:12</time><i class="sb-row-mark" aria-hidden="true"></i></li>
+              <li class="sb-row"><span class="sb-tag" data-stage="cancelled">撤销</span><b class="sb-row-who sb-name">路过的鸽子</b><span class="sb-row-text">有人知道今晚几点维护吗</span><time>20:05</time><i class="sb-row-mark" aria-hidden="true"></i></li>
+            </ul>
+          </div>
+        </section>
+      </div>
+
+      <div class="sb-stack">
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>记忆芯片</h2><i class="sb-en">Memory chip</i><span class="sb-sec-rule"></span></div>
+          <article class="sb-chip">
+            <header class="sb-chip-head"><h3><span class="sb-name">白给大师</span></h3><span class="sb-chip-role">支援位</span></header>
+            <div class="sb-chip-card">
+              <span class="sb-chip-id">CHIP · K-01</span>
+              <b class="sb-chip-name sb-name" aria-hidden="true">白给大师</b>
+              <span class="sb-chip-face" aria-hidden="true">白</span>
+              <span class="sb-chip-status">这周在冲段位</span>
+              <span class="sb-chip-count"><i>发言</i><span class="sb-num is-sm" data-digits>1284</span></span>
+              <span class="sb-chip-date">12-19</span>
+            </div>
+            <dl class="sb-fields">
+              <div class="sb-field" data-kind="log"><dt><span>观测记录</span><i class="sb-en">Observation log</i></dt><dd><p>嘴上说要睡，凌晨一点还在排位。输了先怪网。</p><p>近况：这周在冲段位。</p></dd></div>
+              <div class="sb-field" data-kind="quote"><dt><span>个性语录</span><i class="sb-en">Personal quote</i></dt><dd>“这把稳了。”</dd></div>
+              <div class="sb-field" data-kind="life"><dt><span>生活</span><i class="sb-en">Lifestyle</i></dt><dd>常打支援位</dd></div>
+              <div class="sb-field" data-kind="archive"><dt><span>综合档案</span><i class="sb-en">Data archive</i></dt><dd>发言 1,284 · 12-19 更新</dd></div>
+            </dl>
+          </article>
+        </section>
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>按钮</h2><i class="sb-en">Buttons</i><span class="sb-sec-rule"></span></div>
+          <div class="sb-btn-row is-even">
+            <button class="sb-btn" type="button"><kbd>Esc</kbd><span>放弃<i class="sb-en" aria-hidden="true">Discard</i></span></button>
+            <button class="sb-btn is-primary" type="button"><span>保存反馈<i class="sb-en" aria-hidden="true">Save</i></span></button>
+            <button class="sb-btn" type="button" disabled><span>导出<i class="sb-en" aria-hidden="true">Export</i></span></button>
+          </div>
+          <div class="sb-btn-row">
+            <button class="sb-btn is-go" type="button"><span>开始巡查</span></button>
+            <button class="sb-link" type="button">清空筛选</button>
+          </div>
+          <div class="sb-seg" role="radiogroup" aria-label="模式">
+            <button type="button" role="radio" aria-checked="true" class="is-on">闲聊</button>
+            <button type="button" role="radio" aria-checked="false">卡丘</button>
+            <button type="button" role="radio" aria-checked="false">认真</button>
+            <button type="button" role="radio" aria-checked="false">自动</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- 往下是零件表。这一段用「收着用」的那一档（is-calm）：纸不歪，贴纸只当标签 -->
+    <div class="sb-stack is-calm" id="parts">
+      <section class="sb-sec">
+        <div class="sb-sec-head"><h2>阶段标签</h2><i class="sb-en">Stage tags</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">十二个环节，名字和计数键跟后端一致</span></div>
+        <div class="sb-tags">
+          <span class="sb-tag" data-stage="observed">听到</span>
+          <span class="sb-tag" data-stage="views">想接话</span>
+          <span class="sb-tag" data-stage="planner">判断</span>
+          <span class="sb-tag" data-stage="requests">起草</span>
+          <span class="sb-tag" data-stage="posted">主动开口</span>
+          <span class="sb-tag" data-stage="direct">点名</span>
+          <span class="sb-tag" data-stage="followups">续聊</span>
+          <span class="sb-tag" data-stage="greetings">问候</span>
+          <span class="sb-tag" data-stage="cancelled">撤销</span>
+          <span class="sb-tag" data-stage="skipped">旁听</span>
+          <span class="sb-tag" data-stage="muted">静默</span>
+          <span class="sb-tag" data-stage="repeat">去重</span>
+        </div>
+      </section>
+
+      <section class="sb-sec">
+        <div class="sb-sec-head"><h2>提示条</h2><i class="sb-en">Notices</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">普通提示和波动是两种样子</span></div>
+        <div class="sb-alert" role="status"><span class="sb-alert-mark" aria-hidden="true"></span><b>提示</b><p>有人让小绘安静一会儿，22:00 之前她不会主动开口。</p></div>
+      </section>
+
+      <section class="sb-sec">
+        <div class="sb-sec-head"><h2>回路出故障时</h2><i class="sb-en">Route with a fault</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">出事的那一环打上波动的记号</span></div>
+        <figure class="sb-route">
+          <figcaption><span class="sb-name">夜猫子七号</span>：有没有人讲讲新赛季剧情</figcaption>
+          <ol class="sb-route-steps">
+            <li class="is-done"><b>听到</b><small>14:02:36</small></li>
+            <li class="is-done" data-time="0.2 s"><b>想接话</b><small>等人回答</small></li>
+            <li class="is-fault" data-time="2.1 s"><b>判断</b><small>额度用完</small></li>
+            <li class="is-done"><b>旁听</b><small>改用本地判断</small></li>
+          </ol>
+        </figure>
+      </section>
+
+      <div class="sb-cols is-even">
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>筛选和填写</h2><i class="sb-en">Forms</i><span class="sb-sec-rule"></span></div>
+          <div class="sb-form">
+            <label class="sb-label">搜索<input class="sb-input" type="search" placeholder="搜昵称或一句话"></label>
+            <label class="sb-label">环节<select class="sb-select"><option>全部</option><option>主动开口</option><option>点名</option><option>旁听</option></select></label>
+            <label class="sb-label is-wide">期望的回答<textarea class="sb-input" rows="2" placeholder="她当时该怎么说"></textarea></label>
+            <label class="sb-check"><input type="checkbox" checked><span>只看开了口的</span></label>
+            <label class="sb-switch"><input type="checkbox" role="switch" id="sb-mask"><span>遮住昵称</span></label>
+          </div>
+          <p class="sb-note">「遮住昵称」打开后，这一页所有昵称都会盖住，方便截图给别人看。</p>
+        </section>
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>一句话和她的回答</h2><i class="sb-en">Talk</i><span class="sb-sec-rule"></span></div>
+          <div class="sb-talk">
+            <div class="sb-msg"><b class="sb-msg-who sb-name">阿橘</b><p>今晚排位有人吗，缺个支援</p></div>
+            <div class="sb-msg is-hers"><b class="sb-msg-who">小绘</b><p>缺支援的话算我一个呀，不过我只能在群里给你们加油～</p></div>
+          </div>
+          <div class="sb-dialog" role="group" aria-label="确认框">
+            <h3>删除这条记录？</h3>
+            <p>删除后不能恢复。</p>
+            <div class="sb-btn-row"><button class="sb-btn" type="button"><span>取消</span></button><button class="sb-btn is-primary" type="button"><span>删除</span></button></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="sb-cols is-even">
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>分页签和表格</h2><i class="sb-en">Tabs and table</i><span class="sb-sec-rule"></span></div>
+          <div class="sb-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected="false">引航者<small>群友</small></button>
+            <button type="button" role="tab" aria-selected="false">意识海<small>话题摘要</small></button>
+            <button type="button" role="tab" aria-selected="true" class="is-on">战术短语<small>群内黑话</small></button>
+          </div>
+          <table class="sb-table">
+            <thead><tr><th>战术短语</th><th>意思</th><th class="is-num">出现</th></tr></thead>
+            <tbody>
+              <tr><td>这把稳了</td><td>多半要输</td><td class="is-num">37</td></tr>
+              <tr><td>下把一定</td><td>今晚不睡了</td><td class="is-num">21</td></tr>
+              <tr><td>支援到了</td><td>人到了，技能还没好</td><td class="is-num">9</td></tr>
+            </tbody>
+          </table>
+        </section>
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>空的时候和读取的时候</h2><i class="sb-en">Empty and loading</i><span class="sb-sec-rule"></span></div>
+          <div class="sb-empties">
+            <div class="sb-empty"><span class="sb-empty-mark" aria-hidden="true"></span><p>这间分所还没有记录</p></div>
+            <div class="sb-empty"><span class="sb-empty-mark" aria-hidden="true"></span><p>还没有这位引航者的芯片</p></div>
+          </div>
+          <div class="sb-loading" role="status">正在读取记录</div>
+        </section>
+      </div>
+
+      <section class="sb-sec demo-paper-only" style="--sb-wobble:1">
+        <div class="sb-sec-head"><h2>贴纸</h2><i class="sb-en">Stickers</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">只在纸片这一套里出现</span></div>
+        <div class="demo-stickers">
+          <i class="sb-sticker is-lg" data-s="star" style="--r:10deg" role="img" aria-label="星星贴纸"></i>
+          <i class="sb-sticker is-lg" data-s="moon" style="--r:-6deg" role="img" aria-label="月牙贴纸"></i>
+          <i class="sb-sticker is-lg" data-s="board" style="--r:4deg" role="img" aria-label="星空板贴纸"></i>
+          <i class="sb-sticker is-lg" data-s="chip" style="--r:-8deg" role="img" aria-label="芯片贴纸"></i>
+          <i class="sb-sticker is-lg" data-s="bubble" style="--r:5deg" role="img" aria-label="气泡贴纸"></i>
+          <i class="sb-sticker is-lg" data-s="plane" style="--r:-4deg" role="img" aria-label="纸飞机贴纸"></i>
+          <span class="sb-sticker-slot">贴纸位</span>
+        </div>
+        <p class="sb-note">这六枚是自己画的。另外两套主题不显示贴纸，所以贴纸只当装饰，不拿来传达信息。虚线圆是留给官方表情的位置，放不放等定下来再说。</p>
+      </section>
+
+      <section class="sb-sec">
+        <div class="sb-sec-head"><h2>长文</h2><i class="sb-en">Long text</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">最素的一档：只留纸和字</span></div>
+        <article class="sb-prose">
+          <h3>三套主题，哪些一样，哪些可以不一样</h3>
+          <p>东西摆在哪、叫什么、每种状态是什么意思，三套一样。主题只换颜色、形状和装饰，外加五个招牌零件各画各的：弦能回路、记忆芯片、阶段标签、分节标题、数字条。</p>
+          <h3>状态的意思</h3>
+          <ul>
+            <li>还没发生的事，一律画成没完成的样子：纸片是虚线，大厅是空心灰框，平板是空心圆。</li>
+            <li>正在进行的那一环，是一条回路里最抢眼的一个。</li>
+            <li>选中的那一行，整行换底色，再加一个伸出去的记号。</li>
+            <li>波动有自己专用的记号，别处不用：纸片是红白斜纹，大厅是黑底红字，平板是坏屏上的粉色条。</li>
+          </ul>
+          <h3>装饰分三档</h3>
+          <p>首页放开用；记录这类长列表收着用，纸不歪、贴纸只当标签；长文只留纸和字。</p>
+          <blockquote>设定名在屏幕上永远跟一行白话，比如「意识海 · 话题摘要」。按钮、筛选和报错一律白话。</blockquote>
+        </article>
+      </section>
+    </div>
+
+    <div class="sb-keys"><span><kbd>Ctrl+Enter</kbd>保存</span><span><kbd>J / K</kbd>上一条 下一条</span><span><kbd>Esc</kbd>返回列表</span></div>
+  </main>
+</div>
+
+<script src="starboard.js"></script>
+<script>
+// 以下只是展示页自己的小动作，不属于设计系统
+document.getElementById("sb-mask").addEventListener("change", function () {
+  document.querySelector(".sb-app").classList.toggle("is-masked", this.checked);
+});
+document.querySelectorAll(".sb-seg:not(.is-sm) button, .sb-tabs button").forEach(function (b) {
+  b.addEventListener("click", function () {
+    [].forEach.call(b.parentElement.children, function (x) {
+      var on = x === b;
+      x.classList.toggle("is-on", on);
+      if (x.hasAttribute("aria-checked")) x.setAttribute("aria-checked", on);
+      if (x.hasAttribute("aria-selected")) x.setAttribute("aria-selected", on);
+    });
+  });
+});
+document.querySelectorAll(".sb-row").forEach(function (r) {
+  r.addEventListener("click", function () {
+    document.querySelectorAll(".sb-row.is-selected").forEach(function (x) { x.classList.remove("is-selected"); });
+    r.classList.add("is-selected");
+  });
+});
+</script>
+</body>
+</html>

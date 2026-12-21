@@ -541,7 +541,11 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
             "utf8"
         )
         self.assertIn(re.search(r"^version:\s+(\S+)", metadata, re.M)[1], out)
-        self.ctx.register_web_api.assert_called_once()
+        # Review is off here: no route may serve chat records or group memory.
+        self.assertEqual(
+            [call.args[0] for call in self.ctx.register_web_api.call_args_list],
+            [f"/{PLUGIN_ID}/{name}" for name in ("observatory", "panel", "lore")],
+        )
 
     async def test_status_and_observatory_list_search_sources(self):
         e = self.ev("测试")

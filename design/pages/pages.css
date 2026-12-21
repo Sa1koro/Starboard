@@ -1,0 +1,80 @@
+/* 星空板四个页面 · 页面自己的排版
+   零件长什么样在 ../system 里。这里只管页面上的东西怎么摆，所以不分主题，颜色只用主题给的变量。
+   类名以 pg- 开头，和设计系统的 sb- 分开。 */
+html,body{margin:0}
+
+/* 头一回还没读到数据：整页只有一块说明。没连上的时候，下面多一个「再试一次」 */
+.pg-boot{min-height:52vh;justify-content:center}
+.pg-boot-again{display:flex;justify-content:center}
+
+/* 正在重读的那一页：过一会儿还没回来才变淡，回得快就不闪。读回来以后立刻恢复。
+   用动画不用过渡：刚换过来的那一页是从隐藏变成显示的，过渡在这种时候不会等，会直接变淡 */
+main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
+@keyframes pg-busy{to{opacity:.6}}
+
+/* 一个分页里上下排的几块 */
+.pg-panel{display:flex;flex-direction:column;gap:var(--sb-gap);min-width:0}
+.pg-panel.is-tight{gap:12px}
+.pg-stack{display:flex;flex-direction:column;gap:12px;min-width:0}
+
+/* 一节里的小标题 */
+.pg-sub{font-size:12px;line-height:1.4;color:var(--sb-ink3)}
+.sb-sec>.sb-sec-head+.pg-sub{margin-top:12px}
+.sb-sec>.pg-sub+*{margin-top:6px}
+.sb-sec>.sb-kv+.pg-sub,.sb-sec>.sb-bars+.pg-sub{margin-top:16px}
+
+/* 表格太宽时自己横向滚，不把页面撑宽 */
+.pg-scroll{min-width:0;overflow-x:auto}
+
+/* 空状态下面多解释一句 */
+.pg-empty-more{max-width:34em;font-weight:400;line-height:1.6}
+
+/* 标签后面跟一个数 */
+.pg-count{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.pg-count b{font:700 14px/1 var(--sb-lat);letter-spacing:.04em}
+
+/* 一块东西下面的一行：左边一句说明，右边一个链接 */
+.pg-more{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;font-size:12.5px;color:var(--sb-ink2)}
+
+/* 详情最上面：条目名或昵称，后面跟几样小字 */
+.pg-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;min-width:0}
+.pg-title h3{font-size:22px;line-height:1.2;overflow-wrap:anywhere}
+.pg-title span{font-size:12.5px;color:var(--sb-ink2);white-space:nowrap}
+.pg-also{font-size:13px;line-height:1.7;color:var(--sb-ink2)}
+.pg-also b{font-weight:500;color:var(--sb-ink)}
+
+/* 复盘表单 */
+.pg-quick{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:-6px}
+.pg-form-end{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.pg-form-end .sb-link{margin-left:auto}
+.pg-saved{font-size:12.5px;color:var(--sb-ink2)}
+.pg-saved.is-fault{color:var(--sb-fault);font-weight:700}
+
+/* 导出框里的那一块文字 */
+.pg-export{display:block;width:100%;min-height:168px;font:12px/1.55 Consolas,"Cascadia Mono",monospace;white-space:pre;overflow:auto}
+
+/* 分节标题右边既有一句话又有按钮 */
+.pg-inline{display:inline-flex;align-items:center;gap:12px}
+
+/* 一排「标签 + 数」下面接条形 */
+.sb-sec>.sb-tags+.sb-bars{margin-top:12px}
+
+/* 设定库里的原文：保留它自己的换行 */
+.pg-text{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* 表格里：第一栏是一句话时让它换行，短的栏不换行 */
+.sb-table td.pg-wrap{white-space:normal}
+.sb-table td.pg-nowrap{white-space:nowrap}
+
+/* 左边那一列本来就不长（一页十二张小卡）：窄屏上下排的时候不用限高、不用自己滚 */
+@media (max-width:1180px){
+  .pg-short>.sb-split-side{max-height:none;overflow:visible}
+}
+
+/* 遮住昵称时，导出框里的原文也一起糊掉（里面有昵称，文本框里没法只遮一段） */
+.sb-app.is-masked .pg-export{color:transparent;text-shadow:0 0 7px var(--sb-ink2);user-select:none}
+
+/* 手机宽度：表格里那一句话至少留七个字的宽，再窄就让表格自己横向滚 */
+@media (max-width:560px){
+  .sb-table td.pg-wrap{min-width:7em}
+}

@@ -8,5 +8,9 @@ astrbot_version: '>=4.29.4'
 views:
   - name: observatory
     target: plugin_page
-    title: 星绘观测台
+    title: 星空板（旧版）
     icon: views/observatory/icon.svg
+  - name: starboard
+    target: plugin_page
+    title: 星空板
+    icon: views/starboard/icon.svg
