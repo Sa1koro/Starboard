@@ -30,6 +30,7 @@ from .xiaohui.memory import (
     strip_historical_group_reminders_from_contexts,
 )
 from .xiaohui.observatory import PLUGIN, VERSION, Observatory, search_available
+from .xiaohui.panel import Panel
 from .xiaohui.participation import Participation
 from .xiaohui.passive import PassivePreviews
 from .xiaohui.pictures import RecentPictures
@@ -44,14 +45,19 @@ from .xiaohui.retrieval import (
     prepare_search,
     source_label,
 )
+from .xiaohui.review_hooks import Journal
 from .xiaohui.router import (
     MODE_ASSISTANT,
     MODE_CASUAL,
+    MODE_CODES,
+    MODE_LABELS,
     MODE_LORE,
     build_mode_directive,
     classify_intent,
     sanitize_casual_reply,
 )
+from .xiaohui.status import DETAIL_WORDS, Reading, Source, render
+from .xiaohui.trace import elapsed, mark
 from .xiaohui.vision import VisionBridge
 
 JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
@@ -132,6 +138,7 @@ class XiaohuiCorePlugin(Star):
         self.memory = GroupMemoryStore(self.data_dir / "xiaohui_memory.sqlite3")
 
         self.metrics = Observatory()
+        self.journal = Journal(context, self.data_dir, self.cfg, self.memory)
         self.capabilities = Capabilities()
         self.social = Participation(context, self.cfg, self.metrics, self._glossary)
         self.mode_overrides: dict[str, str] = {}
@@ -160,8 +167,15 @@ class XiaohuiCorePlugin(Star):
                 f"/{PLUGIN}/observatory",
                 self.get_observatory,
                 ["GET"],
-                "小绘精灵运行统计",
+                "星空板读数",
             )
+            if self.journal.enabled:
+                context.register_web_api(
+                    f"/{PLUGIN}/review", self.review_api, ["POST"], "星空板群聊审阅"
+                )
+            # What the new panel reads: rooms, group memory and the lore library.
+            self.panel = Panel(self)
+            self.panel.register(context)
         logger.info(
             f"[XiaohuiCore] Initialized {VERSION}: lore_chunks={self.lore_db.chunk_count}"
         )
@@ -170,7 +184,10 @@ class XiaohuiCorePlugin(Star):
         """Expose only bounded, anonymous counters through the authenticated WebUI."""
         from astrbot.api.web import json_response
 
-        return json_response(self.metrics.snapshot(self))
+        return json_response({**self.metrics.snapshot(self), "review_enabled": self.journal.enabled})
+
+    async def review_api(self):
+        return await self.journal.api()
 
     def _glossary(self, umo, text):
         if self._get("enable_group_memory", True) and self._get("learn_glossary", True):
@@ -218,7 +235,9 @@ class XiaohuiCorePlugin(Star):
         if event.get_extra("_xh_previous", None):
             try:
                 request = await self.social.request_followup(event)
-                if request is not None:
+                if request is None:
+                    await self.journal.write(event, kind="silent", stage="旁听", reason="未接续上轮")
+                else:
                     logger.info("[XiaohuiCore] Same-speaker follow-up accepted")
                     yield request
                     # Native streaming clears the final result on generator return.
@@ -227,6 +246,7 @@ class XiaohuiCorePlugin(Star):
                 self.social.finish_followup(event)
             return
         text = await self.social.reply(event)
+        await self.journal.optional(event, text)
         if text:
             event.set_extra("_xh_optional_text", text)
             yield event.plain_result(text)
@@ -269,12 +289,15 @@ class XiaohuiCorePlugin(Star):
                     "followups" if event.get_extra("_xh_previous", None) else "direct",
                 )
                 self.social.delivered(event, text)
+                kind = "followup" if event.get_extra("_xh_previous", None) else "direct"
+                self.journal.sent(event, kind, text, streaming)
                 event.set_extra("_xh_delivered", True)
             self.vision.remember_reply(event, text)
             if self._get("enable_anysearch", False):
                 self.search.remember(event, text)
         elif decision and event.get_extra("_xh_optional_text", None):
             event.set_extra("_xh_optional_text", None)
+            self.journal.sent(event, "direct" if decision.action == "summon" else "chime", text)
             if decision.action == "summon":
                 self.metrics.record(umo, "greetings")
                 self.social.delivered(event, text)
@@ -305,6 +328,7 @@ class XiaohuiCorePlugin(Star):
             for c in (getattr(reply, "chain", None) or [])
             if isinstance(c, Comp.Image)
         ]
+        caption = ""
         if images or quoted_images:
             caption = await self.vision.observe(
                 event, event.get_extra("_xh_received", time.monotonic())
@@ -313,8 +337,16 @@ class XiaohuiCorePlugin(Star):
                 self._prune_pictures()
             if images:
                 self.social.observe_image(event, caption)
-            if images and caption:
-                text = text.replace("[图片]", f"[Image: {caption}]", 1)
+        if self.journal.enabled:
+            authored = " ".join(c.text for c in event.get_messages() if isinstance(c, Comp.Plain)).strip()
+            if shared and shared not in authored:
+                authored = (authored + " " + shared).strip()
+            await self.journal.observe(
+                event, authored or ("[图片]" if images else ""), _extract_quoted_text(event),
+                caption, bool(images or quoted_images),
+            )
+        if images and caption:
+            text = text.replace("[图片]", f"[Image: {caption}]", 1)
 
         if not text or not self._get("enable_group_memory", True):
             return
@@ -601,12 +633,14 @@ class XiaohuiCorePlugin(Star):
             )
         if mode is None:
             attach_guidance(req, picture.note if picture else "")
+            await self.journal.request(event, req, mode, caption, "", "")
             adapt_temporary_parts(req)
             return
 
         search_instruction = ""
         if plan is not None:
             event.set_extra("_xh_evidence", plan.kind)
+            asked = time.monotonic()
             search_instruction = await prepare_search(
                 self.context,
                 event,
@@ -616,6 +650,8 @@ class XiaohuiCorePlugin(Star):
                 sources=self._get("search_sources", list(SOURCES)),
                 resting=self.search_resting,
             )
+            if plan.kind == WEB:
+                mark(event, "search", elapsed(asked))
             if plan.kind == WEB and is_group:
                 self.metrics.record(
                     umo, "search", event.get_extra("_xh_search_reason", "miss")
@@ -674,17 +710,18 @@ class XiaohuiCorePlugin(Star):
                 directive += "\n刚才在约游戏，这次可以自然带半句帮前辈加护甲的玩笑。只在合适时用，别说已经上线。"
             elif not hint:
                 directive += (
-                    "\n日常接话，用自己的语气就好，不主动拿技能、咖啡或星庇所作比喻。"
+                    "\n顺着眼前的小事说一句，留点空白给对方。"
                 )
         if event.get_extra("_xh_invited", False) and mode != MODE_CASUAL:
             directive += (
                 "\n群友是特意点你来参与这场讨论的，直接接他的话，别说他点错人了。"
             )
         if continuing:
-            directive += "\n这是刚刚与你聊天的那位群友在接上句。回答他新提到的部分；不要复读上条、怪他变脸或解释群聊机制。"
+            directive += "\n这是刚刚与你聊天的那位群友在接上句。顺着他新提到的部分往下说。"
         attach_guidance(
             req, picture.note if picture else "", directive, search_instruction
         )
+        await self.journal.request(event, req, mode, caption, directive, search_instruction)
         adapt_temporary_parts(req)
 
     @filter.on_llm_response()
@@ -692,6 +729,7 @@ class XiaohuiCorePlugin(Star):
         """Sanitize casual replies before persistence so history never accumulates stage-direction slop."""
         mode = event.get_extra("_xiaohui_turn_mode", None)
         usage = getattr(resp, "usage", None)
+        await self.journal.response(event, resp)
         if mode and usage and not getattr(resp, "is_chunk", False):
             stats = self.reply_usage[event.unified_msg_origin]
             stats["responses"] += 1
@@ -775,57 +813,51 @@ class XiaohuiCorePlugin(Star):
             return f"本群近期记忆库中未找到与「{query}」相关的记录。"
         return "\n\n".join(parts)
 
-    @filter.command("xh_status")
-    async def cmd_status(self, event: AstrMessageEvent):
-        """查看小绘核心引擎状态（路由计数、卡丘设定库、本群记忆统计）"""
+    @filter.command("xh_status", alias={"星空板"})
+    async def cmd_status(self, event: AstrMessageEvent, detail: str = ""):
+        """查看星绘弦序列：本群观测读数、当前模式、记忆和需要留意的故障。后面加「详细」看完整读数"""
         umo = event.unified_msg_origin
-        st = self.memory.stats(umo)
-        ov = self.mode_overrides.get(umo, "auto")
+        in_group = bool(event.get_group_id())
         room = self.social.rooms.get(umo)
-        state = "开" if self.social.enabled(event) else "关"
-        quiet = max(0, int(room.quiet_until - time.monotonic())) if room else 0
-        stats = self.picture_stats.get(umo, {})
-        searches = self.search_stats[umo]
-        usage = self.reply_usage[umo]
-        tokens_in = usage["input_other"] + usage["input_cached"]
-        hit_rate = f"{usage['input_cached'] / tokens_in:.0%}" if tokens_in else "暂无"
         met = self.metrics.groups.get(umo)
-        counts = met.counts if met else Counter()
-        planner = self.social.planner
-        sources = search_available(
-            self.context, self._get("search_sources", list(SOURCES)), umo
-        )
         now = time.monotonic()
-        search_state = (
-            "已关闭"
-            if not self._get("enable_anysearch", False)
-            else " → ".join(
-                source_label(name)
-                + (
-                    "，暂停中"
-                    if self.search_resting.get(name, (0, ""))[0] > now
-                    else ""
+        searching = bool(self._get("enable_anysearch", False))
+        sources = []
+        if searching:
+            for name in search_available(
+                self.context, self._get("search_sources", list(SOURCES)), umo
+            ):
+                until, reason = self.search_resting.get(name, (0, ""))
+                left = int(until - now)
+                sources.append(
+                    Source(source_label(name), reason if left > 0 else "", max(0, left))
                 )
-                for name in sources
-            )
-            or "没有可用的搜索工具"
+        remembers = in_group and self._get("enable_group_memory", True)
+        reading = Reading(
+            version=VERSION,
+            uptime=int(now - self.metrics.start),
+            lore=self.lore_db.chunk_count,
+            in_group=in_group,
+            active=self.social.enabled(event),
+            configured=bool(self._get("smart_participation", False)),
+            quiet=max(0, int(room.quiet_until - now)) if room else 0,
+            planner=self.social.planner.mode,
+            planner_ready=self.social.planner.ready,
+            window=(self.social.window_seconds, self.social.window_turns),
+            override=self.mode_overrides.get(umo, "auto"),
+            counts=met.counts if met else {},
+            modes=met.modes if met else {},
+            all_modes=self.mode_counts,
+            search_on=searching,
+            sources=sources,
+            search=self.search_stats[umo],
+            pictures=self.picture_stats.get(umo, {}),
+            memory=self.memory.stats(umo) if remembers else None,
+            usage=self.reply_usage[umo],
+            digest_failures=self._digest_failures[umo],
         )
-        msg = (
-            f"✨ 小绘核心引擎状态 {VERSION}\n"
-            f"• 本群免 @ 续聊 {counts['followups']} 次（重载以来），窗口 {self.social.window_seconds} 秒，最多 {self.social.window_turns} 轮\n"
-            f"• 本群联网预查（{search_state}）：命中 {searches['hits']}，未取得证据 {searches['miss']}\n"
-            f"• 重载后本会话最终回复样本 {usage['responses']} 条：输入 {tokens_in}（含缓存 {usage['input_cached']}，命中率 {hit_rate}），输出 {usage['output']}，非完整账单\n"
-            f"• 本群察言观色：{state}，静默剩余 {quiet} 秒，判断：{planner.mode}{'' if planner.ready else '（未就绪）'}\n"
-            f"• 观察 {counts['observed']}，候选 {counts['views']}，模型判断 {counts['planner']}，主动起草 {counts['requests']}，发出 {counts['posted']}，撤销 {counts['cancelled']}\n"
-            f"• 图片消息 {stats.get('seen', 0)}，取得图注 {stats.get('caption', 0)}，追图 {stats.get('follow', 0)}，补读 {stats.get('targeted', 0)}，补读失败 {stats.get('failed', 0)}\n"
-            f"• 当前会话路由模式：{ov}\n"
-            f"• 累计路由分布：日常搭话 {self.mode_counts.get(MODE_CASUAL, 0)} | "
-            f"卡丘设定 {self.mode_counts.get(MODE_LORE, 0)} | "
-            f"全能顾问 {self.mode_counts.get(MODE_ASSISTANT, 0)}\n"
-            f"• 卡拉彼丘离线设定块：{self.lore_db.chunk_count} 条\n"
-            f"• 本群记忆：原话 {st['messages']} 条 | 摘要 {st['digests']} 段 | 档案 {st['profiles']} 人 | 黑话 {st.get('glossary', 0)} 条"
-        )
-        yield event.plain_result(msg)
+        wanted = (detail or "").strip().lower() in DETAIL_WORDS
+        yield event.plain_result(render(reading, wanted))
 
     @filter.command("xh_digest")
     async def cmd_digest(self, event: AstrMessageEvent):
@@ -857,18 +889,20 @@ class XiaohuiCorePlugin(Star):
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("xh_mode")
     async def cmd_mode(self, event: AstrMessageEvent, mode: str = "auto"):
-        """切换本会话小绘路由模式：auto / casual / lore / assistant"""
+        """切换本会话的模式：自动 auto / 闲聊 casual / 卡丘 lore / 认真 assistant"""
         m = (mode or "auto").strip().lower()
-        if m not in ("auto", MODE_CASUAL, MODE_LORE, MODE_ASSISTANT):
+        m = MODE_CODES.get(m, m)
+        if m != "auto" and m not in MODE_LABELS:
             yield event.plain_result(
-                "可选模式：auto（自动路由）、casual（日常简短）、lore（卡丘设定）、assistant（全能顾问）"
+                "可选模式：\n"
+                + "\n".join(f"{label} {code}" for label, code in MODE_CODES.items())
             )
             return
         if m == "auto":
             self.mode_overrides.pop(event.unified_msg_origin, None)
         else:
             self.mode_overrides[event.unified_msg_origin] = m
-        yield event.plain_result(f"已将本会话小绘路由模式设为：{m}")
+        yield event.plain_result(f"本会话模式：{MODE_LABELS.get(m, '自动')}（{m}）")
 
     async def terminate(self) -> None:
         self.social.close()

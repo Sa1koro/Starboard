@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starboard 星空板 · 观测页样稿</title>
+<style>
+/* 三种材质：夜空作底（sky），平板作主框（board），白边纸片作卡片（paper）。 */
+:root {
+  --font: "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --c: var(--lore);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --sky-0: #090d28; --sky-1: #131a48; --sky-2: #252a6c; --speck: rgba(255, 255, 255, .85);
+  --ink: #eef0ff; --ink-2: #b3baea; --ink-3: #7f88bd;
+  --paper: #171d4f; --paper-2: #1d2460; --edge: #eef1ff; --hair: rgba(170, 182, 255, .2);
+  --shadow: 0 10px 28px rgba(2, 5, 28, .55);
+  --wire: rgba(165, 178, 255, .26);
+  --casual: #ffd97a; --lore: #bdaaff; --serious: #7fd2ff; --ok: #7fe3c0; --warn: #ff9d8c; --hush: #8f98cc;
+}
+html[data-theme="light"] {
+  color-scheme: light;
+  --sky-0: #d9e1ff; --sky-1: #e8e4ff; --sky-2: #fdf3e2; --speck: rgba(70, 84, 180, .4);
+  --ink: #1a2052; --ink-2: #464e8c; --ink-3: #747caf;
+  --paper: #ffffff; --paper-2: #f3f5ff; --edge: #ffffff; --hair: rgba(70, 84, 180, .16);
+  --shadow: 0 8px 22px rgba(58, 70, 160, .2);
+  --wire: rgba(70, 84, 180, .3);
+  --casual: #a96300; --lore: #6549d6; --serious: #0b74b5; --ok: #0c8560; --warn: #c9402f; --hush: #666fa3;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.5 var(--font); color: var(--ink); min-height: 100vh; background: var(--sky-0); }
+.sky { position: fixed; inset: 0; z-index: -1; background:
+  radial-gradient(1.4px 1.4px at 23px 41px, var(--speck) 50%, transparent 52%) 0 0 / 311px 277px,
+  radial-gradient(1px 1px at 180px 96px, var(--speck) 50%, transparent 52%) 0 0 / 257px 331px,
+  radial-gradient(1.8px 1.8px at 310px 220px, var(--speck) 50%, transparent 52%) 0 0 / 487px 419px,
+  radial-gradient(1px 1px at 70px 260px, var(--speck) 50%, transparent 52%) 0 0 / 199px 367px,
+  radial-gradient(60% 40% at 80% 0%, color-mix(in srgb, var(--lore) 22%, transparent), transparent 70%),
+  linear-gradient(180deg, var(--sky-0), var(--sky-1) 55%, var(--sky-2)); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--serious); outline-offset: 2px; }
+.label { margin: 0; font: 600 10.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
+.label b { font: 600 13px var(--font); letter-spacing: .04em; color: var(--ink); margin-left: 8px; }
+.paper { background: var(--paper); border: 2px solid var(--edge); border-radius: 14px; box-shadow: var(--shadow); }
+
+/* 顶栏 */
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; padding: 14px 36px; }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; letter-spacing: .02em; }
+.brand svg { width: 34px; height: 25px; color: var(--edge); filter: drop-shadow(0 2px 6px rgba(20, 30, 120, .4)); }
+.brand small { font: 600 10px var(--mono); letter-spacing: .14em; color: var(--ink-3); border: 1px solid var(--hair); border-radius: 99px; padding: 2px 8px; }
+.tabs { display: flex; gap: 4px; padding: 4px; border-radius: 99px; background: color-mix(in srgb, var(--paper) 70%, transparent); border: 1px solid var(--hair); }
+.tabs button { border: 0; background: none; padding: 5px 14px; border-radius: 99px; cursor: pointer; color: var(--ink-2); }
+.tabs button[aria-selected="true"] { background: var(--edge); color: #171d4f; font-weight: 700; }
+html[data-theme="light"] .tabs button[aria-selected="true"] { background: #1a2052; color: #fff; }
+.tools { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chip { border: 1px solid var(--hair); background: color-mix(in srgb, var(--paper) 70%, transparent); border-radius: 99px; padding: 5px 12px; font-size: 12.5px; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+span.chip { cursor: default; }
+.chip[aria-pressed="true"] { border-color: var(--c); color: var(--ink); background: color-mix(in srgb, var(--c) 18%, var(--paper)); }
+
+main { max-width: 1240px; margin: 0 auto; padding: 4px 36px 28px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+
+/* 今晚读数 */
+.tonight { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 18px; }
+.tonight p { margin: 0; font-size: 15px; color: var(--ink-2); }
+.tonight p b { font: 700 22px var(--mono); color: var(--ink); margin: 0 3px; }
+.ripple { font-size: 12.5px; color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent); background: color-mix(in srgb, var(--warn) 12%, transparent); border-radius: 99px; padding: 3px 12px; }
+
+/* 观测舞台 */
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.head .tools { gap: 6px; }
+.stage { position: relative; display: grid; grid-template-columns: minmax(220px, 1fr) minmax(260px, 340px) minmax(220px, 1fr); gap: clamp(36px, 5vw, 60px); align-items: start; }
+.wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 0; }
+.col { position: relative; z-index: 1; min-width: 0; display: grid; gap: 10px; align-content: start; }
+.w { fill: none; stroke: var(--wire); stroke-width: 1.2; stroke-dasharray: 1.5 5; stroke-linecap: round; }
+.w.glow { stroke: var(--c); stroke-width: 7; stroke-dasharray: none; opacity: .13; }
+.w.live { stroke: var(--c); stroke-width: 2.2; stroke-dasharray: 1.5 7; animation: flow .9s linear infinite; }
+.w.thin { stroke-width: 1.6; }
+.spark { fill: var(--c); filter: drop-shadow(0 0 5px var(--c)); }
+@keyframes flow { to { stroke-dashoffset: -17; } }
+
+/* 左：群聊消息 */
+.msg { display: grid; grid-template-columns: 34px 1fr; gap: 10px; width: 100%; padding: 10px 12px; text-align: left; cursor: pointer; transition: transform .2s, box-shadow .2s, border-color .2s; }
+.msg:hover { transform: translateX(3px); }
+.msg[aria-pressed="true"] { transform: translateX(8px); border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent), var(--shadow); }
+.av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: #141a48; background: hsl(var(--h) 85% 80%); border: 2px solid var(--edge); }
+.meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+.meta time { font: 11px var(--mono); color: var(--ink-3); }
+.txt { display: block; margin-top: 1px; font-size: 13.5px; overflow-wrap: anywhere; }
+.txt i { font-style: normal; font-size: 11px; padding: 1px 6px; margin-right: 6px; border-radius: 5px; background: var(--paper-2); border: 1px solid var(--hair); color: var(--ink-2); }
+.fate { display: inline-block; margin-top: 5px; font-size: 11.5px; color: var(--c); }
+.fate::before { content: "✦ "; }
+
+/* 中：星空板。左半边屏幕坏了，右半边还亮着。 */
+.mid { align-self: center; }
+.board { position: relative; aspect-ratio: 4 / 3; padding: 12px; border-radius: 26px; background: linear-gradient(145deg, #474f92, #1b204b 55%, #0e1230); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .16), inset 0 -8px 16px rgba(0, 0, 0, .35), var(--shadow), 0 0 70px color-mix(in srgb, var(--c) 30%, transparent); transition: box-shadow .4s; }
+.board::after { content: ""; position: absolute; top: 50%; left: 5px; width: 3px; height: 3px; border-radius: 50%; background: #0a0d24; box-shadow: 0 0 0 1px rgba(255, 255, 255, .18); }
+.screen { position: relative; height: 100%; border-radius: 15px; overflow: hidden; display: grid; grid-template: 100% / 1fr 1fr; background: #070a1f; color: #eef0ff; }
+#guests { position: absolute; inset: 0; pointer-events: none; }
+.dead { position: relative; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .04) 0 1px, transparent 1px 3px), radial-gradient(90% 70% at 36% 37%, #1a1f3d, #090b1a 75%); }
+.dead svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dead .glitch { position: absolute; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, #6ff, #f7a, transparent); opacity: .35; animation: glitch 4.6s steps(1) infinite; }
+.dead .glitch + .glitch { animation-delay: -2.1s; height: 1px; }
+.dead small { position: absolute; left: 10px; bottom: 9px; font: 600 9px var(--mono); letter-spacing: .18em; color: rgba(255, 255, 255, .34); animation: blink 2.8s steps(2) infinite; }
+@keyframes glitch { 0% { top: 22%; } 18% { top: 71%; opacity: .15; } 40% { top: 48%; opacity: .4; } 62% { top: 12%; opacity: .1; } 80% { top: 88%; opacity: .3; } }
+@keyframes blink { 50% { opacity: .35; } }
+.lit { position: relative; background: radial-gradient(130% 90% at 20% 30%, #3142b4, #161d5c 62%, #0e133f); box-shadow: inset 14px 0 18px -12px rgba(0, 0, 0, .7); }
+.lit .sid { position: absolute; top: 8px; right: 10px; margin: 0; font: 600 9.5px var(--mono); letter-spacing: .1em; color: rgba(238, 240, 255, .6); }
+.gates { position: absolute; left: 12px; right: 10px; bottom: 9px; margin: 0; display: grid; gap: 3px; }
+.gates div { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding-top: 3px; border-top: 1px solid rgba(255, 255, 255, .12); opacity: .28; transition: opacity .25s; }
+.gates div.ok { opacity: 1; }
+.gates dt { font-size: 10.5px; color: rgba(238, 240, 255, .66); }
+.gates dd { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--c); }
+html[data-theme="light"] .board { --casual: #ffd97a; --lore: #bdaaff; --serious: #7fd2ff; --warn: #ff9d8c; --hush: #a9b1e0; }
+.emblem { position: absolute; left: 50%; top: 37%; width: 31%; transform: translate(-50%, -50%); overflow: visible; }
+.emblem .gone { opacity: .26; transform: translate(-1.5px, 1px) rotate(-2deg); transform-origin: center; }
+.emblem .here { filter: drop-shadow(0 0 5px rgba(160, 200, 255, .8)); }
+.guest { position: absolute; width: 11px; height: 11px; margin: -5.5px; color: rgba(238, 240, 255, .55); transition: color .3s, transform .3s, filter .3s; }
+.guest.dim { color: rgba(238, 240, 255, .16); }
+.guest.on { color: var(--casual); transform: scale(1.9); filter: drop-shadow(0 0 5px var(--casual)); animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(1.5); } }
+.speaker { position: absolute; font-size: 10.5px; font-weight: 600; color: #ffe9ad; white-space: nowrap; transform: translate(10px, -50%); transition: left .3s, top .3s; text-shadow: 0 1px 4px #0b1040; }
+.speaker.flip { transform: translate(calc(-100% - 10px), -50%); }
+.under { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-top: 34px; }
+.quiet { width: 50%; display: flex; justify-content: space-between; gap: 5px; }
+.q { flex: 1; padding: 5px 0 6px; text-align: center; font-size: 12px; color: var(--ink-3); border-radius: 10px; border-width: 1.5px; box-shadow: none; --c: var(--hush); transition: color .2s, border-color .2s; }
+.q svg { display: block; width: 16px; height: 16px; margin: 0 auto 1px; }
+.q.on { color: var(--c); border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 28%, transparent); }
+.q[data-end="cancelled"] { --c: var(--warn); }
+.legend { margin: 0; text-align: right; font-size: 11.5px; line-height: 1.7; color: var(--ink-3); }
+
+/* 右：去向和查过的资料 */
+.out .label { margin-top: 2px; }
+.dest { position: relative; display: grid; grid-template-columns: 38px 1fr auto; align-items: center; gap: 2px 12px; padding: 11px 14px; transition: border-color .2s, box-shadow .2s; }
+.dest .ico { grid-row: span 2; width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
+.dest .ico svg { width: 20px; height: 20px; }
+.dest h3 { margin: 0; font-size: 15px; }
+.dest h3 code { font: 11px var(--mono); color: var(--ink-3); margin-left: 6px; }
+.dest .n { grid-row: span 2; font: 700 20px var(--mono); }
+.dest .n small { font: 11px var(--font); color: var(--ink-3); margin-left: 2px; }
+.dest .state { margin: 0; font-size: 12px; color: var(--ink-3); }
+.dest.on { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent), var(--shadow); }
+.dest.on .state { color: var(--c); }
+.arrive { animation: string .5s ease; }
+/* 弦化：纸片转到侧面只剩一条线，再转回来。 */
+@keyframes string { 45% { transform: perspective(700px) rotateY(86deg); } }
+.src { display: grid; grid-template-columns: 8px auto 1fr; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 10px; background: color-mix(in srgb, var(--paper) 82%, transparent); border: 1.5px solid var(--hair); font-size: 13px; transition: border-color .2s; }
+.src i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); opacity: .6; }
+.src span { text-align: right; font-size: 12px; color: var(--ink-3); }
+.src.rest i { background: var(--warn); opacity: 1; }
+.src.rest span { color: var(--warn); }
+.src.on { border-color: var(--c); }
+.src.on i { background: var(--c); opacity: 1; box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 25%, transparent); }
+.src.on span { color: var(--c); }
+
+/* 链路追踪 */
+.trace { padding: 18px 20px 14px; }
+.verdict { margin: 10px 0 0; font-size: 17px; line-height: 1.6; transition: opacity .3s; }
+.verdict b { color: var(--c); }
+.steps { list-style: none; margin: 12px 0 0; padding: 0; position: relative; }
+.steps::before { content: ""; position: absolute; left: 8px; top: 16px; bottom: 16px; width: 2px; border-radius: 2px; background: linear-gradient(var(--c), color-mix(in srgb, var(--c) 15%, transparent)); }
+.steps li { position: relative; padding-left: 28px; transition: opacity .3s, transform .3s; }
+.wait { opacity: 0; transform: translateY(6px); }
+.steps .node { position: absolute; left: 0; top: 9px; width: 18px; height: 18px; color: var(--c); background: var(--paper); border-radius: 50%; }
+.steps summary { display: grid; grid-template-columns: 5em 1fr auto; gap: 12px; align-items: baseline; padding: 7px 10px; border-radius: 10px; cursor: pointer; list-style: none; }
+.steps summary::-webkit-details-marker { display: none; }
+.steps summary:hover { background: var(--paper-2); }
+.steps summary b { color: var(--ink-2); font-weight: 600; }
+.steps summary time { font: 11px var(--mono); color: var(--ink-3); }
+.steps summary time::after { content: " ▸"; }
+.steps details[open] summary time::after { content: " ▾"; }
+.more { margin: 2px 0 8px 10px; padding: 10px 14px; border-radius: 10px; background: var(--paper-2); border: 1px solid var(--hair); display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 12.5px; transform-origin: top; animation: unfold .28s ease; }
+.more dt { color: var(--ink-3); }
+.more dd { margin: 0; overflow-wrap: anywhere; }
+@keyframes unfold { from { transform: perspective(600px) rotateX(-75deg); opacity: 0; } }
+footer { max-width: 1240px; margin: 0 auto; padding: 0 36px 30px; font-size: 12px; color: var(--ink-3); }
+
+@media (max-width: 920px) {
+  .bar { padding: 12px 16px; }
+  main { padding: 2px 16px 24px; gap: 18px; }
+  footer { padding: 0 16px 24px; }
+  .tools { margin-left: 0; }
+  .tonight p b { font-size: 18px; }
+  .stage { display: flex; flex-direction: column; align-items: stretch; gap: 40px; }
+  .msgs { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 6px 4px 10px; margin: -6px -4px 0; scrollbar-width: thin; }
+  .msg { flex: 0 0 78%; scroll-snap-align: center; }
+  .msg:hover, .msg[aria-pressed="true"] { transform: none; }
+  .mid { align-self: center; width: min(100%, 360px); }
+  .legend { display: none; }
+  .out { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .out .label, .src { grid-column: 1 / -1; }
+  .dest { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 10px 6px; }
+  .dest .ico, .dest .n { grid-row: auto; }
+  .dest h3 code { display: none; }
+  .dest .state { font-size: 11px; }
+  .steps summary { grid-template-columns: 1fr auto; gap: 2px 10px; }
+  .steps summary .sum { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-star" viewBox="0 0 20 20"><path fill="currentColor" d="M10 1.5l2.2 6.3 6.3 2.2-6.3 2.2L10 18.5l-2.2-6.3L1.5 10l6.3-2.2z"/></symbol>
+    <symbol id="i-casual" viewBox="0 0 20 20"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M4 4.5h12A1.5 1.5 0 0 1 17.500 6v6a1.5 1.5 0 0 1-1.5 1.5H9.500l-3.500 3v-3H4A1.500 1.500 0 0 1 2.500 12V6A1.500 1.500 0 0 1 4 4.500z"/></symbol>
+    <symbol id="i-lore" viewBox="0 0 20 20"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" d="M10 5.500c-1.800-1.200-4-1.500-6.500-1V15c2.500-.500 4.700-.200 6.500 1 1.800-1.200 4-1.500 6.500-1V4.500c-2.500-.500-4.700-.200-6.500 1zM10 5.500V16"/></symbol>
+    <symbol id="i-assistant" viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="9" cy="9" r="5.200"/><path d="M13 13l4 4M9 6.800v4.400M6.800 9h4.400"/></g></symbol>
+    <symbol id="i-skipped" viewBox="0 0 20 20"><g fill="currentColor"><circle cx="4.500" cy="10" r="1.500"/><circle cx="10" cy="10" r="1.500"/><circle cx="15.500" cy="10" r="1.500"/></g></symbol>
+    <symbol id="i-cancelled" viewBox="0 0 20 20"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M7 4.500L3.500 8 7 11.500M3.500 8H12a4 4 0 0 1 0 8H8.500"/></symbol>
+    <symbol id="i-muted" viewBox="0 0 20 20"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M16 12.200A6.500 6.500 0 0 1 7.800 4a6.500 6.500 0 1 0 8.200 8.200z"/></symbol>
+  </defs>
+</svg>
+<div class="sky" aria-hidden="true"></div>
+
+<header class="bar">
+  <div class="brand">
+    <svg viewBox="0 0 34 25" aria-hidden="true">
+      <rect x="1.200" y="1.200" width="31.600" height="22.600" rx="5.500" fill="#171d4f" stroke="currentColor" stroke-width="2"/>
+      <path d="M5 7l5 4.500-3.500 3 4 5M10 11.500l5-2" fill="none" stroke="currentColor" stroke-width="1" opacity=".55"/>
+      <path d="M17 3v19" stroke="currentColor" stroke-width="1" opacity=".3"/>
+      <path d="M24.500 6.500l1.700 4.300 4.300 1.700-4.300 1.700-1.700 4.300-1.700-4.300-4.300-1.700 4.300-1.700z" fill="#ffd97a"/>
+    </svg>
+    <span>Starboard 星空板</span><small>样稿</small>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="页面">
+    <button role="tab" aria-selected="true">观测</button>
+    <button role="tab" aria-selected="false" data-later>群友</button>
+    <button role="tab" aria-selected="false" data-later>图鉴</button>
+    <button role="tab" aria-selected="false" data-later>总览</button>
+  </nav>
+  <div class="tools">
+    <span class="chip">屋顶观星小队 · 5 人</span>
+    <button class="chip" id="mask" type="button" aria-pressed="false">遮住昵称</button>
+    <button class="chip" id="theme" type="button">切到白昼</button>
+  </div>
+</header>
+
+<main>
+  <section class="tonight" aria-label="今晚读数">
+    <p>今晚听到<b>128</b>条，想接话<b>9</b>次，点名<b>6</b>次，续聊<b>3</b>次，主动开口<b>2</b>次。</p>
+    <span class="ripple">1 处波动：百度额度用完，已换必应</span>
+  </section>
+
+  <section aria-label="观测">
+    <div class="head">
+      <p class="label">Observation Log<b>观测记录</b></p>
+      <div class="tools">
+        <span id="later" class="label" role="status"></span>
+        <button class="chip" id="replay" type="button">▶ 回放这一条</button>
+        <button class="chip" id="auto" type="button" aria-pressed="true">连播</button>
+      </div>
+    </div>
+    <div class="stage" id="stage">
+      <svg class="wires" id="wires" aria-hidden="true"></svg>
+      <div class="col msgs" id="msgs"></div>
+
+      <div class="col mid">
+        <div class="board" id="board">
+          <div class="screen">
+            <div class="dead">
+              <svg viewBox="0 0 160 230" preserveAspectRatio="none" aria-hidden="true">
+                <g fill="none" stroke="rgba(255,255,255,.42)" stroke-width=".9" stroke-linejoin="round" vector-effect="non-scaling-stroke">
+                  <path d="M58 86L40 60l4-22L28 12l2-12M58 86l28-16 18 4 28-22 28-4M58 86l16 26-4 28 22 36-4 54M58 86L30 96l-12 24-18 8M58 86l-8 32-24 32-4 40-22 24M58 86l26 10 34 28 42 8M58 86l8-28 26-28 4-30"/>
+                  <path opacity=".55" d="M44 66l18-6 18 12 2 22-14 14-18 2-14-14z"/>
+                  <path opacity=".3" d="M30 44l36-10 34 18 12 44-26 38-42 8-28-30-2-42z"/>
+                </g>
+                <circle cx="58" cy="86" r="2.200" fill="rgba(255,255,255,.75)"/>
+              </svg>
+              <span class="glitch"></span><span class="glitch"></span>
+              <small>NO SIGNAL</small>
+            </div>
+            <div class="lit">
+              <p class="sid">弦序列 #<span id="tid"></span></p>
+              <dl class="gates" id="gates">
+                <div><dt>对谁说</dt><dd></dd></div>
+                <div><dt>接不接</dt><dd></dd></div>
+                <div><dt>模式</dt><dd></dd></div>
+              </dl>
+            </div>
+            <svg class="emblem" viewBox="0 0 72 72" aria-hidden="true">
+              <defs>
+                <clipPath id="half-l"><rect x="-6" y="-6" width="42" height="84"/></clipPath>
+                <clipPath id="half-r"><rect x="36" y="-6" width="42" height="84"/></clipPath>
+                <g id="sanctuary" fill="none" stroke="#dfe6ff" stroke-width="1.800" stroke-linecap="round">
+                  <circle cx="36" cy="36" r="31"/>
+                  <path d="M17 49a19 19 0 0 1 38 0M12 49h48"/>
+                  <path fill="#dfe6ff" stroke="none" d="M36 15l3.400 10.600L50 29l-10.600 3.400L36 43l-3.400-10.600L22 29l10.600-3.400z"/>
+                </g>
+              </defs>
+              <use href="#sanctuary" class="gone" clip-path="url(#half-l)"/>
+              <use href="#sanctuary" class="here" clip-path="url(#half-r)"/>
+            </svg>
+            <div id="guests"></div>
+            <span class="speaker" id="speaker"></span>
+          </div>
+        </div>
+        <div class="under">
+          <div class="quiet">
+            <div class="q paper" data-end="skipped"><svg><use href="#i-skipped"/></svg>旁听</div>
+            <div class="q paper" data-end="cancelled"><svg><use href="#i-cancelled"/></svg>撤销</div>
+            <div class="q paper" data-end="muted"><svg><use href="#i-muted"/></svg>静默</div>
+          </div>
+          <p class="legend">坏掉的左屏：没开口<br>亮着的右屏：开口</p>
+        </div>
+      </div>
+
+      <div class="col out">
+        <p class="label">Speak<b>开口</b></p>
+        <article class="dest paper" data-end="casual" style="--c:var(--casual)">
+          <span class="ico"><svg><use href="#i-casual"/></svg></span>
+          <h3>闲聊<code>casual</code></h3><span class="n">5<small>次</small></span>
+          <p class="state" data-idle="一两句短话"></p>
+        </article>
+        <article class="dest paper" data-end="lore" style="--c:var(--lore)">
+          <span class="ico"><svg><use href="#i-lore"/></svg></span>
+          <h3>卡丘<code>lore</code></h3><span class="n">4<small>次</small></span>
+          <p class="state" data-idle="先翻离线设定库"></p>
+        </article>
+        <article class="dest paper" data-end="assistant" style="--c:var(--serious)">
+          <span class="ico"><svg><use href="#i-assistant"/></svg></span>
+          <h3>认真<code>assistant</code></h3><span class="n">2<small>次</small></span>
+          <p class="state" data-idle="讲清结论和依据"></p>
+        </article>
+        <p class="label">Lookups<b>查了什么</b></p>
+        <div class="src" data-src="lore" data-idle="2,307 条 · 离线"><i></i>卡丘设定库<span></span></div>
+        <div class="src" data-src="memory" data-idle="群友 19 人 · 黑话 42 条"><i></i>群记忆<span></span></div>
+        <div class="src" data-src="vision" data-idle="待命"><i></i>识图<span></span></div>
+        <div class="src rest" data-src="baidu" data-idle="额度用完 · 还停 28 分钟"><i></i>百度<span></span></div>
+        <div class="src" data-src="bing" data-idle="待命"><i></i>必应<span></span></div>
+        <div class="src" data-src="any" data-idle="待命"><i></i>AnySearch<span></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="trace paper" aria-label="链路追踪">
+    <p class="label">Route Trace<b>这句话是怎么走的</b></p>
+    <p class="verdict" id="verdict" aria-live="polite"></p>
+    <ol class="steps" id="steps"></ol>
+  </section>
+</main>
+<footer>样稿里的群、群友和消息都是编的。徽记、图标和平板是自己画的，没有用官方素材。默认夜色，正式页面跟随 AstrBot 的亮暗设置。</footer>
+
+<script>
+"use strict";
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const esc = text => String(text).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+const ENDS = {
+  casual: ["闲聊", "--casual"], lore: ["卡丘", "--lore"], assistant: ["认真", "--serious"],
+  skipped: ["旁听", "--hush"], cancelled: ["撤销", "--warn"], muted: ["静默", "--hush"],
+};
+// 名字、头像色相、在亮屏上的位置（占整块屏幕的百分比）。
+const GUESTS = {
+  che: ["阿澈", 38, 61, 15], yuzu: ["柚子", 330, 77, 29], k: ["老K", 200, 90, 17],
+  yu: ["小雨", 160, 91, 47], bei: ["北北", 265, 70, 55],
+};
+const MODEL = "gemini/gemini-3-flash-preview";
+const TRACES = [
+  { id: "a3f9c2", time: "20:14:07", who: "che", tag: "点名", end: "lore", text: "@小绘 守护星芒三个觉醒分别有什么效果？",
+    gates: ["点名", "必接", "卡丘"], note: "查了 3 条设定 · 1.8 秒", look: { lore: "命中 3 条 · 4 ms" },
+    verdict: "{che}点名问守护星芒的觉醒，走<b>卡丘</b>，翻到 3 条设定，1.8 秒后答完。",
+    steps: [
+      ["收到", "+0 ms", "{che}：@小绘 守护星芒三个觉醒分别有什么效果？", [["消息", "文本 19 字，没有图片和引用"], ["会话", "屋顶观星小队"]]],
+      ["对谁说", "+1 ms", "消息里 @ 了小绘，算点名。", [["依据", "@小绘"], ["续聊窗口", "没在用"]]],
+      ["接不接", "+1 ms", "点名必接，不用问判断模型。", [["察言观色", "开"], ["静默", "没有"]]],
+      ["模式", "+2 ms", "卡丘。认出「星绘」「守护星芒」两个设定词，没有技术词。", [["认真分", "0.8，要到 4.2 才改走认真"], ["管理员锁定", "没有，自动"]]],
+      ["查了什么", "+6 ms", "卡丘设定库 3 条，共 1,180 字。设定问题不联网。", [["第 1 条", "星绘 / 技能 / 守护星芒"], ["第 2 条", "星绘 / 觉醒"], ["第 3 条", "星绘笔记 / 关于回甲"], ["联网预查", "没查"]]],
+      ["怎么回的", "+1.8 s", "主模型写了 4 句。输入 6,240，缓存命中 71%，输出 148。", [["提供商", MODEL], ["工具调用", "0 次"]]],
+      ["结局", "20:14:09", "已回复：「一觉是持续回甲，不过会盖掉被动……」", [["发出", "1 条，62 字"], ["之后", "给{che}开 90 秒续聊窗口"]]],
+    ] },
+  { id: "b71e04", time: "20:14:52", who: "che", tag: "续聊", end: "lore", text: "那二觉排位里值得点吗",
+    gates: ["续聊", "接", "卡丘"], note: "接上一轮 · 1.2 秒", look: { lore: "命中 2 条 · 3 ms", memory: "带上一轮问答" },
+    verdict: "{che}没 @，但小绘 43 秒前刚回过他，算<b>续聊</b>，接着走卡丘。",
+    steps: [
+      ["收到", "+0 ms", "{che}：那二觉排位里值得点吗", [["消息", "文本 10 字"]]],
+      ["对谁说", "+1 ms", "没有 @。小绘 43 秒前刚回过{che}，这句像在追问，算续聊。", [["续聊窗口", "90 秒内，第 1 轮，最多 2 轮"], ["中间", "没有别人插话"]]],
+      ["接不接", "+1 ms", "续聊直接接。", [["判断模型", "没用到"]]],
+      ["模式", "+2 ms", "卡丘。这句没有设定词，沿用上一轮的「星绘 · 觉醒」。", [["认真分", "1.0"]]],
+      ["查了什么", "+5 ms", "卡丘设定库 2 条，再带上一轮的问答。", [["第 1 条", "星绘 / 觉醒"], ["第 2 条", "星绘笔记 / 关于回甲"], ["群记忆", "最近 15 条"]]],
+      ["怎么回的", "+1.2 s", "主模型写了 2 句。输入 6,410，缓存命中 88%，输出 62。", [["提供商", MODEL]]],
+      ["结局", "20:14:53", "已回复：「看队里缺不缺破甲……」", [["发出", "1 条，31 字"], ["之后", "续聊还剩 1 轮"]]],
+    ] },
+  { id: "c08d5a", time: "20:21:30", who: "yuzu", tag: "想接话", end: "cancelled", text: "今天加班到九点，人麻了",
+    gates: ["群里", "先等等", "没到这步"],
+    verdict: "{yuzu}说加班累，小绘想接一句，先等别人。8 秒后{bei}安慰了，<b>撤销</b>。",
+    steps: [
+      ["收到", "+0 ms", "{yuzu}：今天加班到九点，人麻了", [["消息", "文本 11 字"]]],
+      ["对谁说", "+1 ms", "没点名，是对着群里说的。", [["续聊窗口", "没在用"]]],
+      ["接不接", "+2 ms", "想接话：这是生活分享。先给别人 12 秒。", [["原因", "生活分享"], ["开口意愿", "45"], ["冷却", "已过"]]],
+      ["等待", "+8 s", "{bei}：摸摸，早点休息。有人接了。", [["判定", "已经有人实质接话"]]],
+      ["结局", "20:21:38", "撤销。原因：后续消息已到。没花模型额度。", [["判断模型", "没用到"], ["起草", "没有"]]],
+    ] },
+  { id: "d2270b", time: "20:21:44", who: "bei", tag: "听到", end: "skipped", text: "哈哈哈哈哈",
+    gates: ["群里", "不接", "没到这步"],
+    verdict: "只有笑声，没什么可接的，<b>旁听</b>。",
+    steps: [
+      ["收到", "+0 ms", "{bei}：哈哈哈哈哈", [["消息", "文本 5 字"]]],
+      ["对谁说", "+1 ms", "没点名，是对着群里说的。", []],
+      ["接不接", "+1 ms", "不接。只有笑声，没有新内容。", [["原因", "没有合适的接法"]]],
+      ["结局", "20:21:44", "旁听。没花模型额度。", []],
+    ] },
+  { id: "e5c9f1", time: "20:31:02", who: "k", tag: "点名", end: "assistant", text: "@小绘 认真问一下，Gemini 3 Flash 的 API 现在什么价",
+    gates: ["点名", "必接", "认真"], note: "必应 3 条 · 3.4 秒", look: { baidu: "跳过，额度用完", bing: "命中 3 条 · 1.2 s" },
+    verdict: "{k}点名问价格，句首有「认真问」，走<b>认真</b>。百度额度用完，换必应查到 3 条，3.4 秒后答完。",
+    steps: [
+      ["收到", "+0 ms", "{k}：@小绘 认真问一下，Gemini 3 Flash 的 API 现在什么价", [["消息", "文本 31 字"]]],
+      ["对谁说", "+1 ms", "消息里 @ 了小绘，算点名。", [["依据", "@小绘"]]],
+      ["接不接", "+1 ms", "点名必接。", []],
+      ["模式", "+2 ms", "认真。句首有「认真问」，直接指定。", [["前缀", "认真问"], ["认真分", "3.4"]]],
+      ["查了什么", "+1.3 s", "价格会过期，要联网。百度额度用完，换必应，1.2 秒拿到 3 条摘录。", [["查询词", "Gemini 3 Flash API 价格"], ["百度", "跳过，额度用完，还停 28 分钟"], ["必应", "3 条，摘录 620 字"], ["AnySearch", "没用到"]]],
+      ["怎么回的", "+3.4 s", "主模型写了 5 句，带了出处。输入 7,980，缓存命中 64%，输出 236。", [["提供商", MODEL], ["工具调用", "0 次"]]],
+      ["结局", "20:31:05", "已回复：「查到的是官方定价页，输入每百万 token……」", [["发出", "1 条，118 字"]]],
+    ] },
+  { id: "f4410e", time: "20:40:18", who: "yu", tag: "想接话", end: "casual", image: true, text: "屋顶今晚的星星",
+    gates: ["群里", "接", "闲聊"], note: "主动开口 1 句", look: { vision: "图注 · 0.9 s", memory: "最近 15 条" },
+    verdict: "{yu}发了张星空照，20 秒没人接。判断模型说可以接，走<b>闲聊</b>，主动开口一句。",
+    steps: [
+      ["收到", "+0 ms", "{yu}：[图片] 屋顶今晚的星星", [["消息", "图片 1 张，文本 7 字"]]],
+      ["看图", "+0.9 s", "图注模型：夜空，屋顶栏杆，猎户座一带。", [["提供商", "图注用的便宜模型"], ["耗时", "0.9 秒"]]],
+      ["对谁说", "+0.9 s", "没点名，是对着群里说的。", []],
+      ["接不接", "+20 s", "想接话：图文分享。等了 20 秒没人接，问判断模型，答复是接。", [["原因", "图文分享"], ["判断模型", "轻量模型，320 ms"], ["理由", "有内容的图，还没人回应"], ["本小时判断", "第 3 次，上限 12 次"]]],
+      ["模式", "+20 s", "闲聊。一两句短话。", [["句数上限", "2 句"]]],
+      ["怎么回的", "+21 s", "起草 1 句。输入 3,120，缓存命中 52%，输出 24。", [["提供商", "搭话模型"], ["发出前复查", "话题没变"]]],
+      ["结局", "20:40:39", "主动开口：「猎户座拍得好清楚，今晚没云吗」", [["本小时主动", "第 1 次，上限 2 次"]]],
+    ] },
+  { id: "0a9b3c", time: "20:52:40", who: "k", tag: "叫她安静", end: "muted", text: "小绘先安静会儿，我们开黑",
+    gates: ["叫了小绘", "安静", "没到这步"],
+    verdict: "{k}让小绘安静，<b>静默</b> 45 分钟，到点前不主动开口。",
+    steps: [
+      ["收到", "+0 ms", "{k}：小绘先安静会儿，我们开黑", [["消息", "文本 12 字"]]],
+      ["对谁说", "+1 ms", "叫了小绘的名字。", []],
+      ["接不接", "+1 ms", "是让她安静的话。静默到 21:37。", [["原因", "要求安静"], ["时长", "45 分钟"]]],
+      ["结局", "20:52:40", "静默。到点前不主动开口。", []],
+    ] },
+];
+
+const stage = $("#stage"), wires = $("#wires"), board = $("#board"), strip = $("#msgs");
+const ends = Object.fromEntries($$("[data-end]").map(el => [el.dataset.end, el]));
+const sources = Object.fromEntries($$("[data-src]").map(el => [el.dataset.src, el]));
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const stacked = matchMedia("(max-width: 920px)");
+const SVG = "http://www.w3.org/2000/svg";
+let current = 0, run = 0, masked = false, auto = true, lit = {}, cards = [];
+
+const name = id => masked ? `群友 ${Object.keys(GUESTS).indexOf(id) + 1}` : GUESTS[id][0];
+// {che} 这类占位换成昵称；verdict 里的 <b> 是自己写的，保留。
+const fill = (text, keep = false) => (keep ? text : esc(text)).replace(/\{(\w+)\}/g, (_, id) => esc(name(id)));
+const tone = end => `var(${ENDS[end][1]})`;
+
+function renderMessages() {
+  strip.innerHTML = TRACES.map((t, i) => `
+    <button class="msg paper" type="button" data-i="${i}" aria-pressed="${i === current}" style="--c:${tone(t.end)};--h:${GUESTS[t.who][1]}">
+      <span class="av">${esc(masked ? Object.keys(GUESTS).indexOf(t.who) + 1 : GUESTS[t.who][0].slice(-1))}</span>
+      <span>
+        <span class="meta"><b>${esc(name(t.who))}</b><time>${t.time.slice(0, 5)}</time></span>
+        <span class="txt">${t.image ? "<i>图片</i>" : ""}${fill(t.text)}</span>
+        <span class="fate">${esc(t.tag)} → ${ENDS[t.end][0]}</span>
+      </span>
+    </button>`).join("");
+  cards = $$(".msg", strip);
+}
+
+function renderGuests() {
+  const stars = Object.entries(GUESTS).map(([id, [, , x, y]]) =>
+    `<svg class="guest" data-id="${id}" style="left:${x}%;top:${y}%"><use href="#i-star"/></svg>`);
+  // 坏屏那边也有星星，只是看不清了。
+  for (const [x, y] of [[9, 18], [22, 64], [37, 80], [13, 43], [41, 12]])
+    stars.push(`<svg class="guest dim" style="left:${x}%;top:${y}%"><use href="#i-star"/></svg>`);
+  $("#guests").innerHTML = stars.join("");
+}
+
+// 连线跟着卡片的位置算：左右排开时走横线，上下叠放时走竖线。
+function curve(from, to, fromX = .5) {
+  const s = stage.getBoundingClientRect(), a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+  if (b.left >= a.right - 2) {
+    const x1 = a.right - s.left, x2 = b.left - s.left, y1 = a.top - s.top + a.height / 2, y2 = b.top - s.top + b.height / 2;
+    const bend = Math.max(24, (x2 - x1) / 2);
+    return `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`;
+  }
+  const x1 = a.left - s.left + a.width * fromX, x2 = b.left - s.left + b.width / 2, y1 = a.bottom - s.top, y2 = b.top - s.top;
+  if (x1 < 4 || x1 > s.width - 4 || y2 <= y1) return "";
+  const bend = Math.max(12, (y2 - y1) / 2);
+  return `M${x1},${y1} C${x1},${y1 + bend} ${x2},${y2 - bend} ${x2},${y2}`;
+}
+// 模式卡片到资料行：同一列里，从右侧绕一小段弧。
+function hop(from, to) {
+  if (stacked.matches) return "";
+  const s = stage.getBoundingClientRect(), a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+  const x = a.right - s.left, y1 = a.top - s.top + a.height / 2, y2 = b.top - s.top + b.height / 2;
+  return `M${x},${y1} C${x + 30},${y1} ${x + 30},${y2} ${x},${y2}`;
+}
+const side = end => (end in { skipped: 1, cancelled: 1, muted: 1 } ? .25 : .75);
+
+function path(d, kind, end) {
+  if (!d) return null;
+  const el = document.createElementNS(SVG, "path");
+  el.setAttribute("d", d);
+  el.setAttribute("class", `w ${kind}`);
+  if (end) el.style.setProperty("--c", tone(end));
+  wires.append(el);
+  return el;
+}
+function draw() {
+  wires.replaceChildren();
+  const t = TRACES[current];
+  cards.forEach((card, i) => i === current && lit.in || path(curve(card, board), ""));
+  for (const [end, el] of Object.entries(ends)) end === t.end && lit.out || path(curve(board, el, side(end)), "");
+  const glow = (d, extra = "") => { path(d, "glow", t.end); path(d, `live ${extra}`, t.end); };
+  if (lit.in) glow(curve(cards[current], board));
+  if (lit.out) glow(curve(board, ends[t.end], side(t.end)));
+  if (lit.hop) for (const key of Object.keys(t.look || {})) glow(hop(ends[t.end], sources[key]), "thin");
+}
+// 一颗星沿着线飞过去。
+function fly(d, end) {
+  if (!d || calm) return Promise.resolve();
+  const track = path(d, "", end), length = track.getTotalLength();
+  const star = document.createElementNS(SVG, "use");
+  star.setAttribute("href", "#i-star");
+  star.setAttribute("width", 16); star.setAttribute("height", 16);
+  star.setAttribute("class", "spark");
+  star.style.setProperty("--c", tone(end));
+  wires.append(star);
+  const began = performance.now(), took = Math.min(700, 260 + length * 1.4);
+  return new Promise(done => {
+    // 页面在后台时浏览器不出帧，到点照样往下走。
+    setTimeout(done, took + 150);
+    requestAnimationFrame(function step(now) {
+      const at = Math.min(1, (now - began) / took), p = track.getPointAtLength(length * (1 - (1 - at) ** 2));
+      star.setAttribute("x", p.x - 8); star.setAttribute("y", p.y - 8);
+      at < 1 && star.isConnected ? requestAnimationFrame(step) : done();
+    });
+  });
+}
+
+async function play(index, instant = false) {
+  const mine = ++run, t = TRACES[current = index], quick = instant || calm;
+  const alive = () => mine === run;
+  const hold = ms => quick ? Promise.resolve() : new Promise(done => setTimeout(done, ms));
+  lit = {};
+  document.documentElement.style.setProperty("--c", tone(t.end));
+  cards.forEach((card, i) => card.setAttribute("aria-pressed", i === index));
+  for (const el of Object.values(ends)) {
+    el.classList.remove("on", "arrive");
+    const state = $(".state", el);
+    if (state) state.textContent = state.dataset.idle;
+  }
+  for (const el of Object.values(sources)) { el.classList.remove("on"); $("span", el).textContent = el.dataset.idle; }
+  $("#tid").textContent = t.id;
+  const rows = $$("#gates div");
+  rows.forEach((row, i) => { row.classList.remove("ok"); $("dd", row).textContent = t.gates[i]; });
+  $$(".guest").forEach(star => star.classList.toggle("on", star.dataset.id === t.who));
+  const [, , x, y] = GUESTS[t.who], speaker = $("#speaker");
+  speaker.textContent = name(t.who);
+  speaker.style.left = `${x}%`; speaker.style.top = `${y}%`;
+  speaker.classList.toggle("flip", x > 84);
+  $("#verdict").innerHTML = fill(t.verdict, true);
+  $("#verdict").classList.add("wait");
+  $("#steps").innerHTML = t.steps.map(([label, time, summary, more]) => `
+    <li class="wait"><svg class="node"><use href="#i-star"/></svg>
+      <details><summary><b>${esc(label)}</b><span class="sum">${fill(summary)}</span><time>${esc(time)}</time></summary>
+      ${more.length ? `<dl class="more">${more.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${fill(v)}</dd>`).join("")}</dl>` : `<dl class="more"><dt>备注</dt><dd>这一步没有更多读数。</dd></dl>`}
+      </details></li>`).join("");
+
+  if (strip.scrollWidth > strip.clientWidth + 4) {
+    const card = cards[index];
+    strip.scrollTo({ left: card.offsetLeft - (strip.clientWidth - card.offsetWidth) / 2, behavior: quick ? "auto" : "smooth" });
+    await hold(380);
+    if (!alive()) return;
+  }
+  draw();
+  if (!quick) await fly(curve(cards[index], board), t.end);
+  if (!alive()) return;
+  lit.in = true; draw();
+  for (const row of rows) { row.classList.add("ok"); await hold(230); if (!alive()) return; }
+  if (!quick) await fly(curve(board, ends[t.end], side(t.end)), t.end);
+  if (!alive()) return;
+  lit.out = true; draw();
+  const target = ends[t.end];
+  target.classList.add("on");
+  if (!quick) target.classList.add("arrive");
+  if (t.note) $(".state", target).textContent = t.note;
+  await hold(280);
+  if (!alive()) return;
+  lit.hop = true; draw();
+  for (const [key, text] of Object.entries(t.look || {})) {
+    sources[key].classList.add("on");
+    sources[key].style.setProperty("--c", tone(t.end));
+    $("span", sources[key]).textContent = text;
+  }
+  $("#verdict").classList.remove("wait");
+  for (const step of $$("#steps li")) { step.classList.remove("wait"); await hold(90); if (!alive()) return; }
+  if (auto && !quick) setTimeout(() => alive() && auto && play((index + 1) % TRACES.length), 3800);
+}
+
+strip.addEventListener("click", event => {
+  const card = event.target.closest(".msg");
+  if (card) play(+card.dataset.i);
+});
+let framed = 0;
+const redraw = () => { cancelAnimationFrame(framed); framed = requestAnimationFrame(draw); };
+strip.addEventListener("scroll", redraw, { passive: true });
+new ResizeObserver(redraw).observe(stage);
+$("#replay").addEventListener("click", () => play(current));
+$("#auto").addEventListener("click", event => {
+  auto = !auto;
+  event.currentTarget.setAttribute("aria-pressed", auto);
+  if (auto) play(current);
+});
+$("#mask").addEventListener("click", event => {
+  masked = !masked;
+  event.currentTarget.setAttribute("aria-pressed", masked);
+  renderMessages();
+  play(current, true);
+});
+$("#theme").addEventListener("click", event => {
+  const root = document.documentElement, night = root.dataset.theme !== "dark";
+  root.dataset.theme = night ? "dark" : "light";
+  event.currentTarget.textContent = night ? "切到白昼" : "切到夜色";
+});
+for (const tab of $$("[data-later]")) tab.addEventListener("click", () => {
+  $("#later").textContent = `「${tab.textContent}」页还没画，先定这一页的风格`;
+});
+
+renderGuests();
+renderMessages();
+play(0);
+</script>
+</body>
+</html>

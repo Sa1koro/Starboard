@@ -231,7 +231,8 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(turn.conversation.cid, "dialogue")
         await self.app.on_llm_request(next_msg, turn)
         self.assertEqual(next_msg.get_extra("_xh_search_reason"), "missing")
-        self.assertIn("没有可用的搜索工具", guidance(turn))
+        self.assertIn("未能核实", guidance(turn))
+        self.assertNotIn("没有可用的搜索工具", guidance(turn))
         dup = self.ev(q, self.comp.Reply(id="x", sender_id="bot"), direct=True)
         await self.receive(dup)
         self.assertTrue(dup.block)
@@ -298,6 +299,123 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("风景图", str(snapshot))
         self.assertNotIn(e.unified_msg_origin, str(snapshot))
         self.assertFalse(self.app.social.windows)
+
+    async def test_review_tracks_drafts_delivery_and_isolates_private_data(self):
+        from dataclasses import replace
+        await self.app.terminate()
+        self.cfg.update(enable_review=True, review_groups=['room'], reviewers=['owner'],allow_independent_chime=True)
+        self.app = type(self.app)(self.ctx,self.cfg)
+        self.addAsyncCleanup(self.app.terminate)
+        store=self.app.journal.store
+        self.assertTrue(store.enabled)
+        web=sys.modules['astrbot.api.web']
+        web.json_response=lambda body, **kw:body
+        web.request=NS(username='owner',body=AsyncMock(return_value=b'{}'),json=AsyncMock(return_value={'action':'groups'}))
+        await self.receive(self.ev('/private'))
+        await self.receive(self.ev('bot echo',sender='bot'))
+        self.assertEqual((await self.app.review_api())['groups'],[])
+        e=self.ev('这张风景图在哪里拍的',mid='sample')
+        await self.receive(e)
+        e.set_extra('_xh_decision',replace(e.get_extra('_xh_decision'),delay=0.001))
+        output=[text async for text in self.app.maybe_join(e)]
+        grp=(await self.app.review_api())['groups'][0]['id']
+        def query(action,**extra):
+            data=store.handle('owner',dict(action=action,group=grp,**extra))
+            self.assertTrue(data['ok'],data)
+            return data
+        row=query('list')['items'][0]
+        self.assertEqual(row['reply'],'')
+        detail=query('detail',id=row['id'])['item']
+        self.assertEqual(detail['model'],'draft')
+        self.assertIn('风景图',detail['evidence'])
+        self.assertEqual(detail['draft'],output[0])
+        self.assertIn('候选得分',detail['decision'])
+        e.result=NS(chain=[self.comp.Plain(text=output[0])],is_llm_result=lambda:False)
+        await self.app.remember_speech(e)
+        await self.app.remember_speech(e)
+        self.assertEqual(query('list',kind='chime')['total'],1)
+        ask=self.ev('星绘技能怎么用',direct=True,mid='ask')
+        await self.receive(ask)
+        req=ask.request_llm(prompt=ask.message_str,conversation=NS(cid='test'))
+        await self.app.on_llm_request(ask,req)
+        await self.app.on_llm_response(ask,NS(completion_text='这是回答',raw_completion=NS(model='exact'),reasoning_content='do-not-log'))
+        ask.result=NS(chain=[self.comp.Plain(text='最终回答')],is_llm_result=lambda:True)
+        await self.app.remember_speech(ask)
+        final=query('list',kind='direct')['items'][0]
+        self.assertEqual((final['model'],final['reply']),('exact','最终回答'))
+        self.assertNotIn('do-not-log',str(query('detail',id=final['id'])))
+        public=await self.app.get_observatory()
+        self.assertTrue(public['review_enabled'])
+        self.assertNotIn('风景图',str(public))
+        web.request.username='api_key:untrusted'
+        self.assertFalse((await self.app.review_api())['ok'])
+
+    async def test_review_keeps_time_and_tokens_of_each_step(self):
+        from dataclasses import replace
+
+        await self.app.terminate()
+        self.cfg.update(
+            enable_review=True, review_groups=["room"], reviewers=["owner"],
+            allow_independent_chime=True, planner_mode="llm", planner_provider_id="tiny",
+        )
+        self.app = type(self.app)(self.ctx, self.cfg)
+        self.addAsyncCleanup(self.app.terminate)
+        store = self.app.journal.store
+
+        def detail(text):
+            room = store.handle("owner", {"action": "groups"})["groups"][0]["id"]
+            row = store.handle("owner", {"action": "list", "group": room, "q": text})["items"][0]
+            return store.handle("owner", {"action": "detail", "group": room, "id": row["id"]})["item"]
+
+        async def candidate(text, mid):
+            e = self.ev(text, mid=mid)
+            await self.receive(e)
+            e.set_extra("_xh_decision", replace(e.get_extra("_xh_decision"), delay=0.001, score=0.99, busy=False))
+            return e, [said async for said in self.app.maybe_join(e)]
+
+        # A planner that fails: the kind of failure is kept, its message is not.
+        self.ctx.llm_generate.side_effect = RuntimeError(
+            "Error code: 429 - insufficient_quota for sk-abcdef123456 at https://host.example/v1"
+        )
+        _, said = await candidate("这张风景图在哪里拍的", "one")
+        self.assertFalse(said)
+        item = detail("风景图")
+        self.assertEqual(item["decision"]["未发原因"], "判断失败")
+        self.assertEqual(item["trace"]["planner"]["fault"], "额度用完")
+        self.assertEqual(set(item["trace"]), {"views", "planner"})
+        for secret in ("abcdef", "host.example", "insufficient"):
+            self.assertNotIn(secret, str(item))
+
+        # She waits, the planner agrees, she drafts and speaks.
+        async def answer(**kw):
+            planner = kw["chat_provider_id"] == "tiny"
+            usage = NS(input_other=300 if planner else 900, input_cached=0, output=2 if planner else 30)
+            return NS(completion_text="help" if planner else "山顶那边日出好看呀。", usage=usage)
+
+        self.ctx.llm_generate.side_effect = answer
+        e, said = await candidate("有人知道这座山几点开放吗", "two")
+        self.assertEqual(len(said), 1, e.extra)
+        e.result = NS(chain=[self.comp.Plain(text=said[0])], is_llm_result=lambda: False)
+        await self.app.remember_speech(e)
+        item = detail("几点开放")
+        self.assertEqual(item["kind"], "chime")
+        self.assertEqual(set(item["trace"]), {"views", "planner", "requests", "posted"})
+        self.assertEqual(item["trace"]["planner"]["tokens"], 302)
+        self.assertEqual(item["trace"]["requests"]["tokens"], 930)
+        self.assertNotIn("[隐去]", item["prompt_version"])
+
+        # Someone calls her: the answer and its delivery are timed, waiting is not.
+        ask = self.ev("星绘技能怎么用", direct=True, mid="ask")
+        await self.receive(ask)
+        req = ask.request_llm(prompt=ask.message_str, conversation=NS(cid="test"))
+        await self.app.on_llm_request(ask, req)
+        usage = NS(input_other=100, input_cached=5000, output=40)
+        await self.app.on_llm_response(ask, NS(completion_text="这是回答", usage=usage))
+        ask.result = NS(chain=[self.comp.Plain(text="这是回答")], is_llm_result=lambda: True)
+        await self.app.remember_speech(ask)
+        item = detail("技能怎么用")
+        self.assertEqual(set(item["trace"]), {"requests", "send"})
+        self.assertEqual(item["trace"]["requests"]["tokens"], 5140)
 
     async def test_planner_superseded_and_late_image(self):
         from dataclasses import replace
@@ -417,16 +535,24 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertIn("未开启", await self.app.recall_group_memory(e, "测试"))
         self.assertIn("未开启", (await anext(self.app.cmd_digest(e))))
         out = await anext(self.app.cmd_status(e))
-        self.assertIn(f"离线设定块：{self.app.lore_db.chunk_count} 条", out)
+        self.assertIn(f"卡丘设定 {self.app.lore_db.chunk_count:,} 条", out)
+        self.assertIn("群记忆：关", out)
         metadata = (Path(self.folder.name) / PLUGIN_ID / "metadata.yaml").read_text(
             "utf8"
         )
         self.assertIn(re.search(r"^version:\s+(\S+)", metadata, re.M)[1], out)
-        self.ctx.register_web_api.assert_called_once()
+        # Review is off here: no route may serve chat records or group memory.
+        self.assertEqual(
+            [call.args[0] for call in self.ctx.register_web_api.call_args_list],
+            [f"/{PLUGIN_ID}/{name}" for name in ("observatory", "panel", "lore")],
+        )
 
     async def test_status_and_observatory_list_search_sources(self):
         e = self.ev("测试")
-        self.assertIn("没有可用的搜索工具", await anext(self.app.cmd_status(e)))
+        async def status(detail=""):
+            return await anext(self.app.cmd_status(e, detail))
+
+        self.assertIn("联网预查已开，没有可用来源", await status())
         self.ctx.get_config = lambda umo=None: self.botcfg
         tools = {
             "web_search_bing": NS(active=True),
@@ -436,18 +562,19 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.ctx.get_llm_tool_manager = lambda: NS(get_func=tools.get)
         settings = self.botcfg["provider_settings"]
         settings.update(web_search=False, websearch_provider="baidu_ai_search")
-        self.assertIn("（必应 → AnySearch）", await anext(self.app.cmd_status(e)))
+        self.assertIn("弦序列稳定", await status())
+        self.assertIn("1. 必应\n2. AnySearch\n", await status("详细"))
         settings["web_search"] = True
         self.app.search_resting["web_search_baidu"] = (time.monotonic() + 60, "quota")
-        self.assertIn(
-            "（百度，暂停中 → 必应 → AnySearch）", await anext(self.app.cmd_status(e))
-        )
+        self.assertIn("百度额度用完，已换必应", await status())
+        self.assertIn("1. 百度：额度用完，停 1 分钟\n2. 必应", await status("详细"))
         self.app.cfg["search_sources"] = ["web_search_custom", "web_search_bing"]
         shown = self.app.metrics.snapshot(self.app)["settings"]
         self.assertEqual(shown["search_sources"], ["web_search_custom", "必应"])
         self.assertTrue(shown["search_available"])
         self.app.cfg["enable_anysearch"] = False
-        self.assertIn("联网预查（已关闭）", await anext(self.app.cmd_status(e)))
+        self.assertIn("【联网预查】关", await status("详细"))
+        self.assertNotIn("【联网预查】", await status())
 
     async def ask(self, text, *other, sender="one", contexts=(), room=""):
         e = self.ev(text, *other, direct=True, sender=sender)

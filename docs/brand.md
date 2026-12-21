@@ -1,6 +1,6 @@
 # 为什么叫 Starboard（星空板）：命名考据、设定隐喻与路线图
 
-[项目首页](../README.md) · [架构设计](architecture.md) · [安装与使用](usage.md) · [测评与模型对比](evaluation.md)
+[项目首页](../README.md) · [架构设计](architecture.md) · [安装与使用](usage.md) · [历轮测评](evaluations/README.md)
 
 仓库最初叫 `Strinova_wiki`，因为早期确实只是用来抓 BWIKI 页面、清洗出干净的 Markdown 塞给知识库。后来小绘精灵成了主体，群友聊天记忆、三态路由越做越厚，还排上了战术板、战绩查询、B 站省流和评论区冲浪的坑，继续顶着 `wiki` 名字就不太像一回事了。
 

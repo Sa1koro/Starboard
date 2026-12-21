@@ -1,0 +1,562 @@
+import asyncio
+import importlib.util
+import json
+import re
+import sqlite3
+import sys
+import tempfile
+import time
+import types
+import unittest
+from collections import Counter, defaultdict
+from contextlib import closing
+from pathlib import Path
+from types import SimpleNamespace as NS
+from unittest.mock import AsyncMock, patch
+
+from xiaohui.lore_db import StrinovaLoreDB
+from xiaohui.memory import GroupMemoryStore
+from xiaohui.observatory import PLUGIN, Observatory
+from xiaohui.panel import Panel
+from xiaohui.review import ReviewStore
+
+ROOT = Path(__file__).resolve().parents[1]
+LORE = ROOT / "data" / "strinova_lore.sqlite3"
+A, B, C = "demo:GroupMessage:A", "demo:GroupMessage:B", "demo:GroupMessage:C"
+
+
+class PanelTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.memory = GroupMemoryStore(self.dir / "memory.db")
+        self.cfg = {
+            "enable_review": True,
+            "review_groups": ["A", "B"],
+            "reviewers": ["alice"],
+        }
+        self.plugin = NS(
+            data_dir=self.dir,
+            cfg=self.cfg,
+            metrics=Observatory(),
+            memory=self.memory,
+            lore_db=StrinovaLoreDB(LORE),
+            journal=NS(store=ReviewStore(self.dir, self.cfg, self.memory)),
+            social=NS(
+                rooms={},
+                window_seconds=90,
+                window_turns=2,
+                planner=NS(mode="llm", ready=True, provider="judge"),
+            ),
+            mode_overrides={},
+            search_resting={},
+            search_stats=defaultdict(Counter),
+            picture_stats={},
+            reply_usage=defaultdict(Counter),
+            context=NS(
+                get_current_chat_provider_id=AsyncMock(return_value="main"),
+                get_config=lambda umo=None: {
+                    "provider_ltm_settings": {"image_caption_provider_id": "eyes"}
+                },
+            ),
+        )
+        self.panel = Panel(self.plugin)
+
+    @property
+    def store(self):
+        return self.plugin.journal.store
+
+    def log(self, group, text="看到了吗", **kw):
+        row = {
+            "at": time.time(),
+            "text": text,
+            "stage": "旁听",
+            "nickname": "小智",
+            "reason": "内容不足",
+            "kind": "silent",
+            **kw,
+        }
+        self.store.capture("demo:GroupMessage:" + group, group, "群" + group, row)
+        return row
+
+    def room(self, group):
+        rooms = self.store.handle("alice", {"action": "groups"})["groups"]
+        return next(r["id"] for r in rooms if r["label"].startswith("群" + group))
+
+    def boot(self, user="alice"):
+        data = asyncio.run(self.panel.boot(user))
+        self.assertTrue(data["ok"])
+        return data
+
+    def ask(self, route, action, user="alice", **body):
+        return route(user, dict(action=action, **body))
+
+    def ok(self, route, action, **body):
+        data = self.ask(route, action, **body)
+        self.assertTrue(data["ok"], data)
+        return data
+
+    def learn(self, umo, sender, nickname, lines, notes=(), glossary=()):
+        for line in lines:
+            self.memory.record_message(umo, sender, nickname, line)
+        batch = self.memory.fetch_unsummarized_batch(umo)
+        self.memory.commit_digest(
+            umo,
+            batch[-1]["id"],
+            len(batch),
+            f"{nickname}聊了几句",
+            [
+                {"sender_id": sender, "nickname": nickname, "kind": kind, "note": note}
+                for kind, note in notes
+            ],
+            glossary=list(glossary),
+        )
+
+    def test_boot_joins_counters_with_review_rooms_for_reviewers_only(self):
+        self.plugin.metrics.record(C, "observed")
+        self.plugin.metrics.record(A, "observed")
+        self.log("A")
+        self.log("B")
+        self.plugin.social.rooms[A] = NS(quiet_until=time.monotonic() + 600)
+        self.plugin.mode_overrides[A] = "lore"
+        self.learn(A, "20001", "阿橘", ["今晚排位吗"], [("preference", "喜欢用星绘")])
+
+        data = self.boot()
+        self.assertEqual([g["label"] for g in data["snapshot"]["groups"]], ["群 1", "群 2"])
+        rooms = {r["label"]: r for r in data["rooms"]}
+        # Counters are numbered by arrival. A stored room that was not heard yet has no number.
+        self.assertEqual(list(rooms), ["群 1", "群 2", ""])
+        self.assertEqual(rooms["群 1"]["room"], "")
+        self.assertEqual(rooms["群 1"]["name"], "")
+        self.assertEqual([r["tail"] for r in data["rooms"]], ["C", "A", "B"])
+        self.assertEqual(rooms["群 2"]["room"], self.room("A"))
+        self.assertEqual(rooms["群 2"]["name"], "群A")
+        self.assertEqual(rooms[""]["room"], self.room("B"))
+        self.assertEqual(rooms["群 2"]["records"], 1)
+        self.assertGreater(rooms["群 2"]["quiet_left"], 500)
+        self.assertEqual(rooms["群 2"]["override"], "lore")
+        self.assertEqual(rooms["群 2"]["chat"], "main")
+        self.assertEqual(rooms["群 2"]["vision"], "eyes")
+        self.assertEqual(
+            rooms["群 2"]["memory"],
+            {"messages": 1, "digests": 1, "profiles": 1, "glossary": 0, "members": 1},
+        )
+        self.assertEqual(data["window"], {"seconds": 90, "turns": 2})
+        self.assertEqual(data["planner"], {"mode": "llm", "ready": True, "id": "judge"})
+        self.assertEqual(
+            data["review"], {"enabled": True, "permitted": True, "retention_days": 14}
+        )
+        self.assertTrue(data["snapshot"]["review_enabled"])
+        with closing(sqlite3.connect(LORE.as_uri() + "?mode=ro", uri=True)) as db:
+            chunks = db.execute("SELECT COUNT(*) FROM lore_chunks").fetchone()[0]
+        self.assertEqual(data["lore"]["chunks"], chunks)
+
+        # Another dashboard account gets the same numbers, never a name, a room or a session.
+        for user in ("bob", "api_key:alice", None):
+            other = self.boot(user)
+            self.assertFalse(other["review"]["permitted"])
+            self.assertEqual([r["label"] for r in other["rooms"]], ["群 1", "群 2"])
+            self.assertEqual({r["room"] + r["name"] for r in other["rooms"]}, {""})
+            self.assertEqual(other["rooms"][1]["memory"]["members"], 1)
+        for text in (json.dumps(data, ensure_ascii=False), json.dumps(other, ensure_ascii=False)):
+            self.assertNotIn("GroupMessage", text)
+            self.assertNotIn("20001", text)
+
+    def test_boot_without_review_or_memory(self):
+        self.cfg.update(enable_review=False, enable_group_memory=False)
+        self.plugin.journal = NS(store=ReviewStore(self.dir / "off", self.cfg, None))
+        self.plugin.metrics.record(A, "observed")
+        self.plugin.context.get_current_chat_provider_id = AsyncMock(side_effect=RuntimeError)
+        data = self.boot()
+        self.assertEqual(
+            data["review"], {"enabled": False, "permitted": False, "retention_days": 0}
+        )
+        self.assertFalse(data["memory_on"])
+        self.assertEqual(
+            [(r["label"], r["room"], r["memory"], r["chat"]) for r in data["rooms"]],
+            [("群 1", "", None, "")],
+        )
+        self.assertFalse(self.ask(self.panel.counts, "counts", group="0" * 24)["ok"])
+        self.assertFalse(self.ask(self.panel.memory, "members", group="0" * 24)["ok"])
+
+    def test_resting_search_sources(self):
+        self.cfg.update(enable_anysearch=True, search_sources=["web_search_tavily", "web_search_bing"])
+        tools = {"web_search_tavily": NS(active=True), "web_search_bing": NS(active=True)}
+        self.plugin.context.get_llm_tool_manager = lambda: NS(get_func=tools.get)
+        self.plugin.search_resting["web_search_tavily"] = (time.monotonic() + 50, "rate_limit")
+        self.plugin.search_resting["web_search_bing"] = (time.monotonic() - 5, "quota")
+        first, second = self.boot()["sources"]
+        self.assertEqual((first["label"], first["resting"]), ("Tavily", "被限流"))
+        self.assertTrue(0 < first["left"] <= 50)
+        self.assertEqual(second, {"label": "必应", "resting": "", "left": 0})
+
+    def test_counts_split_silence_and_keep_the_review_boundary(self):
+        self.log("A")
+        self.log("A", stage="已撤销")
+        self.log("A", stage="等待")
+        self.log("A", kind="chime", stage="已发送", reply="来了")
+        sent = self.log("A", kind="direct", stage="已发送", reply="在的")
+        self.log("A", kind="direct", stage="待回复")
+        self.log("B", kind="followup", stage="已发送", reply="嗯")
+        key = self.room("A")
+        self.store.handle(
+            "alice",
+            {
+                "action": "save",
+                "group": key,
+                "id": sent["id"],
+                "revision": 0,
+                "decision_score": 5,
+                "preferred": "在的",
+                "approved": True,
+            },
+        )
+        data = self.ok(self.panel.counts, "counts", group=key)
+        self.assertEqual(
+            data["counts"],
+            {"all": 6, "chime": 1, "direct": 2, "followup": 0, "silent": 3, "near": 2, "idle": 1},
+        )
+        self.assertEqual(
+            (data["spoke"], data["reviewed"], data["approved"], data["pending"]), (2, 1, 1, 5)
+        )
+        self.assertFalse(self.ask(self.panel.counts, "counts", user="bob", group=key)["ok"])
+
+        # The two halves of `silent`, in the row shape of the review list.
+        listed = self.store.handle("alice", {"action": "list", "group": key, "kind": "silent"})
+        near = self.ok(self.panel.records, "records", group=key, kind="near")
+        idle = self.ok(self.panel.records, "records", group=key, kind="idle")
+        self.assertEqual((near["total"], idle["total"]), (2, 1))
+        self.assertEqual({r["stage"] for r in near["items"]}, {"已撤销", "等待"})
+        self.assertEqual(
+            sorted(r["id"] for r in near["items"] + idle["items"]),
+            sorted(r["id"] for r in listed["items"]),
+        )
+        self.assertEqual(set(near["items"][0]), set(listed["items"][0]))
+        one = self.ok(self.panel.records, "records", group=key, kind="near", size=1, page=2)
+        self.assertEqual((one["total"], len(one["items"])), (2, 1))
+        self.assertNotEqual(one["items"][0]["id"], near["items"][0]["id"])
+        self.assertEqual(
+            self.ok(self.panel.records, "records", group=key, kind="near", q="没有这句话")["total"], 0
+        )
+        self.assertEqual(
+            self.ok(self.panel.records, "records", group=key, kind="idle", status="reviewed")["total"], 0
+        )
+        for bad in ({"kind": "silent"}, {"kind": "near", "status": "x"}, {"kind": "near", "size": 0}):
+            self.assertFalse(self.ask(self.panel.records, "records", group=key, **bad)["ok"])
+        self.assertFalse(self.ask(self.panel.records, "records", user="bob", group=key, kind="near")["ok"])
+        routed = asyncio.run(
+            self.panel.panel("alice", {"action": "records", "group": key, "kind": "near"})
+        )
+        self.assertEqual(routed["total"], 2)
+        # Anything past its keeping time is gone before either call can count or list it.
+        for still in (
+            lambda: self.ok(self.panel.counts, "counts", group=key)["counts"]["all"] == 6,
+            lambda: self.ok(self.panel.records, "records", group=key, kind="near")["total"] == 2,
+        ):
+            old = self.log("A", stage="未发出")
+            with self.store._db() as db:
+                db.execute(
+                    "UPDATE activities SET at=? WHERE id=?", (time.time() - 86400 * 15, old["id"])
+                )
+            self.assertTrue(still())
+        for bad in ("f" * 24, "x", None, 7):
+            self.assertFalse(self.ask(self.panel.counts, "counts", group=bad)["ok"])
+        # A room dropped from review_groups closes here as well.
+        self.cfg["review_groups"] = ["B"]
+        self.plugin.journal = NS(store=ReviewStore(self.dir, self.cfg, self.memory))
+        self.assertFalse(self.ask(self.panel.counts, "counts", group=key)["ok"])
+        self.assertFalse(self.ask(self.panel.records, "records", group=key, kind="near")["ok"])
+        self.assertFalse(self.ask(self.panel.memory, "members", group=key)["ok"])
+
+    def test_summary_keeps_scores_of_withdrawn_drafts(self):
+        drafted = self.log("A", stage="已撤销", draft="今晚我也来")
+        key = self.room("A")
+        idle = self.log("A")
+        spoke = self.log("A", kind="chime", stage="已发送", reply="来了")
+        self.log("B", stage="已撤销", draft="不会算进 A")
+        for row, ds, rs in ((drafted, 3, 4), (idle, 5, 0), (spoke, 4, 5)):
+            saved = self.store.handle(
+                "alice",
+                {"action": "save", "group": key, "id": row["id"], "revision": 0,
+                 "decision_score": ds, "reply_score": rs},
+            )
+            self.assertTrue(saved["ok"], saved)
+
+        # The review summary lumps both halves of `silent` together.
+        lumped = self.store.handle("alice", {"action": "summary", "group": key})["items"]
+        self.assertEqual({r["kind"] for r in lumped}, {"silent", "chime"})
+
+        rows = {r["kind"]: r for r in self.ok(self.panel.summary, "summary", group=key)["items"]}
+        self.assertEqual(set(rows), {"near", "idle", "chime"})
+        self.assertEqual((rows["near"]["rn"], rows["near"]["response"]), (1, 4.0))
+        self.assertEqual((rows["near"]["dn"], rows["near"]["decision"]), (1, 3.0))
+        self.assertEqual((rows["idle"]["n"], rows["idle"]["rn"]), (1, 0))
+        self.assertEqual(rows["chime"]["response"], 5.0)
+        self.assertEqual(
+            asyncio.run(self.panel.panel("alice", {"action": "summary", "group": key}))["items"],
+            self.ok(self.panel.summary, "summary", group=key)["items"],
+        )
+        self.assertFalse(self.ask(self.panel.summary, "summary", user="bob", group=key)["ok"])
+        self.assertFalse(self.ask(self.panel.summary, "summary", group="f" * 24)["ok"])
+
+    def test_members_show_notes_without_accounts_and_forget_one(self):
+        self.log("A")
+        self.log("B")
+        self.learn(
+            A,
+            "20001",
+            "阿橘",
+            ["今晚排位吗", "我一般打支援位"],
+            [("preference", "喜欢用星绘"), ("trend", "这周在冲段位")],
+        )
+        self.learn(A, "20002", "白给大师", ["这把稳了", "稳了稳了", "又输了"])
+        self.learn(B, "20003", "别的群的人", ["路过"], [("joke", "只在另一个群")])
+        key = self.room("A")
+
+        page = self.ok(self.panel.memory, "members", group=key, sort="most")
+        self.assertEqual((page["total"], page["known"], page["noted"]), (2, 2, 1))
+        self.assertEqual(
+            [(m["nickname"], m["rank"], m["msg_count"]) for m in page["items"]],
+            [("白给大师", 1, 3), ("阿橘", 2, 2)],
+        )
+        mine = page["items"][1]
+        self.assertEqual(
+            {(f["kind"], f["note"]) for f in mine["facts"]},
+            {("preference", "喜欢用星绘"), ("trend", "这周在冲段位")},
+        )
+        self.assertIn("偏好：喜欢用星绘", mine["notes"])
+        text = json.dumps(page, ensure_ascii=False)
+        for secret in ("20001", "20002", "GroupMessage", "别的群"):
+            self.assertNotIn(secret, text)
+
+        found = self.ok(self.panel.memory, "members", group=key, q="冲段位", size=1)
+        self.assertEqual((found["total"], found["items"][0]["nickname"]), (1, "阿橘"))
+        second = self.ok(self.panel.memory, "members", group=key, sort="most", size=1, page=2)
+        self.assertEqual(second["items"][0]["nickname"], "阿橘")
+        self.assertFalse(self.ask(self.panel.memory, "members", group=key, sort="x")["ok"])
+        self.assertFalse(self.ask(self.panel.memory, "members", group=key, size=500)["ok"])
+        self.assertFalse(self.ask(self.panel.memory, "members", user="bob", group=key)["ok"])
+
+        gone = next(f for f in mine["facts"] if f["kind"] == "trend")
+        other = self.room("B")
+        # A handle from this room opens nothing in another one, and a stale one fails closed.
+        self.assertFalse(
+            self.ask(self.panel.memory, "forget", group=other, member=mine["id"], fact=gone["id"])["ok"]
+        )
+        self.assertFalse(
+            self.ask(self.panel.memory, "forget", group=key, member=mine["id"], fact="0" * 16)["ok"]
+        )
+        self.assertFalse(
+            self.ask(self.panel.memory, "forget", user="bob", group=key, member=mine["id"], fact=gone["id"])["ok"]
+        )
+        self.ok(self.panel.memory, "forget", group=key, member=mine["id"], fact=gone["id"])
+        after = self.ok(self.panel.memory, "members", group=key, q="阿橘")["items"][0]
+        self.assertEqual([f["note"] for f in after["facts"]], ["喜欢用星绘"])
+        self.assertNotIn("冲段位", after["notes"])
+        # What she tells the model changes with it.
+        self.assertNotIn("冲段位", "".join(self.memory.get_member_profiles(A, sender_id="20001")))
+        self.assertFalse(
+            self.ask(self.panel.memory, "forget", group=key, member=mine["id"], fact=gone["id"])["ok"]
+        )
+        # Handles do not outlive the process that issued them.
+        self.assertFalse(
+            self.ask(Panel(self.plugin).memory, "forget", group=key, member=mine["id"], fact=after["facts"][0]["id"])["ok"]
+        )
+
+    def test_digests_and_glossary(self):
+        self.log("A")
+        for i in range(3):
+            self.learn(A, "20001", "阿橘", [f"第 {i} 批"])
+        self.learn(
+            A,
+            "20001",
+            "阿橘",
+            ["上分车就是一起排位的车队"],
+            glossary=[{"term": "上分车", "meaning": "一起排位的车队"}],
+        )
+        with self.memory._connect() as db:
+            db.execute(
+                "INSERT INTO group_glossary VALUES(?,?,?,?,?,?)",
+                (A, "旧词", "旧词", "过期的说法", 2, time.time() - 5),
+            )
+            db.execute(
+                "INSERT INTO group_glossary VALUES(?,?,?,?,?,?)",
+                (A, "新词", "新词", "只听过一次", 1, time.time() + 500),
+            )
+        key = self.room("A")
+        page = self.ok(self.panel.memory, "digests", group=key, size=3)
+        self.assertEqual((page["total"], len(page["items"])), (4, 3))
+        times = [d["created_at"] for d in page["items"]]
+        self.assertEqual(times, sorted(times, reverse=True))
+        self.assertEqual(page["items"][0]["msg_count"], 1)
+        rest = self.ok(self.panel.memory, "digests", group=key, size=3, page=2)
+        self.assertEqual(len(rest["items"]), 1)
+
+        words = self.ok(self.panel.memory, "glossary", group=key)
+        self.assertEqual(
+            [(w["term"], w["meaning"], w["used"]) for w in words["items"]],
+            [("上分车", "一起排位的车队", True), ("新词", "只听过一次", False)],
+        )
+        self.assertFalse(self.ask(self.panel.memory, "nothing", group=key)["ok"])
+
+        self.cfg["enable_group_memory"] = False
+        self.plugin.journal = NS(store=ReviewStore(self.dir, self.cfg, None))
+        self.assertFalse(self.ask(self.panel.memory, "digests", group=key)["ok"])
+
+    def test_lore_library_reads_what_retrieval_reads(self):
+        lore = self.panel.lore
+        with closing(sqlite3.connect(LORE.as_uri() + "?mode=ro", uri=True)) as db:
+            entries = db.execute(
+                "SELECT COUNT(*) FROM (SELECT 1 FROM lore_chunks GROUP BY title, category)"
+            ).fetchone()[0]
+            aliases = db.execute("SELECT COUNT(*) FROM entity_aliases").fetchone()[0]
+            first = db.execute(
+                "SELECT id, content FROM lore_chunks WHERE title='星绘' AND category='超弦体' ORDER BY id"
+            ).fetchall()
+        view = self.ok(lore, "overview")
+        self.assertEqual((view["stats"]["titles"], view["stats"]["aliases"]), (entries, aliases))
+        self.assertEqual(sum(c["titles"] for c in view["categories"]), entries)
+        chunks = [c["chunks"] for c in view["categories"]]
+        self.assertEqual(chunks, sorted(chunks, reverse=True))
+
+        page = self.ok(lore, "entries", category="超弦体", size=5)
+        self.assertEqual(len(page["items"]), 5)
+        self.assertTrue(all(e["category"] == "超弦体" for e in page["items"]))
+        everything = self.ok(lore, "entries", size=1)
+        self.assertEqual(everything["total"], entries)
+        # 「守护星芒」 is a name for her skill, not a page title.
+        named = self.ok(lore, "entries", q="守护星芒")
+        self.assertIn("星绘", [e["title"] for e in named["items"]])
+        self.assertEqual(self.ok(lore, "entries", q="没有这种东西")["total"], 0)
+
+        entry = self.ok(lore, "entry", title="星绘", category="超弦体")
+        self.assertEqual([c["id"] for c in entry["chunks"]], [r[0] for r in first])
+        self.assertEqual(entry["total"], len(first))
+        self.assertFalse(entry["chunks"][0]["text"].startswith("【"))
+        self.assertIn(entry["chunks"][0]["text"], first[0][1])
+        self.assertIn("守护星芒", [a["alias"] for a in entry["aliases"]])
+        kin = {r["title"]: r["kin"] for r in entry["related"]}
+        self.assertEqual(kin["星绘/誓约"], "同名页面")
+        self.assertIn("羁绊剧情", kin.values())
+        self.assertNotIn("星绘", kin)
+        self.assertLessEqual(len(kin), 14)
+        back = self.ok(lore, "entry", title="星绘/誓约", category="")
+        self.assertEqual(back["category"], "誓约")
+        self.assertEqual({r["title"]: r["kin"] for r in back["related"]}["星绘"], "主条目")
+        # The same title lives in two categories. Each opens its own page.
+        for category in ("超弦体", "星绘诊疗笔记(主观记忆)"):
+            self.assertEqual(
+                self.ok(lore, "entry", title="奥黛丽·格罗夫", category=category)["category"], category
+            )
+        self.assertFalse(self.ask(lore, "entry", title="不存在的条目")["ok"])
+
+        table = self.ok(lore, "aliases", size=100)
+        self.assertEqual(table["total"], aliases)
+        self.assertEqual(len(table["items"]), min(aliases, 100))
+        self.assertTrue(
+            all("大狙" in a["alias"] + a["target"] for a in self.ok(lore, "aliases", q="大狙")["items"])
+        )
+
+        text = "小绘，守护星芒冷却要多久"
+        library = self.plugin.lore_db
+        titles, _ = library.detect_entities(text, "")
+        expected = library.entity_hits(titles, f"{text} ", 4, max_chars=2000)
+        probe = self.ok(lore, "probe", q=text)
+        self.assertEqual([h["id"] for h in probe["hits"]], [i for i, _ in expected])
+        self.assertEqual([n["target"] for n in probe["names"]], titles)
+        self.assertIn("守护星芒", [n["alias"] for n in probe["names"]])
+        self.assertFalse({h["id"] for h in probe["hits"]} & {h["id"] for h in probe["search"]})
+        self.assertEqual(probe["limit"], {"top": 4, "chars": 2000})
+        self.cfg.update(enable_lore_pre_inject=False)
+        self.assertEqual(self.ok(lore, "probe", q=text)["hits"], [])
+        quiet = self.ok(lore, "probe", q="今天晚上吃什么")
+        self.assertEqual((quiet["names"], quiet["hits"]), ([], []))
+        for bad in ({"q": ""}, {"q": "长" * 501}, {"q": 3}):
+            self.assertFalse(self.ask(lore, "probe", **bad)["ok"])
+        self.assertFalse(self.ask(lore, "write")["ok"])
+        # The library is open to any signed-in account. It holds no chat.
+        self.assertTrue(self.ask(lore, "overview", user="bob")["ok"])
+
+    def test_look_is_kept_per_account(self):
+        save = self.panel._save_look
+        self.assertEqual(self.boot()["look"], "")
+        self.assertEqual(asyncio.run(self.panel.panel("alice", {"action": "look", "look": "lobby"})), {"ok": True, "look": "lobby"})
+        save("bob", "tablet")
+        self.assertEqual(self.boot()["look"], "lobby")
+        self.assertEqual(self.boot("bob")["look"], "tablet")
+        self.assertEqual(Panel(self.plugin)._looks(), {"alice": "lobby", "bob": "tablet"})
+        for user, look in (("alice", "neon"), ("api_key:alice", "paper"), ("", "paper"), (None, "paper")):
+            self.assertFalse(
+                asyncio.run(self.panel.panel(user, {"action": "look", "look": look}))["ok"]
+            )
+        for i in range(70):
+            save(f"user{i}", "paper")
+        self.assertEqual(len(self.panel._looks()), 64)
+        self.panel.prefs.write_text("not json", encoding="utf8")
+        self.assertEqual(self.boot()["look"], "")
+        self.assertFalse(asyncio.run(self.panel.panel("alice", {"action": "other"}))["ok"])
+
+    def test_routes_and_request_handling(self):
+        routes = []
+        self.panel.register(NS(register_web_api=lambda *a: routes.append(a)))
+        self.assertEqual(
+            [(r[0], r[2]) for r in routes],
+            [(f"/{PLUGIN}/{name}", ["POST"]) for name in ("panel", "lore", "memory")],
+        )
+        # Without review, group memory has no route at all.
+        off = []
+        quiet = NS(**{**vars(self.plugin), "journal": NS(store=ReviewStore(self.dir / "off", {}, None))})
+        Panel(quiet).register(NS(register_web_api=lambda *a: off.append(a[0])))
+        self.assertEqual(off, [f"/{PLUGIN}/panel", f"/{PLUGIN}/lore"])
+        web = types.ModuleType("astrbot.api.web")
+        web.json_response = lambda body, **kw: (body, kw)
+        modules = {
+            "astrbot": types.ModuleType("astrbot"),
+            "astrbot.api": types.ModuleType("astrbot.api"),
+            "astrbot.api.web": web,
+        }
+
+        def call(handler, payload, size=2):
+            web.request = NS(
+                username="bob",
+                body=AsyncMock(return_value=b"x" * size),
+                json=AsyncMock(return_value=payload),
+            )
+            with patch.dict(sys.modules, modules):
+                return asyncio.run(handler())
+
+        body, extra = call(routes[1][1], {"action": "overview"})
+        self.assertTrue(body["ok"])
+        self.assertEqual(extra["headers"], {"Cache-Control": "no-store"})
+        self.assertFalse(call(routes[1][1], {"action": "overview"}, size=40000)[0]["ok"])
+        for payload in (None, [], {"action": 3}, {}):
+            for route in routes:
+                self.assertFalse(call(route[1], payload)[0]["ok"])
+        self.assertTrue(call(routes[0][1], {"action": "boot"})[0]["ok"])
+        self.assertFalse(call(routes[2][1], {"action": "members", "group": "0" * 24})[0]["ok"])
+
+
+class ViewTests(unittest.TestCase):
+    """views/starboard/index.html is generated from design/ and ships with the plugin."""
+
+    def test_shipped_view_is_current_and_only_talks_to_the_backend(self):
+        source = ROOT / "design" / "system" / "bundle.py"
+        if not source.is_file():
+            self.skipTest("design sources are not part of this checkout")
+        spec = importlib.util.spec_from_file_location("starboard_bundle", source)
+        bundle = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bundle)
+        self.assertEqual(bundle.stale(), [], "run: python design/system/bundle.py")
+        view = (ROOT / "views" / "starboard" / "index.html").read_text(encoding="utf-8")
+        # The shipped page carries the adapter for the AstrBot bridge, never the made-up sample chat.
+        self.assertIn("window.StarboardAPI =", view)
+        self.assertNotIn("window.StarboardDemo =", view)
+        # AstrBot puts its bridge script before the first closing body tag it finds.
+        self.assertEqual(view.lower().count("</body"), 1)
+        self.assertTrue(view.rstrip().endswith("</body>\n</html>"))
+        # One self-contained file: nothing is loaded from elsewhere, nothing calls out.
+        self.assertEqual(re.findall(r'<(?:link|script|img|iframe)\b[^>]*\b(?:href|src)=', view), [])
+        self.assertEqual(re.findall(r"https?://(?!www\.w3\.org/)[^\s\"')]*", view), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

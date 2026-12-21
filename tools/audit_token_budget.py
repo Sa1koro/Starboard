@@ -74,7 +74,7 @@ def chain(one: str, two: str) -> Case:
     )
 
 
-BANTER = Case("日常搭话", "哈哈哈笑死，小绘快来看他们")
+BANTER = Case("闲聊", "哈哈哈笑死，小绘快来看他们")
 FOLLOWUP = Case("免 @ 续聊", "那你呢，今晚也熬夜吗", followup=True)
 STORY = Case("卡丘剧情单轮", "米雪儿是不是在你家住过院")
 ADVICE = Case("严肃顾问", "请问 nginx 反代 websocket 一直报 502 怎么排查")

@@ -1,4 +1,5 @@
 import json
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from pathlib import Path
 from tools.package_plugin import DATABASE, PLUGIN_ID, build
 from wiki.scripts.build_clean_kb import WIKI_ROOT, build_all
 from xiaohui.memory import GroupMemoryStore
+from xiaohui.observatory import VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -91,7 +93,10 @@ class ReleaseTests(unittest.TestCase):
                         "views/observatory/app.js",
                         "views/observatory/style.css",
                         "xiaohui/router.py",
+                        "xiaohui/status.py",
                         DATABASE,
+                        "LICENSE",
+                        "NOTICE.md",
                     }
                     <= names
                 )
@@ -114,3 +119,51 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(
                 archive.read_bytes(), build(dest / "second", root).read_bytes()
             )
+
+
+class ConsistencyTests(unittest.TestCase):
+    """The version is written once, and one thing has one name (docs/glossary.md)."""
+
+    RETIRED = (
+        "Startboard",
+        "观测台",
+        "核心引擎",
+        "日常水群态",
+        "日常搭话",
+        "卡丘设定态",
+        "全能星绘助手",
+        "星绘全能助手",
+        "全能顾问",
+        "助手态",
+    )
+
+    def read(self, name):
+        return (ROOT / name).read_text(encoding="utf-8")
+
+    def test_version_comes_from_metadata(self):
+        version = re.search(
+            r"^version:[ \t]+(v\d+\.\d+\.\d+)", self.read("metadata.yaml"), re.M
+        )[1]
+        self.assertEqual(VERSION, version)
+        code = [ROOT / "main.py", *(ROOT / "xiaohui").glob("*.py"), *(ROOT / "views").rglob("*.*")]
+        for path in code:
+            if path.suffix in {".py", ".js", ".html", ".css"}:
+                self.assertNotIn(version, path.read_text(encoding="utf-8"), path.name)
+        home, guide = self.read("README.md"), self.read("docs/usage.md")
+        self.assertIn(f"当前版本 **{version}**", home)
+        for text in (home, guide):
+            packages = set(re.findall(rf"{PLUGIN_ID}-(v[\d.]+)\.zip", text))
+            self.assertEqual(packages, {version})
+        released = re.search(r"^## (v\d+\.\d+\.\d+)", self.read("CHANGELOG.md"), re.M)[1]
+        self.assertEqual(released, version)
+
+    def test_retired_names_stay_retired(self):
+        names = ["README.md", "CONTRIBUTING.md", "metadata.yaml", "_conf_schema.json", "main.py"]
+        for folder, pattern in (("docs", "*.md"), ("xiaohui", "*.py"), ("views", "*.*"), ("tools", "*.py")):
+            names += [str(p.relative_to(ROOT)) for p in (ROOT / folder).rglob(pattern)]
+        for name in names:
+            if Path(name).name == "glossary.md" or Path(name).suffix == ".svg":
+                continue
+            text = self.read(name)
+            for word in self.RETIRED:
+                self.assertNotIn(word, text, f"{name} 用了旧叫法「{word}」，见 docs/glossary.md")

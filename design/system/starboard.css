@@ -1,0 +1,465 @@
+/* 星空板设计系统 · 骨架（三套主题共用）
+   这里只管三件事：东西怎么排、每个零件由哪几块组成、每种状态叫什么。
+   颜色、形状、装饰都在 theme-*.css 里。
+   类名一律以 sb- 开头，变量一律以 --sb- 开头，状态一律写成 is-xxx。 */
+
+:root{
+  --sb-font:"HarmonyOS Sans SC","MiSans","Source Han Sans SC","Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif;
+  --sb-lat:"Bahnschrift","DIN Alternate","Roboto Condensed","Segoe UI",sans-serif;
+  --sb-gap:22px;    /* 块与块之间 */
+  --sb-pad:24px;    /* 工作面的内边距 */
+  --sb-side:clamp(350px,40%,396px);  /* 两栏布局里右栏的宽度 */
+  --sb-row:44px;    /* 一行记录的高度 */
+  /* 四角星，当遮罩用，颜色跟 background 走 */
+  --sb-star:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-11 -11 22 22'%3E%3Cpath d='M0-10C1.2-3.5 3.5-1.2 10 0 3.5 1.2 1.2 3.5 0 10-1.2 3.5-3.5 1.2-10 0-3.5-1.2-1.2-3.5 0-10Z'/%3E%3C/svg%3E");
+  --sb-star-o:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-11 -11 22 22'%3E%3Cpath d='M0-10C1.2-3.5 3.5-1.2 10 0 3.5 1.2 1.2 3.5 0 10-1.2 3.5-3.5 1.2-10 0-3.5-1.2-1.2-3.5 0-10Z' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3C/svg%3E");
+}
+
+/* 这套界面只有浅色。AstrBot 面板在深色模式下会给根元素写内联的 color-scheme:dark，输入框和滚动条会跟着变黑，这里压回来 */
+:root{color-scheme:light!important}
+
+/* ── 基础 ── */
+.sb-app,.sb-app *,.sb-app *::before,.sb-app *::after{box-sizing:border-box}
+.sb-app{font:14.5px/1.6 var(--sb-font);color:var(--sb-ink);-webkit-text-size-adjust:100%;min-width:0}
+.sb-app button,.sb-app input,.sb-app select,.sb-app textarea{font:inherit;color:inherit;margin:0}
+.sb-app h1,.sb-app h2,.sb-app h3,.sb-app p,.sb-app ul,.sb-app ol,.sb-app dl,.sb-app dd,.sb-app figure{margin:0;padding:0}
+.sb-app ul,.sb-app ol{list-style:none}
+.sb-app a{color:inherit;text-decoration:none}
+.sb-app :focus-visible{outline:2px solid var(--sb-focus);outline-offset:2px}
+.sb-en{font-family:var(--sb-lat);font-style:normal;font-weight:500;font-size:9px;letter-spacing:.14em;text-transform:uppercase;line-height:1}
+.sb-vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sb-star{display:inline-block;width:1em;height:1em;background:currentColor;-webkit-mask:var(--sb-star) center/contain no-repeat;mask:var(--sb-star) center/contain no-repeat}
+
+/* 宽体数字：由 starboard.js 画成线条，字号决定大小，--sb-digit 决定粗细 */
+.sb-num{display:inline-block;line-height:0;vertical-align:middle;--sb-dw:var(--sb-digit)}
+.sb-num.is-sm{--sb-dw:var(--sb-digit-sm)}
+.sb-num svg{display:block;height:1em}
+
+/* ── 外壳：品牌、分所、页面导航、工具 ── */
+.sb-bar{display:flex;align-items:center;min-width:0}
+.sb-brand{display:flex;align-items:center;gap:10px;flex:none}
+.sb-brand b{display:block;font-size:22px;line-height:1.05;white-space:nowrap}
+.sb-brand .sb-en{display:block;margin-top:3px}
+.sb-logo{display:block;width:34px;height:34px;flex:none}
+.sb-logo .ln{fill:none;stroke:currentColor}
+.sb-room{display:flex;align-items:center;gap:10px;border:0;background:none;cursor:pointer;white-space:nowrap;text-align:left}
+.sb-room em{font-style:normal;font-size:12px}
+.sb-nav{display:flex;min-width:0}
+.sb-nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;white-space:nowrap}
+.sb-nav a b{font-size:16px;line-height:1;font-weight:500;letter-spacing:.06em}
+.sb-nav a i{font-style:normal;font-size:10.5px;line-height:1}
+.sb-tools{display:flex;align-items:center;gap:10px;flex:none}
+.sb-icon{width:34px;height:34px;display:grid;place-items:center;border:0;background:none;cursor:pointer;flex:none}
+.sb-icon svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9}
+.sb-looks{display:flex;align-items:center;gap:8px;font-size:11.5px;white-space:nowrap}
+.sb-looks>span{line-height:1.2}
+.sb-looks>span small{display:block;font-size:9.5px;opacity:.75}
+/* 三个小色块画的是三套主题自己，所以在哪套里都长一样 */
+.sb-looks [data-set-look]{display:inline-flex;align-items:center;gap:5px}
+.sb-looks [data-set-look]::before{content:"";flex:none;width:11px;height:11px;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.28)}
+.sb-looks [data-set-look="paper"]::before{background:linear-gradient(135deg,#5C6C9C 50%,#FCFCFC 50%)}
+.sb-looks [data-set-look="lobby"]::before{background:linear-gradient(135deg,#202020 50%,#BC2C38 50%)}
+.sb-looks [data-set-look="tablet"]::before{background:linear-gradient(135deg,#10245C 50%,#DCC470 50%)}
+
+/* ── 工作面与排版 ── */
+.sb-main{display:flex;flex-direction:column;gap:var(--sb-gap);min-width:0}
+.sb-cols{display:grid;grid-template-columns:minmax(0,1fr) var(--sb-side);gap:var(--sb-gap) 28px;align-items:start}
+.sb-cols.is-even{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sb-stack{display:flex;flex-direction:column;gap:var(--sb-gap);min-width:0}
+.sb-sec{min-width:0}
+.sb-sec>*+*{margin-top:14px}
+.sb-note{font-size:12.5px;line-height:1.6;color:var(--sb-ink3);max-width:60em}
+@media (max-width:900px){.sb-cols,.sb-cols.is-even{grid-template-columns:minmax(0,1fr)}}
+
+/* 页首：页面名 + 最多四个数 */
+.sb-hero{min-width:0}
+.sb-hero>*+*{margin-top:14px}
+.sb-hero-title h1{font-size:30px;line-height:1.1}
+
+/* 分节标题 */
+.sb-sec-head{display:flex;align-items:center;gap:10px;min-height:28px}
+.sb-sec-head h2{font-size:17px;line-height:1.1;white-space:nowrap}
+.sb-sec-head .sb-en{white-space:nowrap}
+.sb-sec-rule{flex:1;min-width:12px}
+.sb-sec-aside{font-size:12px;white-space:nowrap}
+
+/* 提示条：出故障叫「波动」 */
+.sb-alert{display:flex;align-items:center;gap:12px;font-size:13.5px;line-height:1.45;min-width:0}
+.sb-alert b{white-space:nowrap;font-size:15px}
+.sb-alert-mark{flex:none}
+
+/* 数字条：一行最多四个数，--w 是这一格占的宽度比例，--share 是它占第一格的真实比例 */
+.sb-stats{display:flex;min-width:0}
+.sb-stats li{position:relative;flex:var(--w,1) 1 0;min-width:0}
+.sb-stats li b{display:block;font-size:14px;font-weight:700;line-height:1.1}
+.sb-stats li .sb-en{display:block;margin-top:3px}
+.sb-stats .sb-num{font-size:30px}
+
+/* 用量条：几段加起来是全部 */
+.sb-meter{display:flex;align-items:center;gap:12px;font-size:13px;min-width:0;white-space:nowrap}
+.sb-meter b{font-weight:700}
+.sb-meter-track{flex:1;display:flex;min-width:40px}
+.sb-meter-track i{display:block;flex:var(--v,1) 1 0;height:100%}
+.sb-meter .sb-num{font-size:10px;margin:0 2px 2px 4px}
+.sb-meter-key{display:inline-flex;align-items:center}
+.sb-meter-key::before{content:"";flex:none;width:8px;height:8px;margin-right:5px}
+
+/* 弦能回路：一句话走过的环节。连线和节点由 starboard.js 按主题画 */
+/* 每一环至少 --sb-step-min 宽；一行放不下就横向滚动，不截字 */
+.sb-route{position:relative;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.sb-route figcaption{position:relative;z-index:1;font-size:13px;line-height:1.3}
+.sb-route-steps{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(var(--sb-step-min,78px),1fr);width:max-content;min-width:100%}
+.sb-route-steps li{position:relative;text-align:center;min-width:0}
+.sb-route-steps b{display:block;font-size:14px;font-weight:700;line-height:1.25}
+.sb-route-steps small{display:block;font-size:10.5px;line-height:1.5}
+.sb-route-steps b,.sb-route-steps small{width:0;min-width:100%}   /* 长文字不许把这一环撑宽 */
+.sb-route-art{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.sb-route-cost{position:absolute;transform:translate(-50%,-100%);font-size:10.5px;line-height:1.3;white-space:pre;text-align:center;pointer-events:none}
+.sb-route-cost.is-under{transform:translate(-50%,0)}
+
+/* 记录列表：按天分组，一句话一行 */
+.sb-group{display:flex;align-items:center;gap:8px;min-width:0}
+.sb-group b{font-size:13.5px;line-height:1.1}
+.sb-count{display:inline-flex;align-items:flex-end;gap:2px}
+.sb-count .sb-num{font-size:19px}
+.sb-count .sb-num.is-sm{font-size:10px}
+.sb-rows{display:flex;flex-direction:column;min-width:0}
+.sb-row{position:relative;display:flex;align-items:center;gap:12px;height:var(--sb-row);min-width:0;cursor:pointer}
+.sb-row-who{flex:none;width:92px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb-row-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb-row time{flex:none;font:500 12.5px/1 var(--sb-lat);letter-spacing:.06em}
+.sb-row-mark{flex:none}
+
+/* 阶段标签：data-stage 用后端的计数键 */
+.sb-tag{flex:none;display:inline-block;width:72px;text-align:center;font-size:12px;font-weight:700;line-height:22px;height:22px;white-space:nowrap}
+.sb-tags{display:flex;flex-wrap:wrap;gap:14px 16px;align-items:center}
+.sb-pic{font-style:normal;font-size:11.5px;margin-right:7px;white-space:nowrap}
+
+/* 记忆芯片：一个人一枚。卡面 + 四栏 */
+.sb-chip{position:relative;display:grid;gap:18px;min-width:0}
+.sb-chip-head h3{font-size:20px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb-chip-card{position:relative;min-width:0}
+.sb-chip-count{display:inline-flex;align-items:flex-end;gap:8px;white-space:nowrap}
+.sb-chip-count i{font-style:normal;font-size:11px;line-height:1}
+.sb-chip-count .sb-num{font-size:14px}
+.sb-chip-name{display:none}
+.sb-chip-id,.sb-chip-date{font:500 9.5px/1 var(--sb-lat);letter-spacing:.14em;white-space:nowrap}
+.sb-chip-status{white-space:nowrap}
+.sb-fields{min-width:0}
+.sb-field dt{font-weight:700}
+.sb-field dd p+p{margin-top:3px}
+
+/* 按钮：普通、确认（is-primary）、一页只有一个的主行动（is-go）、文字按钮（sb-link） */
+.sb-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;min-width:0;padding:0 16px;border:0;cursor:pointer;font-size:15px;font-weight:700;white-space:nowrap;transition:filter .12s,transform .08s}
+.sb-btn>span{display:flex;flex-direction:column;align-items:center;gap:3px}
+.sb-btn kbd{font:700 10.5px/1 var(--sb-lat);letter-spacing:.02em}
+.sb-btn:hover{filter:brightness(1.06)}
+.sb-btn:active{transform:translateY(1px)}
+.sb-btn[disabled]{cursor:not-allowed;filter:none;transform:none}
+.sb-btn-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.sb-btn-row.is-even>.sb-btn{flex:1}
+.sb-link{background:none;border:0;padding:0;cursor:pointer;font-size:13.5px;white-space:nowrap}
+
+/* 几选一 */
+.sb-seg{display:inline-flex;align-items:center;max-width:100%}
+.sb-seg button{border:0;background:none;cursor:pointer;font-size:13px;line-height:1.5;white-space:nowrap}
+
+/* 页内分页签 */
+.sb-tabs{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.sb-tabs button{border:0;background:none;cursor:pointer;font-size:14px;font-weight:700;padding:6px 14px;white-space:nowrap;color:var(--sb-ink2)}
+.sb-tabs button.is-on{color:var(--sb-ink)}
+.sb-tabs button small{font-size:11px;font-weight:400;margin-left:6px}
+
+/* 表单 */
+.sb-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;align-items:end}
+.sb-form .is-wide{grid-column:1/-1}
+.sb-label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--sb-ink2);min-width:0}
+.sb-input,.sb-select{height:38px;padding:0 12px;background:var(--sb-surface);border:1.5px solid var(--sb-line2);border-radius:var(--sb-radius);min-width:0;width:100%;font-size:14px;color:var(--sb-ink)}
+textarea.sb-input{height:auto;padding:8px 12px;line-height:1.6;resize:vertical}
+.sb-input::placeholder{color:var(--sb-ink3)}
+.sb-input:focus,.sb-select:focus{border-color:var(--sb-accent);outline:0;box-shadow:0 0 0 2px var(--sb-surface),0 0 0 4px var(--sb-accent)}
+.sb-check,.sb-switch{display:inline-flex;align-items:center;gap:9px;font-size:13.5px;cursor:pointer;white-space:nowrap}
+.sb-check input{appearance:none;-webkit-appearance:none;width:18px;height:18px;flex:none;border:1.5px solid var(--sb-ink);border-radius:var(--sb-radius);background:var(--sb-surface);cursor:pointer;display:grid;place-items:center}
+.sb-check input::after{content:"";width:10px;height:10px;background:var(--sb-on-accent);clip-path:polygon(8% 52%,22% 38%,42% 58%,80% 14%,94% 28%,42% 88%);opacity:0}
+.sb-check input:checked{background:var(--sb-accent);border-color:var(--sb-accent)}
+.sb-check input:checked::after{opacity:1}
+.sb-switch input{appearance:none;-webkit-appearance:none;position:relative;width:38px;height:20px;flex:none;border-radius:10px;background:var(--sb-ink3);cursor:pointer;transition:background .12s}
+.sb-switch input::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .12s}
+.sb-switch input:checked{background:var(--sb-accent)}
+.sb-switch input:checked::after{transform:translateX(18px)}
+
+/* 表格 */
+.sb-table{width:100%;border-collapse:collapse;font-size:14px}
+.sb-table th{text-align:left;font-size:12px;font-weight:700;color:var(--sb-ink2);padding:8px 12px;border-bottom:2px solid var(--sb-ink);white-space:nowrap}
+.sb-table td{padding:9px 12px;border-bottom:1px solid var(--sb-line);vertical-align:top}
+.sb-table .is-num{text-align:right;font-family:var(--sb-lat);letter-spacing:.04em;white-space:nowrap}
+.sb-table td:first-child{font-weight:700;white-space:nowrap}
+
+/* 一句话和她的回答 */
+.sb-talk{display:flex;flex-direction:column;gap:10px;min-width:0}
+.sb-msg{max-width:86%;align-self:flex-start;min-width:0}
+.sb-msg-who{display:block;font-size:12px;font-weight:700;color:var(--sb-ink2);margin-bottom:3px}
+.sb-msg p{padding:8px 13px;background:var(--sb-inset);border-radius:var(--sb-radius);font-size:14px;line-height:1.6}
+.sb-msg.is-hers{align-self:flex-end}
+.sb-msg.is-hers .sb-msg-who{text-align:right}
+.sb-msg.is-hers p{background:var(--sb-her);color:#fff}
+
+/* 确认框：会删东西的操作只写白话 */
+.sb-dialog{max-width:420px;padding:20px 22px 18px;background:var(--sb-surface);border:1.5px solid var(--sb-ink)}
+.sb-dialog.is-wide{max-width:720px}
+.sb-dialog h3{font-size:18px;line-height:1.3}
+.sb-dialog p{margin-top:8px;font-size:14px;color:var(--sb-ink2)}
+.sb-dialog-body{margin-top:12px}
+.sb-dialog .sb-btn-row{margin-top:18px;justify-content:flex-end}
+
+/* 空的时候、读取的时候 */
+.sb-empties{display:flex;gap:14px;flex-wrap:wrap}
+.sb-empties>.sb-empty{flex:1 1 180px}
+.sb-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:112px;padding:12px;text-align:center;font-size:12.5px;font-weight:700;color:var(--sb-ink3)}
+.sb-empty-mark{position:relative;flex:none;width:18px;height:18px}
+.sb-empty-mark::before,.sb-empty-mark::after{content:"";position:absolute;left:50%;top:50%;background:currentColor;transform:translate(-50%,-50%)}
+.sb-empty-mark::before{width:16px;height:2px}
+.sb-empty-mark::after{width:2px;height:16px}
+.sb-loading{display:inline-flex;align-items:center;gap:10px;font-size:13px;color:var(--sb-ink2)}
+.sb-loading::before{content:"";width:14px;height:14px;background:var(--sb-accent);-webkit-mask:var(--sb-star) center/contain no-repeat;mask:var(--sb-star) center/contain no-repeat;animation:sb-turn 1.6s linear infinite}
+@keyframes sb-turn{to{transform:rotate(360deg)}}
+
+/* 贴纸：只有纸片那一套会显示，所以贴纸不能用来传达信息 */
+.sb-sticker{display:none}
+
+/* 按键提示 */
+.sb-keys{display:flex;justify-content:flex-end;gap:10px 16px;flex-wrap:wrap;font-size:11.5px}
+.sb-keys span{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.sb-keys kbd{font:700 10.5px/1 var(--sb-lat);letter-spacing:.04em}
+
+/* 长文：最素的一档，三套主题里都只留纸和字 */
+.sb-prose{max-width:46em;font-size:15px;line-height:1.75;color:var(--sb-ink)}
+.sb-prose h3{font-size:17px;line-height:1.4;margin-top:1.4em}
+.sb-prose h3:first-child{margin-top:0}
+.sb-prose p,.sb-prose ul{margin-top:.6em}
+.sb-prose ul{list-style:disc;padding-left:1.3em}
+.sb-prose li+li{margin-top:.25em}
+.sb-prose blockquote{margin:.8em 0 0;padding:2px 0 2px 14px;border-left:3px solid var(--sb-accent);color:var(--sb-ink2)}
+.sb-prose code{font:13px/1.4 Consolas,"Cascadia Mono",monospace;background:var(--sb-inset);padding:1px 5px;border-radius:2px}
+
+/* 遮住昵称：截图给别人看之前用。名字还在页面里，只是看不见 */
+.sb-app.is-masked .sb-name{color:transparent!important;-webkit-text-stroke:0!important;background:var(--sb-ink3);border-radius:2px;user-select:none}
+/* 头像上的那个字是昵称的第一个字，也要一起遮 */
+.sb-app.is-masked .sb-chip-face{color:transparent!important;-webkit-text-stroke:0!important;user-select:none}
+.sb-app.is-masked .sb-chip-face img{visibility:hidden}
+/* 管理员手写的整段字（备注、期望回复）里随时可能有名字，认不出来，整段糊掉。光标留着，照样能写 */
+.sb-app.is-masked .sb-private{color:transparent!important;-webkit-text-stroke:0!important;text-shadow:0 0 8px var(--sb-ink2);caret-color:var(--sb-ink);user-select:none}
+.sb-app.is-masked .sb-private::placeholder{text-shadow:none}   /* 空框里的提示是写好的，不用糊 */
+
+@media (prefers-reduced-motion:reduce){
+  .sb-app *,.sb-app *::before,.sb-app *::after{animation:none!important;transition:none!important}
+}
+
+/* ════════════════════════════════════════════════════════════
+   往下是画四个页面时补的零件（2026-12-20）。规矩同上：这里只管结构和状态，颜色在主题里。
+   ════════════════════════════════════════════════════════════ */
+
+/* 外壳里的「遮住昵称」开关：放在哪由主题定 */
+.sb-mask{flex:none;font-size:12.5px}
+
+/* 弹出的小菜单：换分所用。位置由页面脚本算 */
+.sb-menu{position:fixed;z-index:30;display:grid;gap:2px;min-width:236px;max-width:calc(100vw - 16px);padding:6px;background:var(--sb-surface);color:var(--sb-ink);border:1.5px solid var(--sb-ink)}
+.sb-menu[hidden]{display:none}
+.sb-menu button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:7px 10px;cursor:pointer;text-align:left;font-size:14px;white-space:nowrap}
+.sb-menu button:hover{background:var(--sb-inset)}
+.sb-menu button.is-on{font-weight:700}
+.sb-menu button .sb-num{font-size:10px;color:var(--sb-ink3)}
+.sb-menu button small{margin-left:auto;padding-left:14px;font-size:11.5px;color:var(--sb-ink3)}
+
+/* 三栏等宽 */
+.sb-cols.is-three{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:900px){.sb-cols.is-three{grid-template-columns:minmax(0,1fr)}}
+
+/* 页首收着用的一档：干活的页面用，数字条矮一截，不带用量条 */
+.sb-hero.is-slim .sb-stats .sb-num{font-size:22px}
+
+/* 小号按钮：筛选条和详情里的次要操作 */
+.sb-btn.is-sm{height:32px;padding:0 12px;font-size:13px}
+.sb-link.is-danger{color:var(--sb-fault)}
+
+/* 对照表：左边名目，右边值。值很长就加 is-long，换成上下排 */
+.sb-kv{min-width:0}
+.sb-kv>div{display:flex;align-items:baseline;gap:12px;min-width:0;padding:6px 0}
+.sb-kv dt{flex:none;font-size:13px;color:var(--sb-ink2);white-space:nowrap}
+.sb-kv dd{flex:1;min-width:0;text-align:right;font-size:13.5px;font-weight:700;overflow-wrap:anywhere}
+.sb-kv dd small{margin-left:6px;font-size:12px;font-weight:400;color:var(--sb-ink3)}
+.sb-kv>div.is-long{display:block}
+.sb-kv>div.is-long dd{margin-top:4px;text-align:left;font-weight:400;line-height:1.65;white-space:pre-wrap}
+
+/* 状态记号：实心是正常，空心是等着，虚线是没开，波动用各主题专用的记号，星是挑出来的 */
+.sb-state{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:400;line-height:1.2;white-space:nowrap}
+.sb-state::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:currentColor}
+.sb-state[data-state=wait]::before{background:none;box-shadow:inset 0 0 0 1.5px currentColor}
+.sb-state[data-state=off]{color:var(--sb-ink3)}
+.sb-state[data-state=off]::before{background:none;border:1.5px dashed currentColor}
+.sb-state[data-state=fault]{color:var(--sb-fault);font-weight:700}
+.sb-state[data-state=star]::before{width:12px;height:12px;border-radius:0;-webkit-mask:var(--sb-star) center/contain no-repeat;mask:var(--sb-star) center/contain no-repeat}
+.sb-state.is-bare{gap:0;font-size:0}   /* 只留记号，字留给读屏软件 */
+
+/* 占比条：一行一项，--v 是它占最大那项的百分之几 */
+.sb-bars{display:grid;gap:7px;min-width:0}
+.sb-bars li{display:grid;grid-template-columns:var(--sb-bars-key,7em) minmax(0,1fr) auto;align-items:center;gap:10px;min-width:0;font-size:13px}
+.sb-bars li>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb-bars li>i{display:block;height:8px;min-width:0}
+.sb-bars li>i::before{content:"";display:block;width:calc(var(--v,0) * 1%);min-width:2px;height:100%}
+.sb-bars li>b{min-width:2.4em;text-align:right;font:700 12.5px/1 var(--sb-lat);letter-spacing:.04em}
+
+/* 小时图：一格一个小时。柱子是听到多少（--a，0 到 1），头顶的记号和数字是她主动开口了几次 */
+.sb-hours{min-width:0}
+.sb-hours ol{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:0 3px;height:var(--sb-hours-h,118px)}
+.sb-hours li{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;height:100%}
+.sb-hours li>em{display:none;margin-bottom:3px;font:700 10px/1 var(--sb-lat);font-style:normal;text-align:center}
+.sb-hours li.has-spoke>em{display:block}
+.sb-hours li>i{display:block;flex:none;width:100%;height:calc(var(--a,0) * (100% - 48px));min-height:2px}
+.sb-hours li>span{display:block;flex:none;height:18px;font:500 10px/18px var(--sb-lat);letter-spacing:.04em;visibility:hidden}
+.sb-hours li:nth-child(3n+1)>span,.sb-hours li.is-now>span{visibility:visible}
+.sb-hours-key{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px;font-size:12px;color:var(--sb-ink2)}
+.sb-hours-key span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.sb-hours-key i{display:block;flex:none}
+
+/* 筛选条：搜索、下拉、按钮排成一行，放不下就换行 */
+.sb-toolbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;min-width:0}
+.sb-toolbar .sb-label{flex:0 1 150px}
+.sb-toolbar .sb-label.is-grow{flex:1 1 200px}
+.sb-toolbar-end{display:flex;align-items:center;gap:14px;margin-left:auto;min-height:38px}
+
+/* 筛选用的小牌子：可以换行，后面可以跟个数 */
+.sb-chips{display:flex;flex-wrap:wrap;gap:7px 8px;min-width:0}
+.sb-chips button{display:inline-flex;align-items:center;gap:6px;border:0;background:none;cursor:pointer;padding:2px 10px;font-size:13px;line-height:1.5;white-space:nowrap}
+.sb-chips button small{font:500 11px/1 var(--sb-lat);letter-spacing:.04em}
+
+/* 翻页 */
+.sb-pager{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.sb-pager button{display:grid;place-items:center;width:28px;height:28px;border:0;padding:0;background:none;cursor:pointer;font:700 15px/1 var(--sb-lat)}
+.sb-pager button[disabled]{cursor:not-allowed}
+.sb-pager .sb-num{font-size:11px}
+.sb-pager-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;font-size:12.5px;color:var(--sb-ink2)}
+
+/* 左边一列清单，右边看选中的那一条。左边跟着滚动条走，太长就自己滚 */
+.sb-split{display:grid;grid-template-columns:minmax(300px,var(--sb-split,38%)) minmax(0,1fr);gap:var(--sb-gap) 22px;align-items:start}
+.sb-split-side{position:sticky;top:12px;display:flex;flex-direction:column;gap:12px;min-width:0;max-height:calc(100vh - 24px);padding:2px 14px 6px 2px;overflow:hidden auto;scrollbar-width:thin}
+.sb-split-main{display:flex;flex-direction:column;gap:var(--sb-gap);min-width:0}
+@media (max-width:1180px){
+  .sb-split{grid-template-columns:minmax(0,1fr)}
+  .sb-split-side{position:static;max-height:372px}
+}
+
+/* 整行可点：盖在一行上面的透明按钮，Tab 走得到 */
+.sb-row-hit{position:absolute;inset:0;z-index:2;border:0;padding:0;background:none;cursor:pointer}
+
+/* 详情最上面那一行：第几条、时间、上一条下一条 */
+.sb-crumb{display:flex;align-items:center;gap:12px;min-width:0;font-size:13px;color:var(--sb-ink2)}
+.sb-crumb>b{font-size:15px;color:var(--sb-ink);white-space:nowrap}
+.sb-crumb>time{font:500 12.5px/1 var(--sb-lat);letter-spacing:.05em;white-space:nowrap}
+.sb-crumb-end{display:flex;align-items:center;gap:10px;margin-left:auto}
+
+/* 引用的那句话、看图得到的那句话：挂在消息上面或下面的小字 */
+.sb-msg-quote,.sb-msg-seen{display:block;max-width:100%;margin:0 0 4px;font-size:12.5px;line-height:1.5;color:var(--sb-ink2)}
+.sb-msg-seen{margin:5px 0 0}
+.sb-msg-quote{padding-left:9px;border-left:3px solid var(--sb-line2)}
+.sb-msg.is-none p{background:none;border:1.5px dashed var(--sb-ink3);color:var(--sb-ink2)}
+
+/* 流水：从上到下一条条排的东西。回路上每一环的细节、一段段摘要都用它。
+   一条可以是 <details>，那一行标题就是 <summary>，点一下收起来 */
+.sb-flow{display:flex;flex-direction:column;min-width:0}
+.sb-flow>li{position:relative;min-width:0}
+.sb-flow summary{list-style:none;cursor:pointer}
+.sb-flow summary::-webkit-details-marker{display:none}
+.sb-flow-head{display:flex;align-items:center;gap:10px;min-width:0;min-height:32px}
+.sb-flow-head>b{font-size:14px;white-space:nowrap}
+.sb-flow-head>time,.sb-flow-meta{flex:none;font:500 12px/1 var(--sb-lat),var(--sb-font);letter-spacing:.04em;white-space:nowrap}
+.sb-flow-sum{flex:1;min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+summary.sb-flow-head::after{content:"";flex:none;width:7px;height:7px;margin:0 3px 3px 2px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);opacity:.7}
+details:not([open])>summary.sb-flow-head::after{margin-bottom:-1px;transform:rotate(-45deg)}
+.sb-flow-body{min-width:0;font-size:13.5px;line-height:1.65}
+.sb-flow-body>*+*{margin-top:8px}
+
+/* 前后消息：一行一句，正在看的那句标出来 */
+.sb-thread{display:grid;gap:2px;min-width:0;font-size:13.5px}
+.sb-thread li{display:grid;grid-template-columns:44px 88px minmax(0,1fr);gap:10px;align-items:baseline;min-width:0;padding:5px 8px}
+.sb-thread time{font:500 12px/1 var(--sb-lat);letter-spacing:.05em;color:var(--sb-ink3)}
+.sb-thread b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb-thread p{min-width:0;overflow-wrap:anywhere}
+.sb-thread li.is-hers b{color:var(--sb-her)}
+
+/* 评分：0 是没评，1 到 5。点亮到哪一颗由 starboard.js 标 is-lit */
+.sb-score{min-width:0;margin:0;padding:0;border:0}
+.sb-score legend{padding:0;font-size:12.5px;color:var(--sb-ink2)}
+.sb-score legend small{margin-left:8px;font-size:11.5px;color:var(--sb-ink3)}
+.sb-score-row{display:flex;align-items:center;gap:3px;margin-top:6px}
+.sb-score label{position:relative;display:grid;place-items:center;cursor:pointer}
+.sb-score input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
+.sb-score label>span{display:block;width:28px;height:28px;font-size:0;border-radius:4px}
+.sb-score label>span::before{content:"";display:block;width:100%;height:100%;background:var(--sb-line2);-webkit-mask:var(--sb-star-o) center/22px 22px no-repeat;mask:var(--sb-star-o) center/22px 22px no-repeat}
+.sb-score label.is-lit>span::before{background:var(--sb-accent);-webkit-mask-image:var(--sb-star);mask-image:var(--sb-star)}
+.sb-score label.is-none>span{width:auto;padding:0 9px 0 2px;font-size:12px;line-height:28px;color:var(--sb-ink3)}
+.sb-score label.is-none>span::before{display:none}
+.sb-score label.is-none.is-on>span{color:var(--sb-ink);font-weight:700}
+.sb-score input:focus-visible+span{outline:2px solid var(--sb-focus);outline-offset:1px}
+
+/* 引航者的小卡：一格一位。格子里放空状态时，空状态占满一整行 */
+.sb-minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--sb-mini,168px),1fr));gap:10px 12px;min-width:0}
+.sb-mini{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"face name" "face sub" "note note";gap:2px 10px;width:100%;min-width:0;padding:10px 12px;border:0;background:none;cursor:pointer;text-align:left}
+.sb-mini-face{grid-area:face;display:grid;place-items:center;width:38px;height:38px;font-size:17px;font-weight:700;line-height:1}
+.sb-mini>b{grid-area:name;align-self:end;min-width:0;font-size:14.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb-mini-sub{grid-area:sub;min-width:0;font:500 11px/1.25 var(--sb-lat),var(--sb-font);letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb-mini-note{grid-area:note;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;min-height:2.9em;margin-top:6px;overflow:hidden;font-size:12.5px;line-height:1.45}
+.sb-minis>.sb-empty{grid-column:1/-1}
+.sb-app.is-masked .sb-mini-face{color:transparent!important;user-select:none}
+
+/* 星图：中间是正在看的条目，周围是和它连着的条目。位置和连线由 starboard.js 算，画法在主题里。
+   --sb-map-dot 是那颗记号的大小，连线接在记号的正中。高度和 --sb-map-cy（主星离顶边多远）由脚本写上来 */
+.sb-map{position:relative;min-width:0;height:var(--sb-map-h,300px);overflow:hidden}
+.sb-map-art{position:absolute;left:0;top:0;pointer-events:none}
+.sb-map-node{--sb-map-dot:14px;position:absolute;z-index:1;transform:translate(-50%,calc(var(--sb-map-dot) / -2));display:flex;flex-direction:column;align-items:center;gap:4px;max-width:var(--sb-map-label,132px);border:0;padding:0;background:none;cursor:pointer;font-size:12.5px;line-height:1.25;white-space:nowrap}
+.sb-map-node::before{content:"";flex:none;width:var(--sb-map-dot);height:var(--sb-map-dot);background:currentColor;-webkit-mask:var(--sb-star) center/contain no-repeat;mask:var(--sb-star) center/contain no-repeat}
+.sb-map-node>span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.sb-map-node>small{font-size:10.5px;line-height:1}
+.sb-map-node.is-main{--sb-map-dot:26px;font-size:15px;font-weight:700;cursor:default}
+.sb-map-node.is-up{flex-direction:column-reverse;transform:translate(-50%,calc(-100% + var(--sb-map-dot) / 2))}
+.sb-map-node[disabled]{cursor:default}
+.sb-map-key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--sb-ink2)}
+
+/* 确认框真的弹出来的时候 */
+dialog.sb-dialog{margin:auto;color:var(--sb-ink);width:calc(100% - 32px)}
+dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
+
+/* 写了 hidden 的东西一律不显示（上面不少零件自己定了 display，会盖过浏览器默认的那条） */
+.sb-app [hidden]{display:none!important}
+
+/* ── 手机宽度 ──
+   三套外观共用的写在这里。选择器前面带 :root[data-look]，是为了压住主题文件里的写法；
+   只和某一套有关的（顶栏怎么排、贴纸怎么贴），写在那一套主题自己的「手机宽度」里。 */
+@media (max-width:560px){
+  /* 分节标题：英文小字让位，右边那句说明可以折行 */
+  :root[data-look] .sb-sec-head .sb-en{display:none}
+  :root[data-look] .sb-sec-aside{flex:0 1 auto;min-width:0;white-space:normal;text-align:right;line-height:1.35}
+  /* 四个数排成两行两列 */
+  :root[data-look] .sb-stats{flex-wrap:wrap}
+  :root[data-look] .sb-stats li{flex:1 1 40%}
+  /* 弦能：条子自己占一行 */
+  :root[data-look] .sb-meter{flex-wrap:wrap;gap:8px 14px;max-width:none}
+  :root[data-look] .sb-meter-track{flex:1 1 100%}
+  /* 一行记录拆成两行：上面是谁、几点，下面整行给那句话。设定库的条目没有「谁」，还是一行 */
+  :root[data-look] .sb-row{height:auto;min-height:var(--sb-row)}
+  :root[data-look] .sb-row:has(.sb-row-who){flex-wrap:wrap;align-content:center;gap:5px 10px;padding-top:8px;padding-bottom:8px}
+  :root[data-look] .sb-row-who{flex:1;width:auto;min-width:0}
+  :root[data-look] .sb-row-who~.sb-row-text{order:9;flex:1 0 100%}
+  /* 第几条、共几条和翻页在第一行，时间和状态在第二行 */
+  :root[data-look] .sb-crumb{flex-wrap:wrap;gap:3px 12px}
+  :root[data-look] .sb-crumb>span{white-space:nowrap}
+  :root[data-look] .sb-crumb::after{content:"";order:1;flex:0 0 100%}
+  :root[data-look] .sb-crumb>time,
+  :root[data-look] .sb-crumb>.sb-state{order:2}
+  :root[data-look] .sb-crumb-end{order:1}
+  /* 复盘表单：两排评分上下放 */
+  :root[data-look] .sb-form{grid-template-columns:minmax(0,1fr)}
+  :root[data-look] .sb-table{font-size:13px}
+  :root[data-look] .sb-table th,
+  :root[data-look] .sb-table td{padding-left:5px;padding-right:5px}
+}

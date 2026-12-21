@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" fill="none">
+  <!-- 星空板：左半边摔裂的旧平板，右边一颗星。和面板左上角的标志是同一个 -->
+  <rect width="80" height="80" rx="19" fill="#5C6C9C"/>
+  <g transform="rotate(-5 40 40)">
+    <rect x="9" y="16" width="62" height="48" rx="11" fill="#22242A" stroke="#fff" stroke-width="4"/>
+    <g transform="translate(17.6 17.1) scale(1.32)" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="1.5" y="5.5" width="31" height="23" rx="4" stroke-width="2"/>
+      <path d="M13 6.5 9 27.5" stroke-width="1.5"/>
+      <path d="M4 11h6M4 19h4M4 15h5M4 23h3" stroke-width="1.5"/>
+      <path fill="#FCE494" stroke="none" d="M21.5 10.4c.67 3.64 1.96 4.93 5.6 5.6-3.64.67-4.93 1.96-5.6 5.6-.67-3.64-1.96-4.93-5.6-5.6 3.64-.67 4.93-1.96 5.6-5.6Z"/>
+    </g>
+  </g>
+</svg>

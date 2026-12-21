@@ -1,6 +1,6 @@
 # 架构设计
 
-[项目首页](../README.md) · [安装与使用](usage.md) · [省 token 与后台核查](token-budget.md) · [回放与测评](evaluation.md) · [命名与设定隐喻](brand.md)
+[项目首页](../README.md) · [安装与使用](usage.md) · [省 token 与后台核查](token-budget.md) · [回放验收](evaluation.md) · [历轮测评](evaluations/README.md) · [命名与设定隐喻](brand.md)
 
 ## 先看一句没加 @ 的追问
 
@@ -53,13 +53,13 @@ flowchart TD
 
 ## 三态自动意图路由
 
-[router.py](../xiaohui/router.py) 负责已经决定回答的普通会话，不是每轮切换模型。管理员的 `/xh_mode` 优先。普通发言可以用「闲聊」「查设定」「认真问」指定当轮倾向。其余按卡丘实体、技术词、任务词、引用、字数和问号判断。没有实体时助手分数达到 2.2 进入 `assistant`；命中实体时通常走 `lore`，除非至少有两处技术词且分数达到 4.2。公开资料预查可以提升到助手态，接住夸奖时自动模式优先短答。
+[router.py](../xiaohui/router.py) 负责已经决定回答的普通会话，不是每轮切换模型。管理员的 `/xh_mode` 优先。普通发言可以用「闲聊」「查设定」「认真问」指定当轮倾向。其余按卡丘实体、技术词、任务词、引用、字数和问号判断。没有实体时认真分数达到 2.2 进入 `assistant`；命中实体时通常走 `lore`，除非至少有两处技术词且分数达到 4.2。公开资料预查可以提升到认真模式，接住夸奖时自动模式优先短答。
 
 | 模式 | 当轮目标 |
 |---|---|
-| `casual` | 一两句能在群里直接打出来的话。不写动作旁白，不反复请喝咖啡。聊到晚上可以顺口提观星或冰淇淋，刚用过就不再提醒。 |
-| `lore` | 认真问题用第一人称交代设定、前因后果。拿「最佳观星点」开玩笑时，查出「第二好」也不用背整篇档案。 |
-| `assistant` | 继续用星绘的语气回答实际问题。按需要说清依据、条件和建议，不套用星庇所话术。 |
+| 闲聊 `casual` | 一两句能在群里直接打出来的话。不写动作旁白，不反复请喝咖啡。聊到晚上可以顺口提观星或冰淇淋，刚用过就不再提醒。 |
+| 卡丘 `lore` | 认真问题用第一人称交代设定、前因后果。拿「最佳观星点」开玩笑时，查出「第二好」也不用背整篇档案。 |
+| 认真 `assistant` | 继续用星绘的语气回答实际问题。按需要说清依据、条件和建议，不套用星庇所话术。 |
 
 ## 提示词怎么拼
 
@@ -95,6 +95,8 @@ self.capabilities.register("match-summary", lambda s: s.text.startswith("查战�
 
 ## 运行统计与升级
 
-[星绘观测台](../views/observatory/index.html) 通过 AstrBot WebUI Bridge 请求只读 [observatory.py](../xiaohui/observatory.py)。匿名群编号按本次运行出现顺序分配。统计在内存中，每群保留 24 个小时桶、48 条固定原因记录；模型用量不含全部识图、摘要、判断、工具中间轮和主动生成。
+[星空板](../views/starboard/index.html) 通过 AstrBot WebUI Bridge 读 [panel.py](../xiaohui/panel.py)：计数来自 [observatory.py](../xiaohui/observatory.py)，群友印象和设定库直接查各自的 SQLite，都不调用模型。页面由 [design/](../design/system/README.md) 生成，不要直接改 `views/starboard/index.html`。「星空板（旧版）」只读 `observatory`。匿名群编号按本次运行出现顺序分配。统计在内存中，每群保留 24 个小时桶、48 条固定原因记录；模型用量不含全部识图、摘要、判断、工具中间轮和主动生成。
+
+按群开启审阅后，[review_hooks.py](../xiaohui/review_hooks.py) 把消息和实发回调关联到一个事件。主动、点名、续聊、旁听各自区分，草稿与最终发送分栏。各环节的耗时、Token 和故障由 [trace.py](../xiaohui/trace.py) 记在事件上，只留数字和固定的词，不留供应商的报错原文。同一条在发送前改变时撤销旧批准，已删除或过期记录不接受迟到回调。[review.py](../xiaohui/review.py) 只在 AstrBot 鉴权后的 `POST review` 上开放群级查询、评分和导出，拒绝 API Key 身份。群友印象、话题摘要和黑话走 `POST memory`，用同一套群和审阅者检查，没开审阅就不注册；成员的平台账号不出后端，页面拿到的是本次运行内有效的代号。每次读写按允许的群和审阅者检查，编辑携带版本号以避免覆盖别人的改动。单条上下文取前六条和后四条，导出不包含后续反馈。
 
 [compat.py](../xiaohui/compat.py) 兼容旧会话管理器和 4.30 的配置快照、权限与工具执行器。升级框架后先验证点名只回一次、其他人接话可撤销、图注不串人、禁用会话不调用模型。首次升级前备份配置与插件运行数据；`member_facts` 和 `group_glossary` 自动增表，不需要重建卡丘库。

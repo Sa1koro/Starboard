@@ -449,13 +449,19 @@ class PrefetchTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 self.event.get_extra("_xh_search_source"), "web_search_tavily"
             )
+            self.assertEqual(
+                self.event.get_extra("_xh_search_tried"),
+                (("anysearch_search", "quota"),) if len(expected) == 2 else None,
+            )
         self.assertEqual(self.stats["attempts"], 2)
         asked.clear()
         note = await self.run_prefetch(
             runner=runner, sources=["anysearch_search"], resting=resting
         )
         self.assertFalse(asked)
-        self.assertIn("免费额度已用完", note)
+        self.assertEqual(self.event.get_extra("_xh_search_reason"), "quota")
+        self.assertIn("未能核实", note)
+        self.assertNotIn("免费额度", note)
         resting["anysearch_search"] = (0, "quota")
         await self.run_prefetch(
             runner=runner, sources=["anysearch_search"], resting=resting
