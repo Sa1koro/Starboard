@@ -30,6 +30,7 @@ FILES = (
     "xiaohui/lore_db.py",
     "xiaohui/memory.py",
     "xiaohui/observatory.py",
+    "xiaohui/trace.py",
     "xiaohui/participation.py",
     "xiaohui/passive.py",
     "xiaohui/pictures.py",

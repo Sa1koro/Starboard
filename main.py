@@ -56,6 +56,7 @@ from .xiaohui.router import (
     sanitize_casual_reply,
 )
 from .xiaohui.status import DETAIL_WORDS, Reading, Source, render
+from .xiaohui.trace import elapsed, mark
 from .xiaohui.vision import VisionBridge
 
 JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
@@ -635,6 +636,7 @@ class XiaohuiCorePlugin(Star):
         search_instruction = ""
         if plan is not None:
             event.set_extra("_xh_evidence", plan.kind)
+            asked = time.monotonic()
             search_instruction = await prepare_search(
                 self.context,
                 event,
@@ -644,6 +646,8 @@ class XiaohuiCorePlugin(Star):
                 sources=self._get("search_sources", list(SOURCES)),
                 resting=self.search_resting,
             )
+            if plan.kind == WEB:
+                mark(event, "search", elapsed(asked))
             if plan.kind == WEB and is_group:
                 self.metrics.record(
                     umo, "search", event.get_extra("_xh_search_reason", "miss")

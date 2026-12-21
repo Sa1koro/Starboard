@@ -350,6 +350,73 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         web.request.username='api_key:untrusted'
         self.assertFalse((await self.app.review_api())['ok'])
 
+    async def test_review_keeps_time_and_tokens_of_each_step(self):
+        from dataclasses import replace
+
+        await self.app.terminate()
+        self.cfg.update(
+            enable_review=True, review_groups=["room"], reviewers=["owner"],
+            allow_independent_chime=True, planner_mode="llm", planner_provider_id="tiny",
+        )
+        self.app = type(self.app)(self.ctx, self.cfg)
+        self.addAsyncCleanup(self.app.terminate)
+        store = self.app.journal.store
+
+        def detail(text):
+            room = store.handle("owner", {"action": "groups"})["groups"][0]["id"]
+            row = store.handle("owner", {"action": "list", "group": room, "q": text})["items"][0]
+            return store.handle("owner", {"action": "detail", "group": room, "id": row["id"]})["item"]
+
+        async def candidate(text, mid):
+            e = self.ev(text, mid=mid)
+            await self.receive(e)
+            e.set_extra("_xh_decision", replace(e.get_extra("_xh_decision"), delay=0.001, score=0.99, busy=False))
+            return e, [said async for said in self.app.maybe_join(e)]
+
+        # A planner that fails: the kind of failure is kept, its message is not.
+        self.ctx.llm_generate.side_effect = RuntimeError(
+            "Error code: 429 - insufficient_quota for sk-abcdef123456 at https://host.example/v1"
+        )
+        _, said = await candidate("这张风景图在哪里拍的", "one")
+        self.assertFalse(said)
+        item = detail("风景图")
+        self.assertEqual(item["decision"]["未发原因"], "判断失败")
+        self.assertEqual(item["trace"]["planner"]["fault"], "额度用完")
+        self.assertEqual(set(item["trace"]), {"views", "planner"})
+        for secret in ("abcdef", "host.example", "insufficient"):
+            self.assertNotIn(secret, str(item))
+
+        # She waits, the planner agrees, she drafts and speaks.
+        async def answer(**kw):
+            planner = kw["chat_provider_id"] == "tiny"
+            usage = NS(input_other=300 if planner else 900, input_cached=0, output=2 if planner else 30)
+            return NS(completion_text="help" if planner else "山顶那边日出好看呀。", usage=usage)
+
+        self.ctx.llm_generate.side_effect = answer
+        e, said = await candidate("有人知道这座山几点开放吗", "two")
+        self.assertEqual(len(said), 1, e.extra)
+        e.result = NS(chain=[self.comp.Plain(text=said[0])], is_llm_result=lambda: False)
+        await self.app.remember_speech(e)
+        item = detail("几点开放")
+        self.assertEqual(item["kind"], "chime")
+        self.assertEqual(set(item["trace"]), {"views", "planner", "requests", "posted"})
+        self.assertEqual(item["trace"]["planner"]["tokens"], 302)
+        self.assertEqual(item["trace"]["requests"]["tokens"], 930)
+        self.assertNotIn("[隐去]", item["prompt_version"])
+
+        # Someone calls her: the answer and its delivery are timed, waiting is not.
+        ask = self.ev("星绘技能怎么用", direct=True, mid="ask")
+        await self.receive(ask)
+        req = ask.request_llm(prompt=ask.message_str, conversation=NS(cid="test"))
+        await self.app.on_llm_request(ask, req)
+        usage = NS(input_other=100, input_cached=5000, output=40)
+        await self.app.on_llm_response(ask, NS(completion_text="这是回答", usage=usage))
+        ask.result = NS(chain=[self.comp.Plain(text="这是回答")], is_llm_result=lambda: True)
+        await self.app.remember_speech(ask)
+        item = detail("技能怎么用")
+        self.assertEqual(set(item["trace"]), {"requests", "send"})
+        self.assertEqual(item["trace"]["requests"]["tokens"], 5140)
+
     async def test_planner_superseded_and_late_image(self):
         from dataclasses import replace
 

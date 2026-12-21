@@ -9,6 +9,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 
 from .attention import semantic_text
+from .trace import blame, cost, elapsed
 
 ANGLES = {
     "pass": "旁听。大家在彼此接话、话题已收尾，或暂时没什么想说的。",
@@ -30,6 +31,10 @@ FOLLOW_OPTIONS = {
 class Verdict:
     action: str
     reason: str = ""
+    # For the review record. No ms means no call was made.
+    ms: int | None = None
+    tokens: int = 0
+    fault: str = ""
 
 
 def bounded_rate(value) -> float:
@@ -78,19 +83,28 @@ class Planner:
         self.active.add(umo)
         self.metrics.record(umo, "planner", self.mode)
         options = FOLLOW_OPTIONS if followup else ANGLES
+        answer = []
+
+        def done(action, reason="", fault=""):
+            spent = cost(answer[0]) if answer else 0
+            return Verdict(action, reason, elapsed(now), spent, fault)
+
         try:
-            action = await asyncio.wait_for(self._request(state, options), self.timeout)
+            action = await asyncio.wait_for(
+                self._request(state, options, answer), self.timeout
+            )
             if not isinstance(action, str) or action not in options:
-                return Verdict("pass", "invalid")
-            return Verdict(action)
+                return done("pass", "invalid")
+            return done(action)
         except asyncio.TimeoutError:
-            return Verdict("pass", "timeout")
-        except Exception:  # Never retry a failed judgment on another model.
-            return Verdict("pass", "planner_error")
+            return done("pass", "timeout")
+        except Exception as exc:  # noqa: BLE001 - never retry on another model.
+            return done("pass", "planner_error", blame(exc))
         finally:
             self.active.discard(umo)
 
-    async def _request(self, state, options):
+    async def _request(self, state, options, answer):
+        """Return the choice. The raw response goes into `answer`, for its token count."""
         question = (
             "判断最后一句是否在和小绘继续对话。"
             if options is FOLLOW_OPTIONS
@@ -104,6 +118,7 @@ class Planner:
                 state=state,
                 provider_id=self.provider,
             )
+            answer.append(result)
             return result.choice
         res = await self.context.llm_generate(
             chat_provider_id=self.provider,
@@ -114,10 +129,11 @@ class Planner:
             contexts=[],
             persist=False,
         )
-        answer = (res.completion_text or "").strip().lower()
-        if answer.startswith("{"):
-            return json.loads(answer).get("action")
-        return answer.strip('"`')
+        answer.append(res)
+        said = (res.completion_text or "").strip().lower()
+        if said.startswith("{"):
+            return json.loads(said).get("action")
+        return said.strip('"`')
 
     @staticmethod
     def default_action(candidate):

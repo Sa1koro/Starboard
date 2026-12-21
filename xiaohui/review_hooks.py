@@ -9,15 +9,30 @@ import sqlite3
 import time
 
 from .observatory import REASON, VERSION
+from .retrieval import source_label
 from .review import ReviewStore
+from .status import RESTING
+from .trace import KEY as _TRACE
+from .trace import cost, elapsed, mark
 
 log = logging.getLogger(__name__)
 _KEY = "_starboard_review_row"
+_ASKED, _READY = "_xh_asked", "_xh_ready"  # when the model was asked, when the text was ready
 
 
 def _fingerprint(*parts):
     payload = "\n".join(str(s or "") for s in parts)
     return VERSION + " · " + hashlib.sha256(payload.encode("utf8")).hexdigest()[:12]
+
+
+def _lookup_note(event, source):
+    """Which sources refused before one answered, e.g. "Tavily 被限流，换到必应"."""
+    tried = event.get_extra("_xh_search_tried", ()) or ()
+    failed = "；".join(
+        source_label(name) + " " + (RESTING.get(why) or REASON.get(why, "没有结果"))
+        for name, why in tried
+    )
+    return failed + ("，换到" + source_label(source) if failed and source else "")
 
 
 class Journal:
@@ -138,6 +153,9 @@ class Journal:
                 "prompt_version": VERSION,
             }
             if has_image:
+                received = event.get_extra("_xh_received", None)
+                if received is not None:  # From the message to its caption.
+                    mark(event, "vision", elapsed(received))
                 state["vision_model"] = (
                     config.get("provider_ltm_settings", {}).get(
                         "image_caption_provider_id"
@@ -155,7 +173,7 @@ class Journal:
         row = event.get_extra(_KEY, None)
         if not row or row.get("reply"):
             return
-        row.update(updates)
+        row.update(updates, trace=event.get_extra(_TRACE, None) or {})
         await asyncio.to_thread(self._persist, row)
 
     def _persist(self, row):
@@ -188,6 +206,8 @@ class Journal:
         if reason:
             row["decision"]["未发原因"] = REASON.get(reason, reason)
         cancelled = bool(gate and gate.is_set() and not text)
+        if text:
+            event.set_extra(_READY, time.monotonic())
         await self.write(
             event,
             stage="已起草" if text else "已撤销" if cancelled else "未发出",
@@ -214,6 +234,9 @@ class Journal:
         source = event.get_extra("_xh_search_source", "")
         if caption:
             row["caption"] = caption
+        trace = event.get_extra(_TRACE, None) or {}
+        if "search" in trace:
+            trace["search"]["note"] = _lookup_note(event, source)
         evidence = event.get_extra("_xh_evidence", "")
         if evidence:
             info["取证路径"] = evidence
@@ -233,10 +256,13 @@ class Journal:
                 search,
             ),
             search=" · ".join(
-                str(s) for s in [source, REASON.get(result, result)] if s
+                str(s)
+                for s in [source and source_label(source), REASON.get(result, result)]
+                if s
             ),
             evidence=search or "",
         )
+        event.set_extra(_ASKED, time.monotonic())
 
     async def response(self, event, resp):
         if not self.enabled or getattr(resp, "is_chunk", False):
@@ -258,6 +284,10 @@ class Journal:
             ]:
                 row["decision"][name] = getattr(usage, key, 0) or 0
         row["decision"]["设定工具请求"] = event.get_extra("_xh_lore_searches", 0)
+        asked = event.get_extra(_ASKED, None)
+        if asked is not None:  # The whole turn, lookups by the model included.
+            mark(event, "requests", elapsed(asked), tokens=cost(resp))
+        event.set_extra(_READY, time.monotonic())
         await self.write(
             event, stage="已生成", draft=getattr(resp, "completion_text", "") or ""
         )
@@ -268,5 +298,13 @@ class Journal:
         row = event.get_extra(_KEY, None)
         if not row or row.get("reply"):
             return
-        row.update(kind=kind, reply=text, stage="流式完成" if streaming else "已发送")
+        ready = event.get_extra(_READY, None)
+        if ready is not None:
+            mark(event, "posted" if kind == "chime" else "send", elapsed(ready))
+        row.update(
+            kind=kind,
+            reply=text,
+            stage="流式完成" if streaming else "已发送",
+            trace=event.get_extra(_TRACE, None) or {},
+        )
         self._persist(row)

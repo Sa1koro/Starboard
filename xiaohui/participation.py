@@ -27,6 +27,20 @@ from .social import (
     compact,
     topic,
 )
+from .trace import blame, cost, elapsed, mark
+
+
+def _judged(event, verdict, note=""):
+    """Keep the planner's time and tokens for the review record, if it was asked at all."""
+    if verdict.ms is not None:
+        mark(
+            event,
+            "planner",
+            verdict.ms,
+            tokens=verdict.tokens,
+            note=note,
+            fault=verdict.fault,
+        )
 
 
 class Participation:
@@ -396,6 +410,7 @@ class Participation:
             verdict = await self.planner.choose(
                 umo, state, followup=True, default="pass"
             )
+            _judged(event, verdict)
             if verdict.action != "continue":
                 self.metrics.record(umo, "skipped", verdict.reason or "pass")
                 return None
@@ -470,12 +485,16 @@ class Participation:
             return ""
 
         async def interrupted(seconds):
+            began = time.monotonic()
             try:
                 await asyncio.wait_for(gate.wait(), timeout=seconds)
                 return True
             except asyncio.TimeoutError:
                 return gate.is_set() or not await self.allowed(event)
+            finally:
+                mark(event, "views", elapsed(began), add=True)
 
+        drafting = None
         try:
             pid = str(self.cfg.get("chime_provider_id", "") or "").strip()
             if not pid:
@@ -505,6 +524,7 @@ class Participation:
             verdict = await self.planner.choose(
                 umo, scene + "\n" + prompt, default=self.planner.default_action(d)
             )
+            _judged(event, verdict, "再等一等" if verdict.action == "wait" else "")
             if gate.is_set():
                 return ""
             if verdict.action == "pass":
@@ -542,6 +562,7 @@ class Participation:
             event.set_extra("_xh_review_prompt", prompt)
             event.set_extra("_xh_review_system", system)
             event.set_extra("_xh_review_angle", angle)
+            drafting = time.monotonic()
             result = await asyncio.wait_for(
                 self.context.llm_generate(
                     chat_provider_id=pid,
@@ -552,6 +573,8 @@ class Participation:
                 ),
                 timeout=28,
             )
+            mark(event, "requests", elapsed(drafting), tokens=cost(result))
+            drafting = None
             draft = result.completion_text or ""
             event.set_extra("_xh_review_draft", draft)
             if not await self.allowed(event) or gate.is_set():
@@ -570,6 +593,8 @@ class Participation:
             return accept_chime(text, d.allow_joke) or skip("skip")
         except Exception as exc:  # noqa: BLE001 - optional drafts fail closed.
             logger.warning(f"[XiaohuiCore] Optional reply failed: {type(exc).__name__}")
+            if drafting is not None:
+                mark(event, "requests", elapsed(drafting), fault=blame(exc))
             return skip("timeout" if isinstance(exc, asyncio.TimeoutError) else "error")
         finally:
             if self.pending.get(umo) is gate:

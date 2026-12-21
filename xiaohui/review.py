@@ -10,14 +10,20 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from .trace import tidy
+
 # Keep text for a human to read. Do not retain links with signatures, attachments,
 # raw provider bodies, tool results, credentials or model reasoning.
-_PRIVATE = re.compile(
+_SECRET = (
     r"(?i)(?:(?:api[_ -]?key|authorization|cookie|password|(?:access[_ -]?|refresh[_ -]?)?token|bearer|secret)|密码|口令|验证码|密钥)\s*[\"']?\s*[:：= ]\s*[^\r\n]+"
     r"|(?:https?://|file:///|base64://|data:(?:image|audio|video)/)\S+"
     r"|(?:sk-|AQ\.|AIza|gh[pousr]_|github_pat_|eyJ)[\w.+/=-]{6,}"
-    r"|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\d{7,}|[A-Za-z0-9+/_=-]{48,}"
+    r"|[\w.+-]+@[\w.-]+\.[a-z]{2,}"
 )
+_PRIVATE = re.compile(_SECRET + r"|\d{7,}|[A-Za-z0-9+/_=-]{48,}")
+# Names the plugin or the dashboard gave: prompt versions and model ids. A run of digits
+# there is a hash or a release date, not an account, and a slash only separates parts.
+_PRIVATE_NAME = re.compile(_SECRET + r"|[A-Za-z0-9+_=-]{48,}")
 _FIELDS = (
     "id,at,nickname,text,kind,reason,stage,mode,model,reply,caption,"
     "decision_score,reply_score,preferred,note,approved,revision"
@@ -34,6 +40,15 @@ def scrub(value, limit=1600):
     if not isinstance(value, str):
         return ""
     return _PRIVATE.sub("[隐去]", value[: limit * 2].replace("\x00", "")).strip()[
+        :limit
+    ]
+
+
+def scrub_name(value, limit=120):
+    """Redact a model id or version label without mistaking its digits for an account."""
+    if not isinstance(value, str):
+        return ""
+    return _PRIVATE_NAME.sub("[隐去]", value[: limit * 2].replace("\x00", "")).strip()[
         :limit
     ]
 
@@ -151,12 +166,13 @@ class ReviewStore:
                 for k, size in (
                     ("quote", 600),
                     ("draft", 2200),
-                    ("vision_model", 120),
                     ("search", 120),
-                    ("prompt_version", 96),
                     ("evidence", 2400),
                 )
             }
+            details["vision_model"] = scrub_name(state.get("vision_model"))
+            details["prompt_version"] = scrub_name(state.get("prompt_version"), 96)
+            details["trace"] = tidy(state.get("trace"))
             details["decision"] = {
                 k: scrub(v, 180) if isinstance(v, str) else v
                 for k, v in state.get("decision", {}).items()
@@ -169,7 +185,7 @@ class ReviewStore:
                 state["stage"],
                 state["reason"],
                 state.get("mode", ""),
-                scrub(state.get("model"), 120),
+                scrub_name(state.get("model")),
                 scrub(state.get("caption"), 1800),
                 scrub(state.get("reply"), 6000),
                 json.dumps(details, ensure_ascii=False),

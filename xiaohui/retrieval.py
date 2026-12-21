@@ -781,6 +781,8 @@ async def _prefetch(context, event, tools, query, stats, runner, order, resting)
         if reason in REST_SECONDS:
             resting[tool.name] = (time.monotonic() + REST_SECONDS[reason], reason)
         reasons.append(reason)
+        tried = _extra(event, "_xh_search_tried") or ()
+        _set(event, "_xh_search_tried", (*tried, (tool.name, reason)))
     # "Nothing relevant" says more about the question than another source's outage.
     return "", next((r for r in reasons if r in ("irrelevant", "empty")), reasons[-1])
 
