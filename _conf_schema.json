@@ -110,6 +110,26 @@
     "description": "每条消息最多检索卡丘设定几次（至少 1）。用完后提示模型直接用已有内容回答。",
     "type": "int", "default": 3
   },
+  "enable_review": {
+    "description": "在星空板审阅群消息、图注、决策和实际回复。仅记录下方指定群，开启前请告知群友并取得同意。",
+    "type": "bool", "default": false
+  },
+  "review_groups": {
+    "description": "审阅范围。逐项填群号或完整群会话标识，空列表不记录任何群。多平台群号相同时请用完整标识。",
+    "type": "list", "default": []
+  },
+  "reviewers": {
+    "description": "允许查看、评阅和导出的 AstrBot 后台登录用户名。留空允许所有已登录后台用户，不支持 API Key 身份。共享后台建议明确填写。",
+    "type": "list", "default": []
+  },
+  "review_retention_days": {
+    "description": "审阅记录保留天数，1–90 天。评分和示范随原记录过期，请及时导出。",
+    "type": "int", "default": 14
+  },
+  "review_max_events": {
+    "description": "每个群保留的审阅记录上限，100–50000 条。超出后删除最早的记录。",
+    "type": "int", "default": 5000
+  },
   "enable_group_memory": {
     "description": "启用三层群聊滚动话题摘要与群友印象档案引擎",
     "type": "bool",

@@ -44,6 +44,7 @@ from .xiaohui.retrieval import (
     prepare_search,
     source_label,
 )
+from .xiaohui.review_hooks import Journal
 from .xiaohui.router import (
     MODE_ASSISTANT,
     MODE_CASUAL,
@@ -135,6 +136,7 @@ class XiaohuiCorePlugin(Star):
         self.memory = GroupMemoryStore(self.data_dir / "xiaohui_memory.sqlite3")
 
         self.metrics = Observatory()
+        self.journal = Journal(context, self.data_dir, self.cfg, self.memory)
         self.capabilities = Capabilities()
         self.social = Participation(context, self.cfg, self.metrics, self._glossary)
         self.mode_overrides: dict[str, str] = {}
@@ -165,6 +167,10 @@ class XiaohuiCorePlugin(Star):
                 ["GET"],
                 "星空板读数",
             )
+            if self.journal.enabled:
+                context.register_web_api(
+                    f"/{PLUGIN}/review", self.review_api, ["POST"], "星空板群聊审阅"
+                )
         logger.info(
             f"[XiaohuiCore] Initialized {VERSION}: lore_chunks={self.lore_db.chunk_count}"
         )
@@ -173,7 +179,10 @@ class XiaohuiCorePlugin(Star):
         """Expose only bounded, anonymous counters through the authenticated WebUI."""
         from astrbot.api.web import json_response
 
-        return json_response(self.metrics.snapshot(self))
+        return json_response({**self.metrics.snapshot(self), "review_enabled": self.journal.enabled})
+
+    async def review_api(self):
+        return await self.journal.api()
 
     def _glossary(self, umo, text):
         if self._get("enable_group_memory", True) and self._get("learn_glossary", True):
@@ -221,7 +230,9 @@ class XiaohuiCorePlugin(Star):
         if event.get_extra("_xh_previous", None):
             try:
                 request = await self.social.request_followup(event)
-                if request is not None:
+                if request is None:
+                    await self.journal.write(event, kind="silent", stage="旁听", reason="未接续上轮")
+                else:
                     logger.info("[XiaohuiCore] Same-speaker follow-up accepted")
                     yield request
                     # Native streaming clears the final result on generator return.
@@ -230,6 +241,7 @@ class XiaohuiCorePlugin(Star):
                 self.social.finish_followup(event)
             return
         text = await self.social.reply(event)
+        await self.journal.optional(event, text)
         if text:
             event.set_extra("_xh_optional_text", text)
             yield event.plain_result(text)
@@ -272,12 +284,15 @@ class XiaohuiCorePlugin(Star):
                     "followups" if event.get_extra("_xh_previous", None) else "direct",
                 )
                 self.social.delivered(event, text)
+                kind = "followup" if event.get_extra("_xh_previous", None) else "direct"
+                self.journal.sent(event, kind, text, streaming)
                 event.set_extra("_xh_delivered", True)
             self.vision.remember_reply(event, text)
             if self._get("enable_anysearch", False):
                 self.search.remember(event, text)
         elif decision and event.get_extra("_xh_optional_text", None):
             event.set_extra("_xh_optional_text", None)
+            self.journal.sent(event, "direct" if decision.action == "summon" else "chime", text)
             if decision.action == "summon":
                 self.metrics.record(umo, "greetings")
                 self.social.delivered(event, text)
@@ -308,6 +323,7 @@ class XiaohuiCorePlugin(Star):
             for c in (getattr(reply, "chain", None) or [])
             if isinstance(c, Comp.Image)
         ]
+        caption = ""
         if images or quoted_images:
             caption = await self.vision.observe(
                 event, event.get_extra("_xh_received", time.monotonic())
@@ -316,8 +332,16 @@ class XiaohuiCorePlugin(Star):
                 self._prune_pictures()
             if images:
                 self.social.observe_image(event, caption)
-            if images and caption:
-                text = text.replace("[图片]", f"[Image: {caption}]", 1)
+        if self.journal.enabled:
+            authored = " ".join(c.text for c in event.get_messages() if isinstance(c, Comp.Plain)).strip()
+            if shared and shared not in authored:
+                authored = (authored + " " + shared).strip()
+            await self.journal.observe(
+                event, authored or ("[图片]" if images else ""), _extract_quoted_text(event),
+                caption, bool(images or quoted_images),
+            )
+        if images and caption:
+            text = text.replace("[图片]", f"[Image: {caption}]", 1)
 
         if not text or not self._get("enable_group_memory", True):
             return
@@ -604,6 +628,7 @@ class XiaohuiCorePlugin(Star):
             )
         if mode is None:
             attach_guidance(req, picture.note if picture else "")
+            await self.journal.request(event, req, mode, caption, "", "")
             adapt_temporary_parts(req)
             return
 
@@ -688,6 +713,7 @@ class XiaohuiCorePlugin(Star):
         attach_guidance(
             req, picture.note if picture else "", directive, search_instruction
         )
+        await self.journal.request(event, req, mode, caption, directive, search_instruction)
         adapt_temporary_parts(req)
 
     @filter.on_llm_response()
@@ -695,6 +721,7 @@ class XiaohuiCorePlugin(Star):
         """Sanitize casual replies before persistence so history never accumulates stage-direction slop."""
         mode = event.get_extra("_xiaohui_turn_mode", None)
         usage = getattr(resp, "usage", None)
+        await self.journal.response(event, resp)
         if mode and usage and not getattr(resp, "is_chunk", False):
             stats = self.reply_usage[event.unified_msg_origin]
             stats["responses"] += 1

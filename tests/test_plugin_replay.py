@@ -300,6 +300,56 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(e.unified_msg_origin, str(snapshot))
         self.assertFalse(self.app.social.windows)
 
+    async def test_review_tracks_drafts_delivery_and_isolates_private_data(self):
+        from dataclasses import replace
+        await self.app.terminate()
+        self.cfg.update(enable_review=True, review_groups=['room'], reviewers=['owner'],allow_independent_chime=True)
+        self.app = type(self.app)(self.ctx,self.cfg)
+        self.addAsyncCleanup(self.app.terminate)
+        store=self.app.journal.store
+        self.assertTrue(store.enabled)
+        web=sys.modules['astrbot.api.web']
+        web.json_response=lambda body, **kw:body
+        web.request=NS(username='owner',body=AsyncMock(return_value=b'{}'),json=AsyncMock(return_value={'action':'groups'}))
+        await self.receive(self.ev('/private'))
+        await self.receive(self.ev('bot echo',sender='bot'))
+        self.assertEqual((await self.app.review_api())['groups'],[])
+        e=self.ev('这张风景图在哪里拍的',mid='sample')
+        await self.receive(e)
+        e.set_extra('_xh_decision',replace(e.get_extra('_xh_decision'),delay=0.001))
+        output=[text async for text in self.app.maybe_join(e)]
+        grp=(await self.app.review_api())['groups'][0]['id']
+        def query(action,**extra):
+            data=store.handle('owner',dict(action=action,group=grp,**extra))
+            self.assertTrue(data['ok'],data)
+            return data
+        row=query('list')['items'][0]
+        self.assertEqual(row['reply'],'')
+        detail=query('detail',id=row['id'])['item']
+        self.assertEqual(detail['model'],'draft')
+        self.assertIn('风景图',detail['evidence'])
+        self.assertEqual(detail['draft'],output[0])
+        self.assertIn('候选得分',detail['decision'])
+        e.result=NS(chain=[self.comp.Plain(text=output[0])],is_llm_result=lambda:False)
+        await self.app.remember_speech(e)
+        await self.app.remember_speech(e)
+        self.assertEqual(query('list',kind='chime')['total'],1)
+        ask=self.ev('星绘技能怎么用',direct=True,mid='ask')
+        await self.receive(ask)
+        req=ask.request_llm(prompt=ask.message_str,conversation=NS(cid='test'))
+        await self.app.on_llm_request(ask,req)
+        await self.app.on_llm_response(ask,NS(completion_text='这是回答',raw_completion=NS(model='exact'),reasoning_content='do-not-log'))
+        ask.result=NS(chain=[self.comp.Plain(text='最终回答')],is_llm_result=lambda:True)
+        await self.app.remember_speech(ask)
+        final=query('list',kind='direct')['items'][0]
+        self.assertEqual((final['model'],final['reply']),('exact','最终回答'))
+        self.assertNotIn('do-not-log',str(query('detail',id=final['id'])))
+        public=await self.app.get_observatory()
+        self.assertTrue(public['review_enabled'])
+        self.assertNotIn('风景图',str(public))
+        web.request.username='api_key:untrusted'
+        self.assertFalse((await self.app.review_api())['ok'])
+
     async def test_planner_superseded_and_late_image(self):
         from dataclasses import replace
 

@@ -1,3 +1,5 @@
+import { createReview } from "./review.js";
+
 const byId = (id) => document.getElementById(id);
 const picker = byId("group");
 const refreshButton = byId("refresh");
@@ -8,6 +10,11 @@ const dateFormat = new Intl.DateTimeFormat("zh-CN", {
   month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
 });
 const time = (at) => Number.isFinite(at) ? dateFormat.format(at * 1000) : "—";
+const review = createReview({ element, time, number });
+const overviewTab = byId("overview-tab");
+const reviewTab = byId("review-tab");
+const reviewPage = byId("review");
+let reviewEnabled;
 let groups = [];
 
 function element(tag, text, className) {
@@ -34,12 +41,12 @@ function fields(id, entries) {
 
 function showSettings({ version, uptime_s, now, settings = {} }) {
   byId("snapshot").textContent = `${version ?? ""} · 已运行 ${uptime(uptime_s ?? 0)} · ${time(now)} 更新`;
-  const modes = { local: "本地规则", llm: "LLM 规划", decision: "决策模式" };
+  const modes = { local: "本地判断", llm: "轻量模型", decision: "判断提供商" };
   const state = (on) => on ? "开启" : "关闭";
   const available = settings.search_sources?.join("、") || "没有可用的搜索工具";
   fields("settings", [
-    ["当前模式", modes[settings.planner_mode] ?? "—"],
-    ["规划器", settings.planner_ready ? "就绪" : "未就绪", settings.planner_mode !== "local" && !settings.planner_ready],
+    ["判断方式", modes[settings.planner_mode] ?? "—"],
+    ["判断模型", settings.planner_ready ? "就绪" : "未就绪", settings.planner_mode !== "local" && !settings.planner_ready],
     ["察言观色", state(settings.smart_participation)],
     ["仅用图注", state(settings.caption_only)],
     ["联网检索", `${state(settings.search_enabled)} · ${available}`, settings.search_enabled && !settings.search_available],
@@ -113,7 +120,7 @@ function showTrend(selection) {
   }
   const axis = element("div", null, "axis");
   const chart = element("div", null, "chart");
-  const series = { observed: "观测", posted: "送达" };
+  const series = { observed: "听到", posted: "主动开口" };
   const peaks = {};
   for (const [key, label] of Object.entries(series)) {
     peaks[key] = Math.max(...hours.map((h) => h[key]));
@@ -127,7 +134,7 @@ function showTrend(selection) {
   hours.forEach((hour, index) => {
     const column = element("button");
     column.type = "button";
-    column.title = `${time(hour.at).slice(0, -3)} · 观测 ${number(hour.observed)} · 送达 ${number(hour.posted)}`;
+    column.title = `${time(hour.at).slice(0, -3)} · 听到 ${number(hour.observed)} · 主动开口 ${number(hour.posted)}`;
     column.setAttribute("aria-label", column.title);
     column.setAttribute("aria-pressed", "false");
     for (const key of Object.keys(series)) {
@@ -161,9 +168,9 @@ function renderSelection() {
   for (const key of ["observed", "views", "planner", "requests", "posted"]) {
     byId(key).textContent = number(counts[key]);
   }
-  metrics("other", counts, { direct: "直接对话", followups: "免 @ 续聊", greetings: "本地问候" });
-  metrics("modes", sum(selection, "modes"), { casual: "日常", lore: "卡丘设定", assistant: "助手" });
-  metrics("outcomes", counts, { muted: "静默", cancelled: "取消", skipped: "跳过", repeat: "重复" });
+  metrics("other", counts, { direct: "点名", followups: "续聊", greetings: "问候" });
+  metrics("modes", sum(selection, "modes"), { casual: "闲聊", lore: "卡丘", assistant: "认真" });
+  metrics("outcomes", counts, { muted: "静默", cancelled: "撤销", skipped: "旁听", repeat: "去重" });
   metrics("digest", counts, { digest_ok: "成功", digest_failed: "失败" });
   const tokens = sum(selection, "tokens");
   const cached = tokens.input_cached ?? 0;
@@ -205,19 +212,30 @@ function showSnapshot(data) {
   picker.replaceChildren(all, ...groups.map((group) => element("option", group.label)));
   picker.value = groups.some((g) => g.label === previous) ? previous : "";
   showSettings(data);
-  byId("overview").hidden = false;
   byId("empty").hidden = groups.length > 0;
-  byId("participation").hidden = byId("dashboard").hidden = !groups.length;
+  byId("participation").hidden = !groups.length;
   if (groups.length) renderSelection();
+  reviewEnabled = data.review_enabled === true;
+  showPage(!reviewPage.hidden);
+}
+
+function showPage(reading) {
+  overviewTab.setAttribute("aria-pressed", String(!reading));
+  reviewTab.setAttribute("aria-pressed", String(reading));
+  byId("overview").hidden = picker.hidden = byId("snapshot").hidden = reading;
+  byId("dashboard").hidden = reading || !groups.length;
+  reviewPage.hidden = byId("review-meta").hidden = !reading;
+  if (reading) review.open(reviewEnabled);
 }
 
 async function refresh() {
-  picker.disabled = refreshButton.disabled = true;
+  if (!reviewPage.hidden && !await review.leave()) return;
+  picker.disabled = refreshButton.disabled = reviewTab.disabled = true;
   notice.hidden = false;
   notice.className = "";
   notice.textContent = "正在读取观测数据…";
   const bridge = window.AstrBotPluginView;
-  let message = "未连接 AstrBot。请从 WebUI 的「扩展功能」打开星绘观测台。";
+  let message = "未连接 AstrBot。请从 WebUI 的「扩展功能」打开星空板。";
   try {
     await bridge.ready();
     message = "读取失败。请检查 Starboard 插件是否启用，然后点击「刷新」重试。";
@@ -229,14 +247,22 @@ async function refresh() {
     showSnapshot(data);
     notice.hidden = true;
   } catch {
+    if (!reviewPage.hidden) showPage(false);
     notice.className = "warning";
     notice.textContent = message + (byId("overview").hidden ? "" : " 当前显示上次成功读取的数据。");
   } finally {
     picker.disabled = !groups.length;
+    reviewTab.disabled = reviewEnabled === undefined;
     refreshButton.disabled = false;
   }
 }
 
+reviewTab.addEventListener("click", () => {
+  if (reviewPage.hidden) showPage(true);
+});
+overviewTab.addEventListener("click", async () => {
+  if (!reviewPage.hidden && await review.leave()) showPage(false);
+});
 picker.addEventListener("change", renderSelection);
 refreshButton.addEventListener("click", refresh);
 refresh();

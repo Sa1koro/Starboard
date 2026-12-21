@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Starboard · 星绘观测台</title>
+    <title>Starboard 星空板</title>
     <link rel="stylesheet" href="./style.css">
     <script type="module" src="./app.js"></script>
   </head>
@@ -12,13 +12,15 @@
       <header class="masthead">
         <img src="./icon.svg" width="56" height="56" alt="">
         <div class="identity">
-          <h1>Starboard <span>·</span> 星绘观测台</h1>
+          <h1>Starboard <span>·</span> 星空板</h1>
           <p id="snapshot" aria-live="polite"></p>
+          <p id="review-meta" class="muted" hidden></p>
         </div>
         <div class="controls">
           <select id="group" aria-label="选择观测群聊" disabled>
             <option value="">全部群聊</option>
           </select>
+          <select id="review-group" aria-label="选择审阅群聊" hidden></select>
           <button id="refresh" type="button" disabled>
             <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M17 8a7.2 7.2 0 1 0-.7 5.6M17 3v5h-5"/>
@@ -27,6 +29,16 @@
         </div>
       </header>
 
+      <nav class="board-nav" aria-label="星空板">
+        <button type="button" id="overview-tab" aria-pressed="true" aria-controls="overview dashboard">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 16V9m7 7V4m7 12v-5"/></svg>
+          运行概览
+        </button>
+        <button type="button" id="review-tab" aria-pressed="false" aria-controls="review" disabled>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H9l-5 3v-3.2A3 3 0 0 1 2 12V6a3 3 0 0 1 3-3Z"/><path d="m7 9 2 2 4-4"/></svg>
+          群聊审阅
+        </button>
+      </nav>
       <p id="notice" role="status">正在读取观测数据…</p>
       <section id="overview" class="panel" aria-label="运行概览" hidden>
         <dl id="settings" class="inline" aria-label="当前模式"></dl>
@@ -36,15 +48,15 @@
         </div>
         <div id="participation" hidden>
           <div class="heading">
-            <h2>从观察到发言</h2>
-            <p>判断包含模糊追问；主动发出不含点名、续聊和问候</p>
+            <h2>从听到到开口</h2>
+            <p>模型判断含模糊追问；主动开口不含点名、续聊和问候</p>
           </div>
           <ol id="funnel">
-            <li><span>观测消息</span><strong id="observed"></strong></li>
-            <li><span>纳入考虑</span><strong id="views"></strong></li>
-            <li><span>模型判断请求</span><strong id="planner"></strong></li>
-            <li><span>回复尝试（草稿）</span><strong id="requests"></strong></li>
-            <li><span>主动发出</span><strong id="posted"></strong></li>
+            <li><span>听到</span><strong id="observed"></strong></li>
+            <li><span>想接话</span><strong id="views"></strong></li>
+            <li><span>模型判断</span><strong id="planner"></strong></li>
+            <li><span>起草</span><strong id="requests"></strong></li>
+            <li><span>主动开口</span><strong id="posted"></strong></li>
           </ol>
           <div class="breakdown">
             <dl id="other" class="inline" aria-label="其他互动"></dl>
@@ -60,7 +72,7 @@
               <h2>小时趋势</h2>
               <p id="reading"></p>
             </div>
-            <div id="trend" role="group" aria-label="按小时查看观测与送达次数，两行独立缩放"></div>
+            <div id="trend" role="group" aria-label="按小时查看听到与主动开口的次数，两行独立缩放"></div>
           </section>
           <section class="panel">
             <div class="heading">
@@ -73,7 +85,7 @@
 
         <div class="diagnostics">
           <section class="panel">
-            <h2>候选处理</h2>
+            <h2>没开口的去向</h2>
             <dl id="outcomes" class="metrics"></dl>
             <h3>决策原因</h3>
             <div id="reasons"></div>
@@ -106,6 +118,143 @@
           </div>
         </section>
       </div>
+
+      <section id="review" aria-label="群聊审阅" hidden>
+        <div id="review-setup" class="panel empty" hidden>
+          <h2 id="review-setup-title">群聊审阅尚未开启</h2>
+          <p id="review-disabled">在插件配置中开启 <code>enable_review</code>，将要审阅的群聊加入 <code>review_groups</code>，保存后点击「刷新」。</p>
+          <p id="review-waiting" hidden>请确认 <code>review_groups</code> 中已包含目标群聊。群里有新消息后，点击「刷新」。</p>
+        </div>
+        <p id="review-status" role="status"></p>
+        <div id="review-workspace" hidden>
+          <div class="review-tools">
+            <div class="review-switch" role="group" aria-label="浏览内容">
+              <button id="review-records" type="button" aria-pressed="true">审阅记录</button>
+              <button id="review-profiles" type="button" aria-pressed="false">群友</button>
+            </div>
+            <form id="review-filters" role="search" autocomplete="off">
+              <select id="review-kind" aria-label="互动类型">
+                <option value="all">全部类型</option>
+                <option value="chime">主动开口</option>
+                <option value="direct">点名</option>
+                <option value="followup">续聊</option>
+                <option value="silent">没开口</option>
+              </select>
+              <select id="review-filter" aria-label="审阅状态">
+                <option value="all">全部状态</option>
+                <option value="pending">待审阅</option>
+                <option value="reviewed">已审阅</option>
+                <option value="approved">已批准</option>
+              </select>
+              <div class="review-query">
+                <input type="search" id="review-query" maxlength="100" aria-label="搜索关键词" placeholder="搜索记录" spellcheck="false">
+                <button type="submit">搜索</button>
+              </div>
+            </form>
+            <button type="button" id="review-export" title="导出本群全部已批准记录，不受筛选条件影响">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4"/></svg>
+              导出已批准 · JSONL
+            </button>
+          </div>
+          <details id="review-summary" class="panel">
+            <summary>本群评分对比 · 按类型、模型和提示版本</summary>
+            <p class="muted">只统计有评分的项目，所有筛选之外的已审记录也纳入。按已审数量显示前 100 组。样本太少时先看原文。</p>
+            <div id="review-ratings" aria-live="polite"></div>
+          </details>
+          <div class="review-layout">
+            <section class="panel review-index" aria-label="查询结果">
+              <div class="heading">
+                <h2 id="review-total" tabindex="-1"></h2>
+                <div class="review-pager" id="review-pages">
+                  <button type="button" id="review-prev-page" aria-label="上一页">‹</button>
+                  <span id="review-page"></span>
+                  <button type="button" id="review-next-page" aria-label="下一页">›</button>
+                </div>
+              </div>
+              <ol id="review-list"></ol>
+              <div class="empty" id="review-empty" hidden>
+                <p id="review-empty-text"></p>
+                <button type="button" id="review-reset">清空筛选</button>
+              </div>
+            </section>
+
+            <article class="panel review-reader" id="review-reader" aria-label="记录详情" hidden>
+              <div class="heading" id="review-position" tabindex="-1">
+                <button type="button" id="review-back">‹ 返回列表</button>
+                <span class="muted" id="review-progress"></span>
+                <div class="review-pager">
+                  <button type="button" id="review-prev">上一条</button>
+                  <button type="button" id="review-next">下一条</button>
+                </div>
+              </div>
+              <p id="review-detail-state" class="empty" role="status"></p>
+              <div id="review-detail" hidden>
+                <div id="review-exchange"></div>
+                <details id="review-context">
+                  <summary>群聊上下文 <span id="review-context-count"></span></summary>
+                  <ol id="review-thread" tabindex="0" aria-label="前后消息"></ol>
+                </details>
+                <details id="review-basis">
+                  <summary>决策依据与模型</summary>
+                  <dl id="review-facts" tabindex="0" aria-label="决策详情"></dl>
+                </details>
+                <form id="review-editor" autocomplete="off">
+                  <div class="heading">
+                    <h2>审阅反馈</h2>
+                    <p>1 分不合适，5 分很合适</p>
+                  </div>
+                  <div class="review-pair">
+                    <fieldset>
+                      <legend>决策评分 <span>该不该开口</span></legend>
+                      <div class="review-score" id="review-decision-score"></div>
+                    </fieldset>
+                    <fieldset>
+                      <legend>回复评分 <span id="review-reply-hint">说得怎么样</span></legend>
+                      <div class="review-score" id="review-reply-score"></div>
+                    </fieldset>
+                  </div>
+                  <div class="review-pair">
+                    <div>
+                      <div class="review-label">
+                        <label for="review-preferred">期望回复</label>
+                        <button type="button" id="review-use-reply" hidden>沿用原回复</button>
+                        <label class="review-check"><input type="checkbox" id="review-skip">旁听（SKIP）</label>
+                      </div>
+                      <textarea rows="2" id="review-preferred" maxlength="2400" placeholder="可选，批准导出时请填写或选旁听" spellcheck="false"></textarea>
+                    </div>
+                    <div>
+                      <label class="review-label" for="review-note">反馈备注</label>
+                      <textarea rows="2" id="review-note" maxlength="800" placeholder="可选，写下评分理由或修改建议" spellcheck="false"></textarea>
+                    </div>
+                  </div>
+                  <div class="heading">
+                    <label class="review-check"><input type="checkbox" id="review-approved">批准这条记录用于导出</label>
+                    <button type="button" class="danger" id="review-delete">删除记录</button>
+                  </div>
+                  <div class="review-actions">
+                    <div>
+                      <p id="review-feedback" role="status" tabindex="-1"></p>
+                      <p class="muted review-keys">聚焦评分后按 0–5 选分 · Ctrl / ⌘ + Enter 保存</p>
+                    </div>
+                    <button type="submit" id="review-save" aria-keyshortcuts="Control+Enter Meta+Enter" disabled>保存反馈</button>
+                  </div>
+                </form>
+              </div>
+            </article>
+          </div>
+        </div>
+        <dialog id="review-dialog" aria-labelledby="review-question" aria-describedby="review-consequence">
+          <form method="dialog">
+            <h2 id="review-question"></h2>
+            <p id="review-consequence"></p>
+            <div class="review-pager">
+              <button id="review-cancel" value="cancel" autofocus>继续编辑</button>
+              <a id="review-download" hidden>下载 JSONL</a>
+              <button id="review-confirm" class="danger" value="confirm"></button>
+            </div>
+          </form>
+        </dialog>
+      </section>
     </main>
   </body>
 </html>

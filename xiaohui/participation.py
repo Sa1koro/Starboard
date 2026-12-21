@@ -465,6 +465,7 @@ class Participation:
             return ""
 
         def skip(reason):
+            event.set_extra("_xh_review_skip", reason)
             self.metrics.record(umo, "skipped", reason)
             return ""
 
@@ -538,6 +539,9 @@ class Participation:
             angle = ANGLES["react" if verdict.action == "wait" else verdict.action]
             subject = prompt.splitlines()[-1] if now >= room.theme_until else ""
             system = chime_instruction(d, subject=subject) + scene + angle
+            event.set_extra("_xh_review_prompt", prompt)
+            event.set_extra("_xh_review_system", system)
+            event.set_extra("_xh_review_angle", angle)
             result = await asyncio.wait_for(
                 self.context.llm_generate(
                     chat_provider_id=pid,
@@ -548,9 +552,11 @@ class Participation:
                 ),
                 timeout=28,
             )
+            draft = result.completion_text or ""
+            event.set_extra("_xh_review_draft", draft)
             if not await self.allowed(event) or gate.is_set():
                 return ""
-            text = sanitize_casual_reply(result.completion_text or "")
+            text = sanitize_casual_reply(draft)
             originals = [
                 part
                 for line in list(room.lines)[-5:]
@@ -558,6 +564,7 @@ class Participation:
                 if part
             ] + list(room.recent_replies)
             if text and is_echo(text, originals):
+                event.set_extra("_xh_review_skip", "echo")
                 self.metrics.record(umo, "repeat", "echo")
                 return ""
             return accept_chime(text, d.allow_joke) or skip("skip")
