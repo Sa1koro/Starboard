@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-look="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星空板 · 标志</title>
+<link rel="stylesheet" href="../system/starboard.css">
+<link rel="stylesheet" href="../system/theme-paper.css">
+<style>
+/* 这一页是标志的画板，也是它唯一的出处。
+   上半页给人看：主标志、三种大小、两枚副标志和用法。
+   下半页是带 data-out 的导出块。tools/logo_export.py 把它们拍成 logo.png 这些图，
+   再把 defs 里的图形写成 icon.svg、mark.svg 和设计系统里的贴纸。
+   图形全是自己画的，颜色和画法用的是设计系统的纸片一套。 */
+html[data-look=paper],body{margin:0;background:transparent}
+[data-look=paper] .sb-app.lg-app{box-sizing:border-box;width:1280px;min-height:0;padding:34px 36px 40px;overflow:visible}
+.lg-head{display:flex;align-items:flex-end;gap:24px;margin-bottom:22px;color:#fff}
+.lg-head h1{font-size:34px;font-weight:900;letter-spacing:.06em;line-height:1}
+.lg-head p{max-width:760px;font-size:14px;line-height:1.65;opacity:.92}
+.lg-grid{display:grid;gap:26px;margin-top:26px}
+.lg-grid.is-top{grid-template-columns:372px 1fr;align-items:center;margin-top:0}
+.lg-grid.is-2{grid-template-columns:1fr 1fr}
+.lg-grid.is-3{grid-template-columns:1fr 1fr 1fr}
+
+/* 白纸 */
+.lg-sheet{display:flex;flex-direction:column;min-width:0;padding:20px 22px;background:var(--sb-surface);box-shadow:4px 5px 0 var(--pp-desk-shadow)}
+.lg-sheet h2{display:flex;align-items:baseline;gap:10px;font-size:23px;font-weight:900;letter-spacing:.05em;line-height:1.2}
+.lg-sheet h2 small{font-size:12.5px;font-weight:500;letter-spacing:.02em;color:var(--sb-ink3)}
+.lg-sheet>p{margin-top:8px;font-size:13.5px;line-height:1.7;color:var(--sb-ink2)}
+.lg-sheet>p b{color:var(--sb-ink)}
+.lg-use{margin-top:10px!important;padding-top:10px;border-top:1.5px dashed var(--sb-line2)}
+
+/* 桌面上的大贴纸，和它的吊牌 */
+.lg-hero{position:relative;display:grid;place-items:center;height:344px}
+.lg-hero>svg{width:336px;height:336px;filter:drop-shadow(6px 7px 0 var(--pp-desk-shadow))}
+.lg-tag{position:absolute;left:0;top:6px;isolation:isolate;display:flex;align-items:center;height:36px;padding:0 15px 0 33px;font-size:15px;font-weight:900;letter-spacing:.08em;color:var(--sb-ink);filter:drop-shadow(2px 3px 0 var(--pp-desk-shadow));transform:rotate(-4deg)}
+.lg-tag::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--sb-surface);clip-path:polygon(15px 0,100% 0,100% 100%,15px 100%,0 50%)}
+.lg-tag::after{content:"";position:absolute;left:16px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--sb-bg)}
+
+/* 三种大小，各配一块样品 */
+.lg-forms{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:16px!important}
+.lg-forms dt{margin-top:10px;font-size:15px;font-weight:900;letter-spacing:.04em}
+.lg-forms dt small{margin-left:7px;font-size:12px;font-weight:500;letter-spacing:0;color:var(--sb-ink3)}
+.lg-forms dd{margin-top:3px;font-size:12.5px;line-height:1.6;color:var(--sb-ink2)}
+.lg-spec{display:flex;align-items:center;justify-content:center;gap:14px;height:104px;background:var(--sb-bg)}
+.lg-spec.is-split{gap:0;background:none}
+.lg-spec.is-split>span{flex:1;align-self:stretch;display:flex;align-items:center;justify-content:center;gap:12px}
+.lg-spec>svg{filter:drop-shadow(2.5px 3px 0 var(--pp-desk-shadow))}
+[data-look=paper] .lg-spec .sb-brand{margin:0}
+.is-light{background:#EEF0F6;color:#2B2D36}
+.is-dark{background:#1F2026;color:#E6E8F0}
+
+/* 一排大小 */
+.lg-sizes{display:flex;align-items:flex-end;justify-content:space-around;gap:10px;margin-top:14px;padding:18px 14px 10px;background:var(--sb-bg)}
+.lg-sizes.is-split{padding:0;background:none;gap:0}
+.lg-sizes.is-split>div{flex:1;display:flex;align-items:flex-end;justify-content:space-around;padding:14px 10px 10px}
+.lg-sizes figure{display:grid;justify-items:center;gap:7px;margin:0}
+.lg-sizes figure svg{display:block}
+.lg-sizes.is-stk figure svg{filter:drop-shadow(2.5px 3px 0 var(--pp-desk-shadow))}
+.lg-sizes figcaption{font:500 10.5px/1 var(--sb-lat);letter-spacing:.1em;color:#fff;opacity:.85}
+.lg-sizes .is-light figcaption{color:#5B6072;opacity:1}
+
+/* AstrBot 的插件卡片、侧栏和浏览器标签页（照它的尺寸画的示意） */
+.lg-mocks{display:grid;gap:12px;margin-top:14px}
+.lg-mock{display:grid;grid-template-columns:76px 1fr;align-items:center;gap:10px}
+.lg-mock>b{font-size:12px;font-weight:700;line-height:1.45;color:var(--sb-ink3)}
+.lg-mock>div{display:flex;align-items:center;gap:8px;min-width:0}
+.mk-card{flex:1;display:flex;align-items:center;gap:12px;min-width:0;padding:10px 12px 10px 10px;border:1px solid #E1E4EC;border-radius:13px;background:#fff}
+.mk-card>svg{flex:none;width:56px;height:56px;border-radius:11px}
+.mk-card b{display:block;font-size:14px;font-weight:700;line-height:1.3;white-space:nowrap}
+.mk-card span{display:block;margin-top:2px;font-size:11.5px;color:#7A7F92;white-space:nowrap}
+.mk-row{display:flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 10px;border-radius:9px;font-size:13px;white-space:nowrap}
+.mk-row>svg{width:18px;height:18px}
+.mk-tab{display:flex;align-items:center;gap:7px;height:32px;padding:0 14px 0 10px;border-radius:9px 9px 0 0;background:#DEE1E9;font-size:12px;color:#2B2D36;white-space:nowrap}
+.mk-tab>svg{width:16px;height:16px}
+.mk-doc{flex:1;display:flex;align-items:center;gap:10px;padding:2px 0 8px;border-bottom:1px solid #D8DCE6;font-size:24px;font-weight:700;color:#1F2328}
+.mk-doc .sb-sticker{width:44px;height:44px;filter:drop-shadow(1.1px 0 0 #7C84A4) drop-shadow(-1.1px 0 0 #7C84A4) drop-shadow(0 1.1px 0 #7C84A4) drop-shadow(0 -1.1px 0 #7C84A4) drop-shadow(2px 3px 0 rgba(34,36,42,.22))}
+
+/* 副标志 */
+.lg-side{display:grid;place-items:center;height:168px;margin:-2px -4px 14px;background:var(--sb-bg)}
+.lg-side>svg{width:140px;height:140px;filter:drop-shadow(3.5px 4px 0 var(--pp-desk-shadow))}
+
+/* 颜色 */
+.lg-inks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 14px;margin-top:14px!important}
+.lg-inks li{display:grid;grid-template-columns:30px 1fr;align-items:center;gap:9px;font-size:12.5px;line-height:1.35}
+.lg-inks i{width:30px;height:30px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1.5px var(--sb-line2)}
+.lg-inks code{display:block;font:500 11px/1.3 var(--sb-lat);letter-spacing:.06em;color:var(--sb-ink3)}
+.lg-rules{display:grid;gap:7px;margin-top:14px!important;font-size:13px;line-height:1.65;color:var(--sb-ink2)}
+.lg-rules li{display:grid;grid-template-columns:16px 1fr;gap:8px}
+.lg-rules li::before{content:"";width:9px;height:9px;margin-top:6px;background:var(--sb-accent);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+
+/* ── 导出块：每块的大小就是成品的大小 ── */
+/* 这一段没有底色：小图标的圆角外面、总览图切掉的两个角，拍出来是透明的 */
+.lg-outs{--sb-wobble:1;display:flex;flex-wrap:wrap;align-items:flex-start;gap:24px;padding:24px}
+.lg-out{flex:none;display:block;box-sizing:border-box;position:relative}
+
+/* 分享卡片：链接贴到聊天软件里时显示的那张图，1280×640 */
+.sp{width:1280px;height:640px;overflow:hidden;background:var(--sb-bg)}
+.sp-mark{position:absolute;left:58px;top:60px;width:492px;height:492px;filter:drop-shadow(8px 10px 0 var(--pp-desk-shadow))}
+.sp-plate{position:absolute;left:590px;top:112px}
+[data-look=paper] .sp-plate .sb-brand{zoom:3.2;margin:0;padding:8px 18px 9px 18px}
+.sp-name{position:absolute;left:602px;top:330px;isolation:isolate;display:flex;align-items:center;gap:20px;height:78px;padding:0 34px 0 70px;color:var(--sb-ink);filter:drop-shadow(4px 5px 0 var(--pp-desk-shadow));transform:rotate(1deg)}
+.sp-name::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--sb-surface);clip-path:polygon(30px 0,100% 0,100% 100%,30px 100%,0 50%)}
+.sp-name::after{content:"";position:absolute;left:35px;top:50%;width:16px;height:16px;margin-top:-8px;border-radius:50%;background:var(--sb-bg);box-shadow:0 0 0 3px var(--pp-shadow)}
+.sp-name b{font-size:43px;font-weight:900;letter-spacing:.08em;line-height:1}
+.sp-name .sb-en{font-size:15px;color:#6A6F84}
+.sp-line{position:absolute;left:606px;top:444px;margin:0;color:#fff;font-size:27px;font-weight:700;letter-spacing:.05em;line-height:1.5}
+.sp-line small{display:block;margin-top:4px;font-size:20px;font-weight:500;letter-spacing:.03em;opacity:.88}
+.sp-st{position:absolute;filter:drop-shadow(4px 5px 0 var(--pp-desk-shadow))}
+
+/* 标志一家：给 docs/brand.md 用的一张总览，840 宽 */
+.fam{width:840px;height:300px;overflow:hidden;background:var(--sb-bg);clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px)}
+.fam-mark{position:absolute;left:26px;top:22px;width:256px;height:256px;filter:drop-shadow(5px 6px 0 var(--pp-desk-shadow))}
+.fam-label{position:absolute;isolation:isolate;display:flex;align-items:center;height:26px;padding:0 11px 0 24px;font-size:12.5px;font-weight:900;letter-spacing:.08em;color:var(--sb-ink);white-space:nowrap;filter:drop-shadow(2px 2.5px 0 var(--pp-desk-shadow))}
+.fam-label::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--sb-surface);clip-path:polygon(11px 0,100% 0,100% 100%,11px 100%,0 50%)}
+.fam-label::after{content:"";position:absolute;left:12px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--sb-bg)}
+.fam-sheet{position:absolute;left:312px;top:27px;width:244px;box-sizing:border-box;padding:14px 16px 16px;background:var(--sb-surface);box-shadow:4px 5px 0 var(--pp-desk-shadow);transform:rotate(-1.2deg)}
+.fam-sheet h3{font-size:12.5px;font-weight:900;letter-spacing:.08em;color:var(--sb-ink3)}
+.fam-chips{display:flex;margin-top:7px}
+.fam-chips span{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;height:56px}
+.fam-plate{display:grid;place-items:center;height:88px;margin-top:7px;background:var(--sb-bg)}
+[data-look=paper] .fam-plate .sb-brand{margin:0}
+.fam-st{position:absolute;filter:drop-shadow(3.5px 4px 0 var(--pp-desk-shadow))}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+  <!-- 折纸星：竖着长一点的四角星，沿四条棱折过，一面亮一面暗。三枚图里都是它 -->
+  <path id="lg-star" d="M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z"/>
+  <path id="lg-star-fold" d="M0 0V-12C.6-8.2 1.4-5.525 2.725-3.6375ZM0 0H8.6C5.9.65 4.05 1.75 2.725 3.6375ZM0 0V12C-.6 8.2-1.4 5.525-2.725 3.6375ZM0 0H-8.6C-5.9-.65-4.05-1.75-2.725-3.6375Z"/>
+  <!-- 屏幕上四散的小星星，是平的 -->
+  <path id="lg-dot" d="M0-10C1.2-3.5 3.5-1.2 10 0 3.5 1.2 1.2 3.5 0 10-1.2 3.5-3.5 1.2-10 0-3.5-1.2-1.2-3.5 0-10Z"/>
+  <g id="lg-star-paper"><use href="#lg-star" fill="#FCE494"/><use href="#lg-star-fold" fill="#F4C454"/></g>
+  <!-- 贴纸落在桌面上的硬影子，量的是用它的那个图的坐标 -->
+  <filter id="lg-shadow" x="-10%" y="-10%" width="125%" height="125%" color-interpolation-filters="sRGB">
+    <feOffset in="SourceAlpha" dx="5.5" dy="6.5" result="off"/>
+    <feFlood flood-color="#181C40" flood-opacity=".38"/>
+    <feComposite in2="off" operator="in" result="shade"/>
+    <feMerge><feMergeNode in="shade"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+
+  <!-- 主标志 · 星空板：左半边屏幕撞坏了，右边还亮着，一颗折纸星从亮着的那一角冒出来 -->
+  <symbol id="stk-board" viewBox="0 0 120 120">
+    <g transform="rotate(-6 58 66)">
+      <rect x="8" y="36" width="94" height="64" rx="14" fill="#fff" stroke="#fff" stroke-width="10" stroke-linejoin="round"/>
+      <use href="#lg-star" transform="translate(90 42) rotate(12) scale(2.15)" fill="#fff" stroke="#fff" stroke-width="4.65" stroke-linejoin="round"/>
+      <rect x="8" y="36" width="94" height="64" rx="14" fill="#22242A"/>
+      <circle cx="13" cy="68" r="1.5" fill="#5B6072"/>
+      <rect x="18" y="43" width="77" height="50" rx="7" fill="#5A72BE"/>
+      <path d="M25 43H53L47 66l4 3.5L44 93H25a7 7 0 0 1-7-7V50a7 7 0 0 1 7-7Z" fill="#30343F"/>
+      <path d="M53 43h1.7L48.7 66l4 3.5L45.7 93H44l7-23.5-4-3.5Z" fill="#9FB1F0"/>
+      <path d="M18 50.5h24v5H18z" fill="#F45094"/>
+      <path d="M27 60.5h31v4H27z" fill="#fff"/>
+      <path d="M18 71h17v5H18z" fill="#6C94FC"/>
+      <path d="M24 81h20v4H24z" fill="#F45094"/>
+      <use href="#lg-dot" transform="translate(64 80) scale(.36)" fill="#fff"/>
+      <use href="#lg-dot" transform="translate(84 84) scale(.22)" fill="#fff"/>
+      <use href="#lg-dot" transform="translate(66 53) scale(.22)" fill="#fff"/>
+      <use href="#lg-star-paper" transform="translate(90 42) rotate(12) scale(2.15)"/>
+    </g>
+  </symbol>
+
+  <!-- 小图标：32 像素以下用。星星收进屏幕里，垫一块灰蓝底板 -->
+  <symbol id="ic-board" viewBox="0 0 32 32">
+    <rect width="32" height="32" rx="7" fill="#5C6C9C"/>
+    <g transform="rotate(-6 16 17)">
+      <rect x="2" y="7" width="28" height="19.5" rx="4.3" fill="#22242A" stroke="#fff" stroke-width="1.7"/>
+      <path d="M13.6 9.2H26a1.9 1.9 0 0 1 1.9 1.9v11.4a1.9 1.9 0 0 1-1.9 1.9H10.9Z" fill="#5A72BE"/>
+      <path d="M5 12.6h5.5M5 20.9h3.6" stroke="#fff" stroke-width="2.1"/>
+      <path d="M5 16.75h6.6" stroke="#F45094" stroke-width="2.1"/>
+      <use href="#lg-star-paper" transform="translate(20.7 16.75) rotate(12) scale(.68)"/>
+    </g>
+  </symbol>
+
+  <!-- 副标志 · 第一颗星：一颗折纸星，用胶带贴着 -->
+  <symbol id="stk-first-star" viewBox="0 0 120 120">
+    <g transform="translate(57 64) rotate(9) scale(3.75)"><use href="#lg-star" fill="#fff" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><use href="#lg-star-paper"/></g>
+    <path transform="translate(62 24) rotate(-24)" d="M-19-6.5h38l-2.5 3.25 2.5 3.25-2.5 3.25 2.5 3.25h-38l2.5-3.25-2.5-3.25 2.5-3.25Z" fill="#D9CCE8" opacity=".94"/>
+    <g transform="translate(99 96) rotate(-10) scale(.82)"><use href="#lg-star" fill="#fff" stroke="#fff" stroke-width="11" stroke-linejoin="round"/><use href="#lg-star-paper"/></g>
+  </symbol>
+
+  <!-- 副标志 · 屋顶的望远镜：纸卷成的镜筒，对着一颗星 -->
+  <symbol id="stk-scope" viewBox="0 0 120 120">
+    <g fill="#fff" stroke="#fff" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M52 70 35 106M52 70v38M52 70l17 36" stroke-width="14.5" fill="none"/>
+      <path transform="translate(52 66) rotate(-38)" stroke-width="9" d="M-42-5h11v-3l55-2.5V-13h11v26H24v-2.5L-31 8V5h-11Z"/>
+    </g>
+    <path d="M52 70 35 106M52 70v38M52 70l17 36" stroke="#22242A" stroke-width="5.5" stroke-linecap="round" fill="none"/>
+    <g transform="translate(52 66) rotate(-38)">
+      <path d="M-31-8 24-10.5v21L-31 8Z" fill="#FCFCFC"/>
+      <path d="M-31 2 24 3v7.5L-31 8Z" fill="#C6CAD8"/>
+      <path d="M-18-8.6-8-9.05V9.05l-10-.45Z" fill="#D9CCE8"/>
+      <path d="M4-9.5 7.9 9.7" stroke="#C6CAD8" stroke-width="1.2"/>
+      <rect x="-42" y="-5" width="11" height="10" rx="1.5" fill="#22242A"/>
+      <rect x="24" y="-13" width="11" height="26" rx="2.2" fill="#22242A"/>
+    </g>
+    <circle cx="52" cy="68.5" r="6.5" fill="#22242A"/>
+    <circle cx="52" cy="68.5" r="2.1" fill="#fff"/>
+    <g transform="translate(99 23) rotate(10) scale(1.45)"><use href="#lg-star" fill="#fff" stroke="#fff" stroke-width="6" stroke-linejoin="round"/><use href="#lg-star-paper"/></g>
+  </symbol>
+
+  <!-- 折纸星单独一枚，带白边：纸片外观里的星星贴纸 -->
+  <symbol id="stk-star" viewBox="-15 -15 30 30">
+    <use href="#lg-star" fill="#fff" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><use href="#lg-star-paper"/>
+  </symbol>
+  <!-- 它的空心轮廓：还没点亮的星，当遮罩用，所以是黑的 -->
+  <symbol id="stk-star-o" viewBox="-15 -15 30 30">
+    <use href="#lg-star" fill="none" stroke="#000" stroke-width="1.8" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- 插件图标：贴纸落在灰蓝的桌面上，铺满整张图，圆角由用它的地方去切 -->
+  <symbol id="logo" viewBox="0 0 256 256">
+    <rect width="256" height="256" fill="#5C6C9C"/>
+    <use href="#stk-board" x="16" y="11" width="236" height="236" filter="url(#lg-shadow)"/>
+  </symbol>
+  <!-- 头像：同一张图，贴纸小一圈，裁成圆的也切不到 -->
+  <symbol id="avatar" viewBox="0 0 256 256">
+    <rect width="256" height="256" fill="#5C6C9C"/>
+    <use href="#stk-board" x="42.75" y="39.25" width="180" height="180" filter="url(#lg-shadow)"/>
+  </symbol>
+</defs>
+</svg>
+
+<div class="sb-app lg-app" data-shot="board">
+  <header class="lg-head">
+    <h1>星空板的标志</h1>
+    <p>主标志是设定里那块旧平板。这一页放着它的三种大小、两枚副标志，和用的时候要注意的几件事。图形都是自己画的，画法是纸片那一套。</p>
+  </header>
+
+  <div class="lg-grid is-top">
+    <div class="lg-hero"><span class="lg-tag">主标志</span><svg><use href="#stk-board"/></svg></div>
+    <section class="lg-sheet">
+      <h2>星空板 <small>Starboard</small></h2>
+      <p>设定里的那块旧平板。第一次和星绘共事那天，它的左半边屏幕撞坏了，只有右边还亮着，后来留作纪念。屏幕上四散的星星代表来过的人。项目的名字就是它。一颗折纸星从亮着的那一角冒出来。</p>
+      <dl class="lg-forms">
+        <div>
+          <div class="lg-spec"><svg width="92" height="92"><use href="#stk-board"/></svg></div>
+          <dt>大贴纸<small>48 像素以上</small></dt>
+          <dd>插件图标、头像、分享卡片、文档里的配图。</dd>
+        </div>
+        <div>
+          <div class="lg-spec is-split"><span class="is-light"><svg width="32" height="32"><use href="#ic-board"/></svg><svg width="18" height="18"><use href="#ic-board"/></svg></span><span class="is-dark"><svg width="32" height="32"><use href="#ic-board"/></svg><svg width="18" height="18"><use href="#ic-board"/></svg></span></div>
+          <dt>小图标<small>32 像素以下</small></dt>
+          <dd>侧栏、浏览器标签页。星星收进屏幕里，垫一块灰蓝底板。</dd>
+        </div>
+        <div>
+          <div class="lg-spec"><span class="sb-brand"><svg class="sb-logo" viewBox="0 0 34 34" aria-hidden="true">
+            <rect class="ln" x="1.5" y="6.5" width="31" height="21" rx="4.2" stroke-width="2"/>
+            <path class="ln" d="M13.6 7.5 10.3 26.5" stroke-width="1.5"/>
+            <path class="ln bars" d="M4.8 12.3h5.6M4.8 21.7h3.8" stroke-width="1.7"/>
+            <path class="ln bars2" d="M4.8 17h4.7" stroke-width="1.7"/>
+            <path class="st" transform="translate(22.2 17) rotate(10) scale(.6)" d="M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z"/>
+            <path class="st2" transform="translate(22.2 17) rotate(10) scale(.6)" d="M0 0V-12C.6-8.2 1.4-5.525 2.725-3.6375ZM0 0H8.6C5.9.65 4.05 1.75 2.725 3.6375ZM0 0V12C-.6 8.2-1.4 5.525-2.725 3.6375ZM0 0H-8.6C-5.9-.65-4.05-1.75-2.725-3.6375Z"/>
+          </svg><span><b>星空板</b><i class="sb-en">Starboard</i></span></span></div>
+          <dt>铭牌<small>页首</small></dt>
+          <dd>面板和文档的页首。线画的平板加名字，三套外观各上各的颜色。</dd>
+        </div>
+      </dl>
+    </section>
+  </div>
+
+  <div class="lg-grid is-2">
+    <section class="lg-sheet">
+      <h2>各种大小 <small>大贴纸缩到 48 为止，再小就换小图标</small></h2>
+      <div class="lg-sizes is-stk">
+        <figure><svg width="160" height="160"><use href="#stk-board"/></svg><figcaption>160</figcaption></figure>
+        <figure><svg width="96" height="96"><use href="#stk-board"/></svg><figcaption>96</figcaption></figure>
+        <figure><svg width="64" height="64"><use href="#stk-board"/></svg><figcaption>64</figcaption></figure>
+        <figure><svg width="48" height="48"><use href="#stk-board"/></svg><figcaption>48</figcaption></figure>
+      </div>
+      <div class="lg-sizes is-split">
+        <div class="is-light"><figure><svg width="32" height="32"><use href="#ic-board"/></svg><figcaption>32</figcaption></figure><figure><svg width="24" height="24"><use href="#ic-board"/></svg><figcaption>24</figcaption></figure><figure><svg width="18" height="18"><use href="#ic-board"/></svg><figcaption>18</figcaption></figure><figure><svg width="16" height="16"><use href="#ic-board"/></svg><figcaption>16</figcaption></figure></div>
+        <div class="is-dark"><figure><svg width="32" height="32"><use href="#ic-board"/></svg><figcaption>32</figcaption></figure><figure><svg width="24" height="24"><use href="#ic-board"/></svg><figcaption>24</figcaption></figure><figure><svg width="18" height="18"><use href="#ic-board"/></svg><figcaption>18</figcaption></figure><figure><svg width="16" height="16"><use href="#ic-board"/></svg><figcaption>16</figcaption></figure></div>
+      </div>
+    </section>
+    <section class="lg-sheet">
+      <h2>用起来的样子 <small>照 AstrBot 后台的尺寸画的示意</small></h2>
+      <div class="lg-mocks">
+        <div class="lg-mock"><b>插件卡片</b><div><div class="mk-card"><svg viewBox="0 0 256 256"><use href="#logo"/></svg><div><b>Starboard · 小绘精灵</b><span>xyrh · v0.5.5</span></div></div></div></div>
+        <div class="lg-mock"><b>侧栏</b><div><span class="mk-row is-light"><svg><use href="#ic-board"/></svg>星空板</span><span class="mk-row is-dark"><svg><use href="#ic-board"/></svg>星空板</span></div></div>
+        <div class="lg-mock"><b>标签页</b><div><span class="mk-tab"><svg><use href="#ic-board"/></svg>星空板 · Starboard</span></div></div>
+        <div class="lg-mock"><b>文档标题</b><div><div class="mk-doc"><i class="sb-sticker" data-s="board" style="--r:3deg"></i>星空板</div></div></div>
+      </div>
+      <p class="lg-use">插件图标是 <b>logo.png</b>，256 见方，底色铺满，圆角由后台去切。侧栏图标是 <b>icon.svg</b>，后台按 18 像素显示。</p>
+    </section>
+  </div>
+
+  <div class="lg-grid is-3">
+    <section class="lg-sheet">
+      <div class="lg-side"><svg><use href="#stk-first-star"/></svg></div>
+      <h2>第一颗星 <small>副标志</small></h2>
+      <p>一颗折出棱的纸星，用胶带贴着。星空板上每颗星代表一位来过的人，星绘的羁绊剧情就叫《第一颗星》。</p>
+      <p class="lg-use"><b>用在</b>讲群友、讲记忆的地方，和放不下整块平板、又想留个记号的地方。</p>
+    </section>
+    <section class="lg-sheet">
+      <div class="lg-side"><svg><use href="#stk-scope"/></svg></div>
+      <h2>屋顶的望远镜 <small>副标志</small></h2>
+      <p>镜筒是一张纸卷的，用胶带粘住。星绘的爱好是天文观测，她说星庇所的屋顶是「本地区第二好的观星场地」。</p>
+      <p class="lg-use"><b>用在</b>天文望远镜（联网预查）有关的地方，和讲她往外看的地方。</p>
+    </section>
+    <section class="lg-sheet">
+      <div class="lg-side"><svg viewBox="-15 -15 30 30" style="width:118px;height:118px;transform:rotate(9deg)"><use href="#stk-star" x="-15" y="-15" width="30" height="30"/></svg></div>
+      <h2>折纸星 <small>三枚图里的同一颗星</small></h2>
+      <p>竖着长一点的四角星，沿着四条棱折过，一面亮一面暗。主标志缩到放不下的时候，只留这颗星。</p>
+      <p class="lg-use"><b>界面里</b>当记号用的小星星还是平的，三套外观共用。折纸星只在纸片外观里当贴纸。</p>
+    </section>
+  </div>
+
+  <div class="lg-grid is-2">
+    <section class="lg-sheet">
+      <h2>颜色 <small>都取自纸片外观和平板外观</small></h2>
+      <ul class="lg-inks">
+        <li><i style="--c:#5C6C9C"></i><span>桌面<code>#5C6C9C</code></span></li>
+        <li><i style="--c:#22242A"></i><span>机身<code>#22242A</code></span></li>
+        <li><i style="--c:#FFFFFF"></i><span>白边<code>#FFFFFF</code></span></li>
+        <li><i style="--c:#5A72BE"></i><span>亮着的屏<code>#5A72BE</code></span></li>
+        <li><i style="--c:#30343F"></i><span>坏掉的屏<code>#30343F</code></span></li>
+        <li><i style="--c:#9FB1F0"></i><span>裂口<code>#9FB1F0</code></span></li>
+        <li><i style="--c:#F45094"></i><span>粉色条<code>#F45094</code></span></li>
+        <li><i style="--c:#6C94FC"></i><span>蓝色条<code>#6C94FC</code></span></li>
+        <li><i style="--c:linear-gradient(135deg,#FCE494 50%,#F4C454 50%)"></i><span>星的两面<code>#FCE494 #F4C454</code></span></li>
+      </ul>
+      <p class="lg-use"><b>铭牌上的字</b>中文用界面的黑体，最粗一档。英文用 Bahnschrift，全大写，字距拉开。字跟着出图的机器走，所以成图都在同一台机器上出。</p>
+    </section>
+    <section class="lg-sheet">
+      <h2>用的时候</h2>
+      <ul class="lg-rules">
+        <li>贴纸带着白边用，放在有颜色的底上。放在白底上，外面描一圈灰线，文档里的贴纸图已经描好了。</li>
+        <li>48 像素以下换小图标，不要把大贴纸硬缩下去。</li>
+        <li>不拉伸，不改颜色，不把星星拿掉。</li>
+        <li>旁边不放游戏的官方美术和官方标志。这是同人项目自己的标志。</li>
+        <li>副标志不单独代表项目，它们出现的地方，附近要有「星空板」三个字或者主标志。</li>
+      </ul>
+    </section>
+  </div>
+</div>
+
+<div class="lg-outs">
+  <svg class="lg-out" data-out="logo" viewBox="0 0 256 256" style="width:256px;height:256px"><use href="#logo"/></svg>
+  <svg class="lg-out" data-out="avatar" viewBox="0 0 256 256" style="width:512px;height:512px"><use href="#avatar"/></svg>
+  <svg class="lg-out" data-out="touch-icon" viewBox="0 0 256 256" style="width:180px;height:180px"><use href="#logo"/></svg>
+  <svg class="lg-out" data-out="favicon" viewBox="0 0 32 32" style="width:32px;height:32px"><use href="#ic-board"/></svg>
+
+  <div class="lg-out sp" data-out="social-preview">
+    <svg class="sp-mark"><use href="#stk-board"/></svg>
+    <div class="sp-plate"><span class="sb-brand"><span><b>星空板</b><i class="sb-en">Starboard</i></span></span></div>
+    <div class="sp-name"><b>小绘精灵</b><i class="sb-en">Xiaohui</i></div>
+    <p class="sp-line">《卡拉彼丘》星绘的群聊插件<small>会看气氛，记得住人，问到卡丘先翻设定库</small></p>
+    <svg class="sp-st" style="left:1040px;top:62px;width:132px;height:132px;transform:rotate(6deg)"><use href="#stk-first-star"/></svg>
+    <svg class="sp-st" style="left:1034px;top:402px;width:168px;height:168px;transform:rotate(-3deg)"><use href="#stk-scope"/></svg>
+  </div>
+
+  <div class="lg-out fam" data-out="family">
+    <svg class="fam-mark"><use href="#stk-board"/></svg>
+    <span class="fam-label" style="left:24px;top:20px;transform:rotate(-4deg)">主标志 · 星空板</span>
+    <div class="fam-sheet">
+      <h3>小图标</h3>
+      <div class="fam-chips"><span class="is-light"><svg width="32" height="32"><use href="#ic-board"/></svg><svg width="18" height="18"><use href="#ic-board"/></svg></span><span class="is-dark"><svg width="32" height="32"><use href="#ic-board"/></svg><svg width="18" height="18"><use href="#ic-board"/></svg></span></div>
+      <h3 style="margin-top:12px">铭牌</h3>
+      <div class="fam-plate"><span class="sb-brand"><svg class="sb-logo" viewBox="0 0 34 34" aria-hidden="true"><rect class="ln" x="1.5" y="6.5" width="31" height="21" rx="4.2" stroke-width="2"/><path class="ln" d="M13.6 7.5 10.3 26.5" stroke-width="1.5"/><path class="ln bars" d="M4.8 12.3h5.6M4.8 21.7h3.8" stroke-width="1.7"/><path class="ln bars2" d="M4.8 17h4.7" stroke-width="1.7"/><path class="st" transform="translate(22.2 17) rotate(10) scale(.6)" d="M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z"/><path class="st2" transform="translate(22.2 17) rotate(10) scale(.6)" d="M0 0V-12C.6-8.2 1.4-5.525 2.725-3.6375ZM0 0H8.6C5.9.65 4.05 1.75 2.725 3.6375ZM0 0V12C-.6 8.2-1.4 5.525-2.725 3.6375ZM0 0H-8.6C-5.9-.65-4.05-1.75-2.725-3.6375Z"/></svg><span><b>星空板</b><i class="sb-en">Starboard</i></span></span></div>
+    </div>
+    <svg class="fam-st" style="left:580px;top:16px;width:120px;height:120px;transform:rotate(-3deg)"><use href="#stk-first-star"/></svg>
+    <span class="fam-label" style="left:588px;top:140px;transform:rotate(2deg)">第一颗星</span>
+    <svg class="fam-st" style="left:680px;top:108px;width:136px;height:136px;transform:rotate(2deg)"><use href="#stk-scope"/></svg>
+    <span class="fam-label" style="left:672px;top:252px;transform:rotate(-2deg)">屋顶的望远镜</span>
+  </div>
+</div>
+</body>
+</html>

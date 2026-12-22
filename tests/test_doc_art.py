@@ -1,4 +1,6 @@
-"""The drawn pictures in docs/assets/art, the index of all pictures, and the README's use of them."""
+"""The drawn pictures in docs/assets/art, the index of all pictures, and the README's use of them.
+
+The logo's own files are checked in tests/test_logo.py; here they only count as pictures the index may name."""
 
 import importlib.util
 import re
@@ -24,6 +26,7 @@ class DocArt(unittest.TestCase):
     def setUpClass(cls):
         cls.shots = load("panel_shots")  # doc_art imports it by this name.
         cls.tool = load("doc_art")
+        cls.logo = load("logo_export")
         cls.index = (ASSETS / "README.md").read_text(encoding="utf8")
         cls.readme = (ROOT / "README.md").read_text(encoding="utf8")
 
@@ -37,7 +40,7 @@ class DocArt(unittest.TestCase):
 
     def test_index_lists_every_picture_and_no_other(self):
         listed = set(re.findall(r"`([a-z-]+\.(?:png|gif))`", self.index))
-        self.assertEqual(set(self.shots.SHOTS) | set(self.tool.ART), listed)
+        self.assertEqual(set(self.shots.SHOTS) | set(self.tool.ART) | set(self.logo.PNG), listed)
 
     def test_pieces_are_png_and_stay_light(self):
         total = 0
@@ -53,7 +56,7 @@ class DocArt(unittest.TestCase):
         tags = re.findall(r"<img\b[^>]*>", self.readme)
         self.assertTrue(tags)
         self.assertNotIn("![", self.readme)  # Every picture is an <img>, so this test sees it.
-        known = set(self.shots.SHOTS) | set(self.tool.ART)
+        known = set(self.shots.SHOTS) | set(self.tool.ART) | set(self.logo.PNG)
         for tag in tags:
             src = re.search(r'src="([^"]+)"', tag).group(1)
             with self.subTest(src):

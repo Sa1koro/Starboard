@@ -15,6 +15,7 @@
 | 卡丘知识更新 | `wiki/notes.json`、`wiki/raw/`、`wiki/scripts/` | 离线重建并导出可读版，用 `git diff wiki/readable` 看数据库改了什么 |
 | 提示词长度和缓存 | `xiaohui/prompt.py`、`xiaohui/memory.py`、`main.py` | `python tools/audit_token_budget.py` 与旧提交对比；不要把每轮变化的内容写进系统提示 |
 | 星空板界面 | `design/system/`、`design/pages/` | `python design/system/bundle.py` 重新生成面板，再用 `tools/panel_preview.py` 看一遍，见[设计系统说明](design/system/README.md#改完以后)。界面变了就用 `tools/panel_shots.py` 重拍[文档配图](docs/assets/README.md) |
+| 标志和图标 | `design/logo/index.html` | `python tools/logo_export.py` 导出 `logo.png`、侧栏图标和贴纸，再跑 `design/system/bundle.py`。用法见[命名与设定彩蛋](docs/brand.md)，文件清单见[配图素材](docs/assets/README.md) |
 | 打包 | `tools/package_plugin.py` | 新增运行文件时同步维护 `FILES`，解压到空目录验证 |
 
 ## 本地检查

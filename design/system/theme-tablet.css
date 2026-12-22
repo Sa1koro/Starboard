@@ -56,6 +56,7 @@
 [data-look=tablet] .sb-logo .bars{stroke:var(--tb-pink)}
 [data-look=tablet] .sb-logo .bars2{stroke:var(--tb-blue)}
 [data-look=tablet] .sb-logo .st{fill:var(--tb-cream)}
+[data-look=tablet] .sb-logo .st2{fill:var(--tb-gold-deep);opacity:1}
 [data-look=tablet] .sb-room{order:2;position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"no kind" "name name";gap:7px 8px;margin:22px 14px 0;padding:9px 30px 10px 11px;border:1px solid #3C4180;border-radius:7px;color:#E8E9F6;white-space:normal}
 [data-look=tablet] .sb-room:hover{border-color:#5A60A8}
 [data-look=tablet] .sb-room-no{grid-area:no;display:flex;align-items:center;color:#8C93C8}

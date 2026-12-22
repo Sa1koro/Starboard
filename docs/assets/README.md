@@ -2,7 +2,7 @@
 
 [项目首页](../../README.md) · [文档怎么写](../writing.md) · [设计系统](../../design/system/README.md)
 
-README、官网和文档要用的截图、动图和画出来的点缀都放在这里，谁写文档谁来取。这一页列出每张图是什么、用在哪，以及界面改了以后怎么重拍、重画。
+README、官网和文档要用的截图、动图、画出来的点缀和标志文件都放在这里，谁写文档谁来取。这一页列出每张图是什么、用在哪，以及界面改了以后怎么重拍、重画。
 
 图里的群、群友和聊天都是编的，页面和后端是真的。
 
@@ -60,11 +60,39 @@ python tools/doc_art.py
 | `chat-lore.png` | 卡丘的一段对话：问守护星芒的三个觉醒 | 同上 |
 | `chat-assistant.png` | 认真的一段对话：一个技术提问，先给结论 | 同上 |
 | `sticker-bubble.png`、`sticker-board.png`、`sticker-chip.png`、`sticker-plane.png`、`sticker-star.png`、`sticker-moon.png` | 六枚章节小贴纸：气泡、星空板、芯片、纸飞机、星星、月亮 | README 的章节标题前面，宽 44 |
+| `sticker-first-star.png`、`sticker-scope.png` | 两枚副标志的小贴纸：第一颗星、屋顶的望远镜 | 备用，同样放在章节标题前面，宽 44 |
 
 - 都是 2 倍像素，底是透明的。贴纸外面多描了一圈灰边，放在白底和黑底上都看得清。
 - 贴纸图的右边留了一截空白，当作贴纸和标题文字之间的间距，所以写的时候贴纸后面不加空格。
 - 要新的一块，就在画板上加一个带 `data-art="名字"` 的块，再往 `tools/doc_art.py` 的清单里添一行。两边对不上，脚本和测试都会报错。
 - 卡片里的对话是我们写的示意，不是星绘的原话。卡丘那张的数值取自设定库。
+
+## 标志 `brand/`
+
+标志只有一份画稿，[`design/logo/index.html`](../../design/logo/index.html)，下面的文件都从它导出：
+
+```sh
+python tools/logo_export.py
+```
+
+几秒钟出完。只要 SVG 和样式表、不开浏览器，就加 `--text`。只重出几张图，就加 `--only`，例如 `--only logo,family`。
+
+脚本还会把贴纸写进纸片外观的样式表。所以改了画稿以后要按顺序跑四步：`tools/logo_export.py`，`design/system/bundle.py`，`tools/doc_art.py`，`tools/panel_shots.py`。
+
+| 文件 | 是什么 | 用在 |
+|---|---|---|
+| 根目录的 `logo.png` | 插件图标，256 见方：主标志贴在灰蓝的桌面上，底色铺满 | AstrBot 的插件卡片。它只认插件根目录里这个名字，所以不放在 `brand/` 里 |
+| `avatar.png` | 头像，512 见方：同一张图，贴纸小一圈，裁成圆的也切不到 | 仓库、群和账号的头像 |
+| `social-preview.png` | 分享卡片，1280×640：主标志、铭牌、「小绘精灵」名牌和一句话介绍 | 仓库链接贴到聊天软件里时显示的图，要在 GitHub 的仓库设置里手动上传 |
+| `favicon.png`、`touch-icon.png` | 官网图标：32 见方的小图标，和 180 见方的大图标 | 官网的标签页图标，和手机上添加到主屏幕的图标 |
+| `family.png` | 标志一家的总览：主标志、小图标、铭牌和两枚副标志 | [命名与设定彩蛋](../brand.md)，宽 840 |
+| `icon.svg` | 小图标的矢量文件，和 `views/starboard/icon.svg` 是同一份 | 官网图标。侧栏用的是 `views/` 里那一份，它跟着插件发布 |
+| `mark-board.svg`、`mark-first-star.svg`、`mark-scope.svg` | 三枚标志的矢量文件，透明底，带白边：星空板、第一颗星、屋顶的望远镜 | 要别的尺寸时从这里出 |
+
+- `logo.png`、`avatar.png`、`social-preview.png`、`touch-icon.png` 不透明，底色是桌面的灰蓝。`favicon.png` 圆角外面是透明的，`family.png` 切掉的两个角是透明的。
+- `family.png` 是 2 倍像素，其余都是成品的实际像素。
+- 同一份画稿重出一遍，个别像素会和上一次差一级颜色。眼睛看不出来，但 git 会当成改动。画稿没改就不用重出这几张 PNG。只想知道 SVG 和样式表有没有过期，跑 `python tools/logo_export.py --check`。
+- 哪一枚标志用在哪、不能怎么用，见[命名与设定彩蛋](../brand.md)。
 
 ## 图里有什么
 
@@ -72,7 +100,7 @@ python tools/doc_art.py
 - 模型名和搜索来源是演示用的，不代表推荐配置。
 - 时间总是晚上十点多。演示数据是到此刻为止的一晚上，脚本把浏览器的时区调到了此刻正好是晚上十点的那一个。
 - 字跟着拍图的机器走，这一批是思源黑体（Noto Sans SC）和 Bahnschrift。换一台机器拍，字可能不一样，所以一批图要在同一台机器上拍完。没有游戏字体，没有官方美术。
-- 纸片外观左上角的虚线圆「贴纸位」是成品里留给贴纸的空位，现在就是空的。
+- 纸片外观页首铭牌旁边的两枚贴纸是副标志：第一颗星和屋顶的望远镜。
 - 星图三张图里的设定文字整理自 BWIKI，沿用 CC BY-NC-SA 4.0，见[许可说明](../../NOTICE.md)。
 
 ## 用的时候
@@ -84,7 +112,5 @@ python tools/doc_art.py
 - 不要手工改图。要不一样的画面，改 `tools/panel_shots.py` 里的拍摄清单或者画板，再重拍、重画。
 
 ## 还没有的
-
-Logo 和插件图标还没画。纸片外观左上角的「贴纸位」等 Logo 定了再填，到时候带纸片外观的截图要重拍一遍。
 
 群里 `/xh_status` 的样子，README 里放的是一段文字样例，由真实的排版函数生成，数字是编的。官网需要图的时候再画。

@@ -42,6 +42,8 @@
 .sb-brand .sb-en{display:block;margin-top:3px}
 .sb-logo{display:block;width:34px;height:34px;flex:none}
 .sb-logo .ln{fill:none;stroke:currentColor}
+.sb-logo .st{fill:currentColor}
+.sb-logo .st2{fill:#000;opacity:.2}
 .sb-room{display:flex;align-items:center;gap:10px;border:0;background:none;cursor:pointer;white-space:nowrap;text-align:left}
 .sb-room em{font-style:normal;font-size:12px}
 .sb-nav{display:flex;min-width:0}

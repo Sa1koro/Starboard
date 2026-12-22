@@ -171,6 +171,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 ```text
 main.py               AstrBot 插件入口、钩子、工具与命令
 metadata.yaml         插件 ID 与版本信息
+logo.png              插件图标，由 design/logo/ 导出
 _conf_schema.json     后台配置与默认值
 persona.json          星绘人格模板
 caption_prompt.txt    可选的群聊识图提示词
@@ -179,9 +180,9 @@ views/starboard/      星空板面板，由 design/ 生成
 views/observatory/    星空板（旧版）
 data/                 随包发布的离线设定库 strinova_lore.sqlite3
 wiki/                 BWIKI 快照、设定库可读版、31 条星绘笔记、抓取与重建脚本
-design/               面板的设计系统、页面源文件、文档配图的画板
+design/               面板的设计系统、页面源文件、标志和文档配图的画板
 docs/                 使用指南、术语表、架构、测评、路线图，配图在 docs/assets/
-tools/                打包、测评汇总、token 审计、面板预览、拍配图
+tools/                打包、测评汇总、token 审计、面板预览、拍配图、导出标志
 tests/                离线回归测试
 LICENSE、NOTICE.md    代码许可全文；设定资料的许可与署名
 ```

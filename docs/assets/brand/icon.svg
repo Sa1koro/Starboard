@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- 由 tools/logo_export.py 从 design/logo/index.html 生成，不要手改 -->
+  <rect width="32" height="32" rx="7" fill="#5C6C9C"/>
+  <g transform="rotate(-6 16 17)"><rect x="2" y="7" width="28" height="19.5" rx="4.3" fill="#22242A" stroke="#fff" stroke-width="1.7"/><path d="M13.6 9.2H26a1.9 1.9 0 0 1 1.9 1.9v11.4a1.9 1.9 0 0 1-1.9 1.9H10.9Z" fill="#5A72BE"/><path d="M5 12.6h5.5M5 20.9h3.6" stroke="#fff" stroke-width="2.1"/><path d="M5 16.75h6.6" stroke="#F45094" stroke-width="2.1"/><g transform="translate(20.7 16.75) rotate(12) scale(.68)"><path fill="#FCE494" d="M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z"/><path fill="#F4C454" d="M0 0V-12C.6-8.2 1.4-5.525 2.725-3.6375ZM0 0H8.6C5.9.65 4.05 1.75 2.725 3.6375ZM0 0V12C-.6 8.2-1.4 5.525-2.725 3.6375ZM0 0H-8.6C-5.9-.65-4.05-1.75-2.725-3.6375Z"/></g></g>
+</svg>

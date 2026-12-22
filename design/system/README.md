@@ -35,6 +35,12 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | `demo-data.js` | 编的示例数据，只用在静态稿里。返回的形状和后端一样，见[四个页面](#四个页面) |
 | `live.js` | 只用在面板里：同样的口子，走 AstrBot 的桥接脚本去读真实后端 |
 
+`design/logo/`：标志。
+
+| 文件 | 管什么 |
+| --- | --- |
+| `index.html` | 标志的画板，也是它唯一的出处：主标志、小图标、两枚副标志和折纸星都画在这里。`tools/logo_export.py` 从它导出图标文件，并把贴纸写进 `theme-paper.css`，见[标志](#标志) |
+
 没有构建步骤，也不依赖任何库、字体文件或外部图片。图形全部是 CSS 和 SVG 画的。
 
 ## 用到一个页面里
@@ -246,11 +252,26 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 
 大厅和平板本来就不歪，这三档在它们那里差别很小。四个页面里只有星庇所是放开用的，另外三页都包了 `is-calm`。
 
+## 标志
+
+主标志是星空板那块旧平板，另有两枚副标志：第一颗星、屋顶的望远镜。哪一枚用在哪、不能怎么用，写在[命名与设定彩蛋](../../docs/brand.md#二标志那块旧平板和一颗折纸星)。这里只说它在界面里的三种样子：
+
+| 样子 | 在哪 | 怎么来的 |
+| --- | --- | --- |
+| 铭牌 | 每个页面左上角的 `.sb-brand` | 写在页面里的一段 `svg.sb-logo`，线画的平板加一颗星 |
+| 小图标 | AstrBot 侧栏，`views/starboard/icon.svg` | 从画板导出，后台按 18 像素显示 |
+| 贴纸 | 纸片外观的 `.sb-sticker`，`data-s` 写 `board`、`first-star`、`scope` | 从画板导出，写在 `theme-paper.css` 开头的 `--pp-st-*` 里 |
+
+- 铭牌那段 SVG 里，`ln` 是线，`bars` 和 `bars2` 是坏屏上的条，`st` 和 `st2` 是星的亮面和暗面。每套主题给这几个类上色，新主题至少要给 `st` 和 `st2`。
+- 这段 SVG 在展示页、四个页面和两块画板里各有一份，必须一模一样，测试会查。
+- 纸片外观页首铭牌旁边贴着两枚副标志，是 `.sb-deco` 画的。窄屏时收起来。
+- 画板改了以后跑 `python tools/logo_export.py`，再跑 `bundle.py`。`--pp-st-*` 这几行不要手改，测试会查它们和画板对不对得上。
+
 ## 贴纸
 
 - 只有纸片这一套有贴纸。另外两套里 `.sb-sticker` 不显示，所以**贴纸不能拿来传达信息**，只当装饰。
-- 现在的六枚（星、月亮、星空板、芯片、对话泡、纸飞机）是自己画的。
-- 虚线圆「贴纸位」是给官方表情留的位置。官方素材暂不放进成品，这里先空着。
+- 现在的八枚都是自己画的：星空板、第一颗星、望远镜、星、月亮、芯片、对话泡、纸飞机。前四枚是[标志](#标志)，从画板导出；后四枚直接写在 `theme-paper.css` 里。
+- 星星有两种画法。当记号用的小星星是平的，四个角一样长，三套外观共用，是 `--sb-star`。纸片外观里当贴纸的是折纸星，竖着长一点，一面亮一面暗，是 `--pp-st-star`；评分里还没点亮的那几颗用它的空心轮廓 `--pp-st-star-o`。
 
 ## 遮住昵称
 
@@ -337,6 +358,8 @@ python design/system/bundle.py
 ```
 
 重新生成 `design/design-system.html`、`design/starboard-pages.html` 和 `views/starboard/index.html`。第三个跟着插件发布，`tests/test_panel.py` 会检查它是不是最新的。只想查一下、不写文件，加上 `--check`。
+
+标志的画板 `design/logo/index.html` 改了，要先跑 `python tools/logo_export.py`，再跑上面这一条。
 
 界面看得出变化的话，再跑一次 `tools/panel_shots.py`，把文档里的截图和动图重拍一遍，见[配图素材](../../docs/assets/README.md)。纸片外观的颜色或零件变了，README 的头图、聊天卡片和贴纸也跟着重画：`python tools/doc_art.py`，画板是 `design/art/index.html`。
 

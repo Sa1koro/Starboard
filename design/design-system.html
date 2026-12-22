@@ -52,6 +52,8 @@
 .sb-brand .sb-en{display:block;margin-top:3px}
 .sb-logo{display:block;width:34px;height:34px;flex:none}
 .sb-logo .ln{fill:none;stroke:currentColor}
+.sb-logo .st{fill:currentColor}
+.sb-logo .st2{fill:#000;opacity:.2}
 .sb-room{display:flex;align-items:center;gap:10px;border:0;background:none;cursor:pointer;white-space:nowrap;text-align:left}
 .sb-room em{font-style:normal;font-size:12px}
 .sb-nav{display:flex;min-width:0}
@@ -512,7 +514,12 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
   --pp-blue:#5A72BE;
   --pp-violet:#7265C8;
   --pp-grey:#6C7076;
-  --pp-st-star:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-14 -14 28 28'%3E%3Cpath d='M0-10C1.2-3.5 3.5-1.2 10 0 3.5 1.2 1.2 3.5 0 10-1.2 3.5-3.5 1.2-10 0-3.5-1.2-1.2-3.5 0-10Z' fill='%23FCE494' stroke='%23fff' stroke-width='5' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E");
+  /* 下面五张小图由 tools/logo_export.py 从 design/logo/index.html 写进来，不要手改 */
+  --pp-st-star:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-15 -15 30 30'%3E%3Cpath fill='%23fff' stroke='%23fff' stroke-width='5' stroke-linejoin='round' d='M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z'/%3E%3Cpath fill='%23FCE494' d='M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z'/%3E%3Cpath fill='%23F4C454' d='M0 0V-12C.6-8.2 1.4-5.525 2.725-3.6375ZM0 0H8.6C5.9.65 4.05 1.75 2.725 3.6375ZM0 0V12C-.6 8.2-1.4 5.525-2.725 3.6375ZM0 0H-8.6C-5.9-.65-4.05-1.75-2.725-3.6375Z'/%3E%3C/svg%3E");
+  --pp-st-board:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cg transform='rotate(-6 58 66)'%3E%3Crect x='8' y='36' width='94' height='64' rx='14' fill='%23fff' stroke='%23fff' stroke-width='10' stroke-linejoin='round'/%3E%3Cpath transform='translate(90 42) rotate(12) scale(2.15)' fill='%23fff' stroke='%23fff' stroke-width='4.65' stroke-linejoin='round' d='M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z'/%3E%3Crect x='8' y='36' width='94' height='64' rx='14' fill='%2322242A'/%3E%3Ccircle cx='13' cy='68' r='1.5' fill='%235B6072'/%3E%3Crect x='18' y='43' width='77' height='50' rx='7' fill='%235A72BE'/%3E%3Cpath d='M25 43H53L47 66l4 3.5L44 93H25a7 7 0 0 1-7-7V50a7 7 0 0 1 7-7Z' fill='%2330343F'/%3E%3Cpath d='M53 43h1.7L48.7 66l4 3.5L45.7 93H44l7-23.5-4-3.5Z' fill='%239FB1F0'/%3E%3Cpath d='M18 50.5h24v5H18z' fill='%23F45094'/%3E%3Cpath d='M27 60.5h31v4H27z' fill='%23fff'/%3E%3Cpath d='M18 71h17v5H18z' fill='%236C94FC'/%3E%3Cpath d='M24 81h20v4H24z' fill='%23F45094'/%3E%3Cpath transform='translate(64 80) scale(.36)' fill='%23fff' d='M0-10C1.2-3.5 3.5-1.2 10 0 3.5 1.2 1.2 3.5 0 10-1.2 3.5-3.5 1.2-10 0-3.5-1.2-1.2-3.5 0-10Z'/%3E%3Cpath transform='translate(84 84) scale(.22)' fill='%23fff' d='M0-10C1.2-3.5 3.5-1.2 10 0 3.5 1.2 1.2 3.5 0 10-1.2 3.5-3.5 1.2-10 0-3.5-1.2-1.2-3.5 0-10Z'/%3E%3Cpath transform='translate(66 53) scale(.22)' fill='%23fff' d='M0-10C1.2-3.5 3.5-1.2 10 0 3.5 1.2 1.2 3.5 0 10-1.2 3.5-3.5 1.2-10 0-3.5-1.2-1.2-3.5 0-10Z'/%3E%3Cg transform='translate(90 42) rotate(12) scale(2.15)'%3E%3Cpath fill='%23FCE494' d='M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z'/%3E%3Cpath fill='%23F4C454' d='M0 0V-12C.6-8.2 1.4-5.525 2.725-3.6375ZM0 0H8.6C5.9.65 4.05 1.75 2.725 3.6375ZM0 0V12C-.6 8.2-1.4 5.525-2.725 3.6375ZM0 0H-8.6C-5.9-.65-4.05-1.75-2.725-3.6375Z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  --pp-st-first-star:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cg transform='translate(57 64) rotate(9) scale(3.75)'%3E%3Cpath fill='%23fff' stroke='%23fff' stroke-width='2.5' stroke-linejoin='round' d='M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z'/%3E%3Cpath fill='%23FCE494' d='M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z'/%3E%3Cpath fill='%23F4C454' d='M0 0V-12C.6-8.2 1.4-5.525 2.725-3.6375ZM0 0H8.6C5.9.65 4.05 1.75 2.725 3.6375ZM0 0V12C-.6 8.2-1.4 5.525-2.725 3.6375ZM0 0H-8.6C-5.9-.65-4.05-1.75-2.725-3.6375Z'/%3E%3C/g%3E%3Cpath transform='translate(62 24) rotate(-24)' d='M-19-6.5h38l-2.5 3.25 2.5 3.25-2.5 3.25 2.5 3.25h-38l2.5-3.25-2.5-3.25 2.5-3.25Z' fill='%23D9CCE8' opacity='.94'/%3E%3Cg transform='translate(99 96) rotate(-10) scale(.82)'%3E%3Cpath fill='%23fff' stroke='%23fff' stroke-width='11' stroke-linejoin='round' d='M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z'/%3E%3Cpath fill='%23FCE494' d='M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z'/%3E%3Cpath fill='%23F4C454' d='M0 0V-12C.6-8.2 1.4-5.525 2.725-3.6375ZM0 0H8.6C5.9.65 4.05 1.75 2.725 3.6375ZM0 0V12C-.6 8.2-1.4 5.525-2.725 3.6375ZM0 0H-8.6C-5.9-.65-4.05-1.75-2.725-3.6375Z'/%3E%3C/g%3E%3C/svg%3E");
+  --pp-st-star-o:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-15 -15 30 30'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.8' stroke-linejoin='round' d='M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z'/%3E%3C/svg%3E");
+  --pp-st-scope:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cg fill='%23fff' stroke='%23fff' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M52 70 35 106M52 70v38M52 70l17 36' stroke-width='14.5' fill='none'/%3E%3Cpath transform='translate(52 66) rotate(-38)' stroke-width='9' d='M-42-5h11v-3l55-2.5V-13h11v26H24v-2.5L-31 8V5h-11Z'/%3E%3C/g%3E%3Cpath d='M52 70 35 106M52 70v38M52 70l17 36' stroke='%2322242A' stroke-width='5.5' stroke-linecap='round' fill='none'/%3E%3Cg transform='translate(52 66) rotate(-38)'%3E%3Cpath d='M-31-8 24-10.5v21L-31 8Z' fill='%23FCFCFC'/%3E%3Cpath d='M-31 2 24 3v7.5L-31 8Z' fill='%23C6CAD8'/%3E%3Cpath d='M-18-8.6-8-9.05V9.05l-10-.45Z' fill='%23D9CCE8'/%3E%3Cpath d='M4-9.5 7.9 9.7' stroke='%23C6CAD8' stroke-width='1.2'/%3E%3Crect x='-42' y='-5' width='11' height='10' rx='1.5' fill='%2322242A'/%3E%3Crect x='24' y='-13' width='11' height='26' rx='2.2' fill='%2322242A'/%3E%3C/g%3E%3Ccircle cx='52' cy='68.5' r='6.5' fill='%2322242A'/%3E%3Ccircle cx='52' cy='68.5' r='2.1' fill='%23fff'/%3E%3Cg transform='translate(99 23) rotate(10) scale(1.45)'%3E%3Cpath fill='%23fff' stroke='%23fff' stroke-width='6' stroke-linejoin='round' d='M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z'/%3E%3Cpath fill='%23FCE494' d='M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z'/%3E%3Cpath fill='%23F4C454' d='M0 0V-12C.6-8.2 1.4-5.525 2.725-3.6375ZM0 0H8.6C5.9.65 4.05 1.75 2.725 3.6375ZM0 0V12C-.6 8.2-1.4 5.525-2.725 3.6375ZM0 0H-8.6C-5.9-.65-4.05-1.75-2.725-3.6375Z'/%3E%3C/g%3E%3C/svg%3E");
   background:var(--sb-bg);
 }
 
@@ -529,9 +536,10 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
 [data-look=paper] .sb-brand{grid-area:brand;gap:9px;margin:5px 0;background:var(--sb-ink);color:#fff;padding:7px 16px 8px 11px;border:4px solid #fff;border-radius:13px;transform:rotate(-2deg);box-shadow:3px 4px 0 var(--pp-desk-shadow)}
 [data-look=paper] .sb-brand .sb-en{opacity:.75}
 [data-look=paper] .sb-logo .st{fill:var(--pp-cream)}
-[data-look=paper] .sb-deco{grid-area:deco;display:flex;align-items:center;gap:14px;margin-left:4px}
-[data-look=paper] .sb-deco::before{content:"";width:42px;height:42px;background:var(--pp-st-star) center/contain no-repeat;filter:drop-shadow(2px 3px 0 var(--pp-desk-shadow));transform:rotate(12deg)}
-[data-look=paper] .sb-deco::after{content:"贴纸位";width:58px;height:58px;border:2px dashed rgba(255,255,255,.75);border-radius:50%;display:grid;place-items:center;font-size:11px;line-height:1.25;color:#fff;transform:rotate(7deg)}
+[data-look=paper] .sb-logo .st2{fill:var(--pp-amber);opacity:1}
+[data-look=paper] .sb-deco{grid-area:deco;display:flex;align-items:center;gap:12px;margin-left:8px}
+[data-look=paper] .sb-deco::before{content:"";width:52px;height:52px;background:var(--pp-st-first-star) center/contain no-repeat;filter:drop-shadow(2px 3px 0 var(--pp-desk-shadow));transform:rotate(5deg)}
+[data-look=paper] .sb-deco::after{content:"";width:62px;height:62px;background:var(--pp-st-scope) center/contain no-repeat;filter:drop-shadow(2px 3px 0 var(--pp-desk-shadow));transform:rotate(-3deg)}
 
 [data-look=paper] .sb-room{grid-area:room;justify-self:end;position:relative;isolation:isolate;max-width:100%;height:40px;padding:0 16px 0 42px;color:var(--sb-ink);font-size:14.5px;filter:drop-shadow(3px 3px 0 var(--pp-desk-shadow));transform:rotate(1.2deg)}
 [data-look=paper] .sb-room::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--sb-surface);clip-path:polygon(17px 0,100% 0,100% 100%,17px 100%,0 50%)}
@@ -777,11 +785,12 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
 [data-look=paper] .sb-sticker.is-lg{width:72px;height:72px}
 [data-look=paper] .sb-sticker[data-s=star]{background-image:var(--pp-st-star)}
 [data-look=paper] .sb-sticker[data-s=moon]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cg stroke-linejoin='round'%3E%3Cpath id='m' d='M22.3 8A17 17 0 1 0 39.1 30.4 14 14 0 0 1 22.3 8Z' fill='%23fff' stroke='%23fff' stroke-width='6'/%3E%3Cpath d='M22.3 8A17 17 0 1 0 39.1 30.4 14 14 0 0 1 22.3 8Z' fill='%23F4C454'/%3E%3Cg transform='translate(35 15) scale(.6)'%3E%3Cpath d='M0-10C1.2-3.5 3.5-1.2 10 0 3.5 1.2 1.2 3.5 0 10-1.2 3.5-3.5 1.2-10 0-3.5-1.2-1.2-3.5 0-10Z' fill='%23FCE494' stroke='%23fff' stroke-width='8' paint-order='stroke'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")}
-[data-look=paper] .sb-sticker[data-s=board]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect x='5' y='10' width='38' height='28' rx='5' fill='%23fff' stroke='%23fff' stroke-width='6' stroke-linejoin='round'/%3E%3Crect x='5' y='10' width='38' height='28' rx='5' fill='%2323274F'/%3E%3Crect x='8' y='13' width='11' height='22' rx='2' fill='%2312152F'/%3E%3Crect x='21' y='13' width='19' height='22' rx='2' fill='%23304C94'/%3E%3Cpath d='M8 18h8v3H8zM8 29h5v3H8z' fill='%23F45094'/%3E%3Cpath d='M11 24h8v2h-8z' fill='%236C94FC'/%3E%3Cg transform='translate(30.5 24) scale(.7)'%3E%3Cpath d='M0-10C1.2-3.5 3.5-1.2 10 0 3.5 1.2 1.2 3.5 0 10-1.2 3.5-3.5 1.2-10 0-3.5-1.2-1.2-3.5 0-10Z' fill='%23FCE494'/%3E%3C/g%3E%3C/svg%3E")}
+[data-look=paper] .sb-sticker[data-s=board]{background-image:var(--pp-st-board)}
+[data-look=paper] .sb-sticker[data-s=first-star]{background-image:var(--pp-st-first-star)}
+[data-look=paper] .sb-sticker[data-s=scope]{background-image:var(--pp-st-scope)}
 [data-look=paper] .sb-sticker[data-s=chip]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cg fill='%23fff' stroke='%23fff' stroke-width='6' stroke-linejoin='round'%3E%3Crect x='11' y='11' width='26' height='26' rx='4'/%3E%3Cpath d='M6 15h36v4H6zM6 22h36v4H6zM6 29h36v4H6z'/%3E%3C/g%3E%3Cpath d='M6 15h36v4H6zM6 22h36v4H6zM6 29h36v4H6z' fill='%23DCC470'/%3E%3Crect x='11' y='11' width='26' height='26' rx='4' fill='%23484498'/%3E%3Crect x='17' y='18' width='14' height='12' rx='2.5' fill='%23DCC470'/%3E%3Cpath d='M17 22h4M17 26h4M27 22h4M27 26h4M21 18v12M27 18v12M21 24h6' stroke='%23484498' stroke-width='1.1' fill='none'/%3E%3C/svg%3E")}
 [data-look=paper] .sb-sticker[data-s=bubble]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M16 9h16a10 10 0 0 1 10 10v4a10 10 0 0 1-10 10H22l-9 8 1.5-8.3A10 10 0 0 1 6 23v-4A10 10 0 0 1 16 9Z' fill='%23fff' stroke='%23fff' stroke-width='6' stroke-linejoin='round'/%3E%3Cpath d='M16 9h16a10 10 0 0 1 10 10v4a10 10 0 0 1-10 10H22l-9 8 1.5-8.3A10 10 0 0 1 6 23v-4A10 10 0 0 1 16 9Z' fill='%235A72BE'/%3E%3Cg fill='%23fff'%3E%3Ccircle cx='16.5' cy='21' r='2.4'/%3E%3Ccircle cx='24' cy='21' r='2.4'/%3E%3Ccircle cx='31.5' cy='21' r='2.4'/%3E%3C/g%3E%3C/svg%3E")}
 [data-look=paper] .sb-sticker[data-s=plane]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M5 22 43 7 30 41 23 29Z' fill='%23fff' stroke='%23fff' stroke-width='6' stroke-linejoin='round'/%3E%3Cpath d='M5 22 43 7 30 41 23 29Z' fill='%23C6D0F2'/%3E%3Cpath d='M23 29 43 7 26 36Z' fill='%238C9AD0'/%3E%3Cpath d='M23 29 43 7' stroke='%2322242A' stroke-width='1' fill='none' opacity='.35'/%3E%3C/svg%3E")}
-[data-look=paper] .sb-sticker-slot{display:inline-grid;place-items:center;width:58px;height:58px;border:2px dashed var(--sb-ink3);border-radius:50%;font-size:11px;line-height:1.25;color:var(--sb-ink3)}
 
 /* ── 窄屏 ── */
 @media (max-width:900px){
@@ -888,7 +897,7 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
 
 /* 评分：点亮的是星星贴纸 */
 [data-look=paper] .sb-score-row{display:inline-flex;padding:3px 10px 3px 8px;background:var(--sb-inset)}
-[data-look=paper] .sb-score label>span::before{background:var(--sb-ink3)}
+[data-look=paper] .sb-score label>span::before{background:var(--sb-ink3);-webkit-mask:var(--pp-st-star-o) center/27px 27px no-repeat;mask:var(--pp-st-star-o) center/27px 27px no-repeat}
 [data-look=paper] .sb-score label.is-lit>span::before{background:var(--pp-st-star) center/27px 27px no-repeat;-webkit-mask:none;mask:none;filter:drop-shadow(1px 2px 0 rgba(34,36,42,.3))}
 
 /* 引航者的小卡：一张张索引卡，顶上露一截彩色的耳朵 */
@@ -1002,6 +1011,7 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
 [data-look=lobby] .sb-brand{grid-area:brand}
 [data-look=lobby] .sb-brand b{font-size:23px}
 [data-look=lobby] .sb-logo .st{fill:#fff}
+[data-look=lobby] .sb-logo .st2{fill:#BFC1C8;opacity:1}
 [data-look=lobby] .sb-deco{grid-area:div;width:1px;height:30px;background:#5A5A5E}
 [data-look=lobby] .sb-nav{grid-area:nav;gap:10px}
 [data-look=lobby] .sb-nav a{position:relative;flex:0 1 132px;min-width:0;height:36px;border:1px solid #9A9AA0;color:#fff}
@@ -1448,6 +1458,7 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
 [data-look=tablet] .sb-logo .bars{stroke:var(--tb-pink)}
 [data-look=tablet] .sb-logo .bars2{stroke:var(--tb-blue)}
 [data-look=tablet] .sb-logo .st{fill:var(--tb-cream)}
+[data-look=tablet] .sb-logo .st2{fill:var(--tb-gold-deep);opacity:1}
 [data-look=tablet] .sb-room{order:2;position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"no kind" "name name";gap:7px 8px;margin:22px 14px 0;padding:9px 30px 10px 11px;border:1px solid #3C4180;border-radius:7px;color:#E8E9F6;white-space:normal}
 [data-look=tablet] .sb-room:hover{border-color:#5A60A8}
 [data-look=tablet] .sb-room-no{grid-area:no;display:flex;align-items:center;color:#8C93C8}
@@ -1878,11 +1889,12 @@ html:not([data-look="paper"]) .demo-paper-only{display:none}
   <header class="sb-bar">
     <a class="sb-brand" href="#top">
       <svg class="sb-logo" viewBox="0 0 34 34" aria-hidden="true">
-        <rect class="ln" x="1.5" y="5.5" width="31" height="23" rx="4" stroke-width="2"/>
-        <path class="ln" d="M13 6.5 9 27.5" stroke-width="1.4"/>
-        <path class="ln bars" d="M4 11h6M4 19h4" stroke-width="1.4"/>
-        <path class="ln bars2" d="M4 15h5M4 23h3" stroke-width="1.4"/>
-        <path class="st" d="M21.5 10.4c.67 3.64 1.96 4.93 5.6 5.6-3.64.67-4.93 1.96-5.6 5.6-.67-3.64-1.96-4.93-5.6-5.6 3.64-.67 4.93-1.96 5.6-5.6Z"/>
+        <rect class="ln" x="1.5" y="6.5" width="31" height="21" rx="4.2" stroke-width="2"/>
+        <path class="ln" d="M13.6 7.5 10.3 26.5" stroke-width="1.5"/>
+        <path class="ln bars" d="M4.8 12.3h5.6M4.8 21.7h3.8" stroke-width="1.7"/>
+        <path class="ln bars2" d="M4.8 17h4.7" stroke-width="1.7"/>
+        <path class="st" transform="translate(22.2 17) rotate(10) scale(.6)" d="M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z"/>
+        <path class="st2" transform="translate(22.2 17) rotate(10) scale(.6)" d="M0 0V-12C.6-8.2 1.4-5.525 2.725-3.6375ZM0 0H8.6C5.9.65 4.05 1.75 2.725 3.6375ZM0 0V12C-.6 8.2-1.4 5.525-2.725 3.6375ZM0 0H-8.6C-5.9-.65-4.05-1.75-2.725-3.6375Z"/>
       </svg>
       <span><b>星空板</b><i class="sb-en">Starboard</i></span>
     </a>
@@ -2092,15 +2104,16 @@ html:not([data-look="paper"]) .demo-paper-only{display:none}
       <section class="sb-sec demo-paper-only" style="--sb-wobble:1">
         <div class="sb-sec-head"><h2>贴纸</h2><i class="sb-en">Stickers</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">只在纸片这一套里出现</span></div>
         <div class="demo-stickers">
+          <i class="sb-sticker is-lg" data-s="board" style="--r:3deg" role="img" aria-label="星空板贴纸"></i>
+          <i class="sb-sticker is-lg" data-s="first-star" style="--r:-4deg" role="img" aria-label="第一颗星贴纸"></i>
+          <i class="sb-sticker is-lg" data-s="scope" style="--r:4deg" role="img" aria-label="望远镜贴纸"></i>
           <i class="sb-sticker is-lg" data-s="star" style="--r:10deg" role="img" aria-label="星星贴纸"></i>
           <i class="sb-sticker is-lg" data-s="moon" style="--r:-6deg" role="img" aria-label="月牙贴纸"></i>
-          <i class="sb-sticker is-lg" data-s="board" style="--r:4deg" role="img" aria-label="星空板贴纸"></i>
           <i class="sb-sticker is-lg" data-s="chip" style="--r:-8deg" role="img" aria-label="芯片贴纸"></i>
           <i class="sb-sticker is-lg" data-s="bubble" style="--r:5deg" role="img" aria-label="气泡贴纸"></i>
           <i class="sb-sticker is-lg" data-s="plane" style="--r:-4deg" role="img" aria-label="纸飞机贴纸"></i>
-          <span class="sb-sticker-slot">贴纸位</span>
         </div>
-        <p class="sb-note">这六枚是自己画的。另外两套主题不显示贴纸，所以贴纸只当装饰，不拿来传达信息。虚线圆是留给官方表情的位置，放不放等定下来再说。</p>
+        <p class="sb-note">这八枚是自己画的。前三枚是标志：星空板是主标志，第一颗星和望远镜是副标志，星星是它们共用的那颗折纸星。另外两套主题不显示贴纸，所以贴纸只当装饰，不拿来传达信息。</p>
       </section>
 
       <section class="sb-sec">
