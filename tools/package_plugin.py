@@ -21,6 +21,8 @@ FILES = (
     "metadata.yaml",
     "persona.json",
     "caption_prompt.txt",
+    # The plugin's icon on AstrBot's cards. Drawn in design/logo/, written by tools/logo_export.py.
+    "logo.png",
     DATABASE,
     "xiaohui/__init__.py",
     "xiaohui/attention.py",

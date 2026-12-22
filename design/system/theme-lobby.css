@@ -51,6 +51,7 @@
 [data-look=lobby] .sb-brand{grid-area:brand}
 [data-look=lobby] .sb-brand b{font-size:23px}
 [data-look=lobby] .sb-logo .st{fill:#fff}
+[data-look=lobby] .sb-logo .st2{fill:#BFC1C8;opacity:1}
 [data-look=lobby] .sb-deco{grid-area:div;width:1px;height:30px;background:#5A5A5E}
 [data-look=lobby] .sb-nav{grid-area:nav;gap:10px}
 [data-look=lobby] .sb-nav a{position:relative;flex:0 1 132px;min-width:0;height:36px;border:1px solid #9A9AA0;color:#fff}

@@ -38,32 +38,34 @@ ART = {
     "sticker-chip.png": "the memory chip sticker",
     "sticker-bubble.png": "the speech bubble sticker",
     "sticker-plane.png": "the paper plane sticker",
+    "sticker-first-star.png": "the first star sticker: a folded paper star held by a strip of tape",
+    "sticker-scope.png": "the telescope sticker",
 }
 
 READY = "document.readyState === 'complete' && !!window.Starboard && document.fonts.status === 'loaded'"
-BOXES = """JSON.stringify([].map.call(document.querySelectorAll("[data-art]"), function (el) {
+BOXES = """JSON.stringify([].map.call(document.querySelectorAll("[%s]"), function (el) {
   var r = el.getBoundingClientRect();
-  return { name: el.getAttribute("data-art"), x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
+  return { name: el.getAttribute("%s"), x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
 }))"""
 
 
 class Sheet:
-    """One tab showing the art page."""
+    """One tab showing a page of drawings: the art page, or the logo's (tools/logo_export.py)."""
 
-    def __init__(self, chrome: shots.Chrome, url: str):
+    def __init__(self, chrome: shots.Chrome, url: str, ready: str = READY, width: int = 1000):
         self.chrome = chrome
         target = chrome.call("Target.createTarget", {"url": "about:blank"})["targetId"]
         self.tab = chrome.call("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
         chrome.call("Page.enable", session=self.tab)
-        metrics = {"width": 1000, "height": 900, "deviceScaleFactor": 0, "mobile": False}
+        metrics = {"width": width, "height": 900, "deviceScaleFactor": 0, "mobile": False}
         chrome.call("Emulation.setDeviceMetricsOverride", metrics, self.tab)
         clear = {"color": {"r": 0, "g": 0, "b": 0, "a": 0}}  # Nothing behind the paper.
         chrome.call("Emulation.setDefaultBackgroundColorOverride", clear, self.tab)
         chrome.call("Page.navigate", {"url": url}, self.tab)
         deadline = time.monotonic() + 20
-        while not self.js(READY):
+        while not self.js(ready):
             if time.monotonic() > deadline:
-                raise RuntimeError("the art page did not finish loading")
+                raise RuntimeError("the page of drawings did not finish loading")
             time.sleep(0.1)
         time.sleep(0.3)  # The route's string is drawn a frame after the fonts arrive.
 
@@ -75,8 +77,9 @@ class Sheet:
             raise RuntimeError((detail.get("exception") or {}).get("description") or detail.get("text"))
         return result["result"].get("value")
 
-    def boxes(self) -> dict[str, dict]:
-        return {box.pop("name"): box for box in json.loads(self.js(BOXES))}
+    def boxes(self, mark: str = "data-art") -> dict[str, dict]:
+        """Where each block carrying this attribute sits, by the name the attribute gives it."""
+        return {box.pop("name"): box for box in json.loads(self.js(BOXES % (mark, mark)))}
 
     def png(self, clip: dict) -> bytes:
         ask = {"format": "png", "clip": {**clip, "scale": 1}, "captureBeyondViewport": True}
