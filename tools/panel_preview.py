@@ -107,7 +107,7 @@ PAGE_HEADERS = {
 
 # The dashboard's PluginViewFrame.vue, reduced to what a standalone page uses.
 SHELL = """<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>星空板 · 本地预览</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>星空板 · 本地预览</title><link rel="icon" href="data:,">
 <style>
   html,body{height:100%;margin:0}
   body{display:flex;flex-direction:column;font:13px/1.5 system-ui,sans-serif;background:#e9eaee;color:#222}
