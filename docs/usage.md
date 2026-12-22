@@ -101,7 +101,7 @@
 - **后台群聊摘要**：在插件里填 `summary_provider_id`，指向便宜且稳定的轻量模型（例如实测中我们用低成本国模跑摘要）。
 - **群聊看图（纯文本主模型 + 低成本视觉模型做图注）**：
   1. 把 `provider_settings.default_image_caption_provider_id` 和 `provider_ltm_settings.image_caption_provider_id` 设为具备视觉能力的提供商 ID。主模型即使声明支持图片，也可以只接收小绘整理的文字。
-  2. 开启 `provider_ltm_settings.image_caption` 与群聊感知。在 AstrBot 4.29.4 下可以把 [caption_prompt.txt](../caption_prompt.txt) 贴到 `provider_settings.image_caption_prompt`，避免图注过短丢掉报错原文、角色配饰或关键数字。
+  2. 开启 `provider_ltm_settings.image_caption` 与群聊感知。在 AstrBot 4.29.4 下可以把 [caption_prompt.txt](../caption_prompt.txt) 贴到 `provider_settings.image_caption_prompt`，避免图注过短丢掉报错原文、角色配饰或关键数字。注意：这段提示会作用在群里的每一张图上，图注越长越贵；花费偏高时先换回默认提示，或者改用[路线图](roadmap.md#现在就能用的三档)里的短提示和「有人问才看」。
   3. 开启 `caption_only`。先沿用被动图注，再按需补读。切换模式后若担心旧会话带图，建议新开测试会话；插件会把历史输入里的图片替换成文字占位，框架可能将变更记入历史。
   4. 找一张无隐私信息的测试图，发完后再引用它提问，通过 `/xh_status 详细` 的「图片」一栏检查收到的图片数、有图注的张数和补读次数。
 

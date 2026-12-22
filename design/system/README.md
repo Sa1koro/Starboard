@@ -338,6 +338,8 @@ python design/system/bundle.py
 
 重新生成 `design/design-system.html`、`design/starboard-pages.html` 和 `views/starboard/index.html`。第三个跟着插件发布，`tests/test_panel.py` 会检查它是不是最新的。只想查一下、不写文件，加上 `--check`。
 
+界面看得出变化的话，再跑一次 `tools/panel_shots.py`，把文档里的截图和动图重拍一遍，见[配图素材](../../docs/assets/README.md)。纸片外观的颜色或零件变了，README 的头图、聊天卡片和贴纸也跟着重画：`python tools/doc_art.py`，画板是 `design/art/index.html`。
+
 前两个合成单文件，是因为有些预览器（比如桌面应用里的文件预览）不加载外部脚本。在普通浏览器里直接开两个 `index.html` 也行。
 
 源文件里不要出现 `</script`、`</style` 和 `</body` 这三个字样，注释里也不行。前两个会在合并时把代码截断。第三个会让 AstrBot 把桥接脚本插错地方：它认的是页面里第一个 `</body>`。`bundle.py` 遇到会直接报错；页面里有没合进去的外部引用，它也会报错。
@@ -348,7 +350,7 @@ python design/system/bundle.py
 python tools/panel_preview.py --bridge <AstrBot 目录>/astrbot/dashboard/plugin_page_bridge.js
 ```
 
-打开 `http://127.0.0.1:6188/`。页面、桥接脚本、后端的处理函数都是真的，只有宿主是替身，聊天内容是编的，放在临时目录里，关掉就没了。上面一排可以换后台账号、宿主主题、宽度、接口延迟。加 `--no-review` 看没打开记录时的样子。要截图放进文档，也从这里截。
+打开 `http://127.0.0.1:6188/`。页面、桥接脚本、后端的处理函数都是真的，只有宿主是替身，聊天内容是编的，放在临时目录里，关掉就没了。上面一排可以换后台账号、宿主主题、宽度、接口延迟。加 `--no-review` 看没打开记录时的样子。文档里的配图也出自这份预览，不过不用手工截，`tools/panel_shots.py` 会自己开浏览器拍。
 
 有的内置浏览器不让沙盒里的页面自己联网，预览会自动改成整页内嵌，页面上有一行红字说明。在 Chrome 或 Edge 里走的就是面板里的那条路。
 

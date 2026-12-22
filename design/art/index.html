@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-look="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星空板 · 文档配图画板</title>
+<link rel="stylesheet" href="../system/starboard.css">
+<link rel="stylesheet" href="../system/theme-paper.css">
+<style>
+/* 这一页是文档配图的画板。每个带 data-art 的块由 tools/doc_art.py 拍成一张图，放进 docs/assets/art/。
+   零件、颜色和画法全部来自设计系统的纸片一套，这里只管摆放。图里的对话是编的。 */
+html[data-look=paper],body{margin:0;background:transparent}
+[data-look=paper] .sb-app{min-height:0;padding:28px;background:transparent;overflow:visible;display:flex;flex-wrap:wrap;align-items:flex-start;gap:28px}
+[data-art]{position:relative;flex:none;box-sizing:border-box}
+
+/* ── 页首横幅 ── */
+.art-banner{width:840px;height:300px;background:var(--sb-bg);overflow:hidden;clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px)}
+.ab-plate{position:absolute;left:34px;top:18px}
+.ab-plate .sb-brand{zoom:1.9}
+.ab-name{position:absolute;left:42px;top:150px;isolation:isolate;display:flex;align-items:center;gap:14px;height:56px;padding:0 24px 0 50px;color:var(--sb-ink);filter:drop-shadow(3px 4px 0 var(--pp-desk-shadow));transform:rotate(1deg)}
+.ab-name::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--sb-surface);clip-path:polygon(22px 0,100% 0,100% 100%,22px 100%,0 50%)}
+.ab-name::after{content:"";position:absolute;left:25px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:var(--sb-bg);box-shadow:0 0 0 2px var(--pp-shadow)}
+.ab-name b{font-size:31px;font-weight:900;letter-spacing:.08em;line-height:1}
+.ab-name .sb-en{color:#6A6F84}
+.ab-line{position:absolute;left:46px;top:228px;margin:0;color:#fff;font-size:16px;font-weight:700;letter-spacing:.05em;line-height:1.5}
+.ab-line small{display:block;font-size:12.5px;font-weight:500;letter-spacing:.03em;opacity:.86}
+.ab-sheet{position:absolute;left:394px;top:26px;width:416px;padding:13px 13px 15px;background:var(--sb-surface);box-shadow:4px 5px 0 var(--pp-desk-shadow);transform:rotate(1.3deg)}
+.ab-sheet .sb-sec-head{margin-bottom:9px}
+[data-look=paper] .ab-sheet .sb-route-steps{--sb-step-min:70px;column-gap:7px;padding:0 9px}
+.ab-talk{position:absolute;left:452px;top:216px;width:350px;transform:rotate(-1.2deg)}
+.ab-talk .sb-msg{max-width:none}
+.ab-talk .sb-msg p{box-shadow:3px 4px 0 var(--pp-desk-shadow)}
+.ab-talk .sb-msg:first-child p{background:var(--sb-surface)}
+.ab-talk .sb-msg.is-hers{margin-top:-6px}
+.ab-st{position:absolute}
+.ab-tape{position:absolute;left:360px;top:14px;width:76px;height:21px;background:var(--pp-lilac);opacity:.93;transform:rotate(-9deg);box-shadow:1px 2px 0 rgba(34,36,42,.14)}
+
+/* ── 章节小贴纸：右边留一点空，放在标题前面正好隔开 ── */
+.art-sticker{width:64px;height:56px}
+/* On their own these sit on any page colour, a white one included, so the cut edge gets a keyline. */
+.art-sticker .sb-sticker{position:absolute;left:4px;top:3px;filter:drop-shadow(1.1px 0 0 #7C84A4) drop-shadow(-1.1px 0 0 #7C84A4) drop-shadow(0 1.1px 0 #7C84A4) drop-shadow(0 -1.1px 0 #7C84A4) drop-shadow(2px 3px 0 rgba(34,36,42,.22))}
+
+/* ── 三种模式的对话卡片 ── */
+.art-chat{width:264px;height:404px;padding:12px 10px 13px;background:var(--sb-bg);clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);display:flex;flex-direction:column}
+.ac-tabs{display:flex;align-items:flex-end;height:36px;padding-left:2px;flex:none}
+.ac-tabs span{position:relative;display:flex;align-items:center;height:27px;margin-left:-13px;padding:0 25px 0 13px;font-size:13px;font-weight:700;letter-spacing:.08em;color:var(--sb-ink);background:var(--tab);clip-path:polygon(0 6px,6px 0,calc(100% - 17px) 0,100% 100%,0 100%)}
+.ac-tabs span:first-child{margin-left:0}
+.ac-tabs span:nth-child(1){--tab:#FBD3BD;z-index:3}
+.ac-tabs span:nth-child(2){--tab:#FCE494;z-index:2}
+.ac-tabs span:nth-child(3){--tab:#D9CCE8;z-index:1}
+.ac-tabs span.is-on{--tab:var(--sb-surface);height:35px;font-size:15.5px;z-index:4}
+.ac-sheet{flex:1;min-height:0;display:flex;flex-direction:column;padding:11px 12px 10px;background:var(--sb-surface);box-shadow:3px 4px 0 var(--pp-desk-shadow)}
+.ac-sheet .sb-talk{gap:7px}
+.ac-sheet .sb-msg{max-width:94%}
+.ac-sheet .sb-msg-who{font-size:11.5px;margin-bottom:2px}
+.ac-sheet .sb-msg-who small{font-weight:500;color:var(--sb-ink3)}
+.ac-sheet .sb-msg p{padding:6px 10px;font-size:13px;line-height:1.55}
+.ac-sheet .ac-foot{margin:auto 0 0;padding-top:8px;border-top:1.5px dashed var(--sb-line2);font-size:11.5px;line-height:1.55;color:var(--sb-ink2)}
+.ac-sheet .ac-foot b{display:block;margin-bottom:1px;font-family:var(--sb-lat);font-size:10px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:#6A6F84}
+</style>
+</head>
+<body>
+<div class="sb-app">
+
+  <div class="art-banner" data-art="banner">
+    <div class="ab-plate">
+      <span class="sb-brand">
+        <svg class="sb-logo" viewBox="0 0 34 34" aria-hidden="true">
+          <rect class="ln" x="1.5" y="5.5" width="31" height="23" rx="4" stroke-width="2"/>
+          <path class="ln" d="M13 6.5 9 27.5" stroke-width="1.4"/>
+          <path class="ln bars" d="M4 11h6M4 19h4" stroke-width="1.4"/>
+          <path class="ln bars2" d="M4 15h5M4 23h3" stroke-width="1.4"/>
+          <path class="st" d="M21.5 10.4c.67 3.64 1.96 4.93 5.6 5.6-3.64.67-4.93 1.96-5.6 5.6-.67-3.64-1.96-4.93-5.6-5.6 3.64-.67 4.93-1.96 5.6-5.6Z"/>
+        </svg>
+        <span><b>星空板</b><i class="sb-en">Starboard</i></span>
+      </span>
+    </div>
+    <i class="sb-sticker is-lg ab-st" data-s="star" style="--r:12deg;left:288px;top:10px"></i>
+    <div class="ab-name"><b>小绘精灵</b><i class="sb-en">Xiaohui</i></div>
+    <p class="ab-line">《卡拉彼丘》星绘的群聊插件<small>会看气氛，记得住人，问到卡丘先翻设定库</small></p>
+
+    <div class="ab-sheet">
+      <div class="sb-sec-head"><h2>弦能回路</h2><i class="sb-en">Route of one message</i><span class="sb-sec-rule"></span></div>
+      <figure class="sb-route">
+        <figcaption><span class="sb-name">咸鱼翻身</span>：星绘的盾到底是怎么算的啊</figcaption>
+        <ol class="sb-route-steps">
+          <li class="is-done"><b>听到</b><small>22:32:29</small></li>
+          <li class="is-done"><b>想接话</b><small>等人回答</small></li>
+          <li class="is-now"><b>判断</b><small>值得接</small></li>
+          <li class="is-todo"><b>起草</b><small>还没到</small></li>
+          <li class="is-todo"><b>主动开口</b><small>还没到</small></li>
+        </ol>
+      </figure>
+    </div>
+    <div class="sb-talk ab-talk">
+      <div class="sb-msg"><p>有人知道吗</p></div>
+      <div class="sb-msg is-hers"><p>守护星芒加的是临时护甲，一次 35 点～</p></div>
+    </div>
+    <i class="ab-tape"></i>
+    <i class="sb-sticker is-lg ab-st" data-s="moon" style="--r:-8deg;left:756px;top:6px"></i>
+    <i class="sb-sticker ab-st" data-s="plane" style="--r:-6deg;left:356px;top:238px"></i>
+  </div>
+
+  <div class="art-chat" data-art="chat-casual">
+    <div class="ac-tabs"><span class="is-on">闲聊</span><span>卡丘</span><span>认真</span></div>
+    <div class="ac-sheet">
+      <div class="sb-talk">
+        <div class="sb-msg"><b class="sb-msg-who">阿橘</b><p>@小绘 上号！</p></div>
+        <div class="sb-msg is-hers"><b class="sb-msg-who">小绘</b><p>这就来，前辈先开房间吧。</p></div>
+        <div class="sb-msg"><b class="sb-msg-who">阿橘 <small>· 26 秒后，没有 @</small></b><p>你好话唠</p></div>
+        <div class="sb-msg is-hers"><b class="sb-msg-who">小绘</b><p>才说了两句就被嫌弃了呀……好嘛，那我专心给你加护甲。</p></div>
+      </div>
+      <p class="ac-foot"><b>casual</b>一两句短话。答完 90 秒内，同一个人接着说不用再 @。</p>
+    </div>
+  </div>
+
+  <div class="art-chat" data-art="chat-lore">
+    <div class="ac-tabs"><span>闲聊</span><span class="is-on">卡丘</span><span>认真</span></div>
+    <div class="ac-sheet">
+      <div class="sb-talk">
+        <div class="sb-msg"><b class="sb-msg-who">咸鱼翻身</b><p>守护星芒三个觉醒都是什么效果？</p></div>
+        <div class="sb-msg is-hers"><b class="sb-msg-who">小绘</b><p>一觉是 5 秒的持续回甲，一共 20 点，打不断。二觉是破甲时头顶飞出一颗闪光，2 秒后致盲敌人。三觉最直接，再补 35 点护甲。</p></div>
+      </div>
+      <p class="ac-foot"><b>lore</b>先翻随包的设定库，再用她的口吻把条件和数值讲全。</p>
+    </div>
+  </div>
+
+  <div class="art-chat" data-art="chat-assistant">
+    <div class="ac-tabs"><span>闲聊</span><span>卡丘</span><span class="is-on">认真</span></div>
+    <div class="ac-sheet">
+      <div class="sb-talk">
+        <div class="sb-msg"><b class="sb-msg-who">不吃香菜</b><p>认真问一下，Docker 和 Podman 自建服务差在哪？</p></div>
+        <div class="sb-msg is-hers"><b class="sb-msg-who">小绘</b><p>先说结论：差在有没有常驻的后台进程。Docker 靠 dockerd，默认要 root；Podman 没有守护进程，默认不用 root。已经在用 compose 就不用换。</p></div>
+      </div>
+      <p class="ac-foot"><b>assistant</b>先给结论，再讲依据和适用条件，不硬扯游戏类比。</p>
+    </div>
+  </div>
+
+  <div class="art-sticker" data-art="sticker-star"><i class="sb-sticker" data-s="star" style="--r:10deg"></i></div>
+  <div class="art-sticker" data-art="sticker-moon"><i class="sb-sticker" data-s="moon" style="--r:-6deg"></i></div>
+  <div class="art-sticker" data-art="sticker-board"><i class="sb-sticker" data-s="board" style="--r:4deg"></i></div>
+  <div class="art-sticker" data-art="sticker-chip"><i class="sb-sticker" data-s="chip" style="--r:-8deg"></i></div>
+  <div class="art-sticker" data-art="sticker-bubble"><i class="sb-sticker" data-s="bubble" style="--r:5deg"></i></div>
+  <div class="art-sticker" data-art="sticker-plane"><i class="sb-sticker" data-s="plane" style="--r:-4deg"></i></div>
+
+</div>
+<script src="../system/starboard.js"></script>
+</body>
+</html>
