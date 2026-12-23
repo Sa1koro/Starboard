@@ -1,0 +1,391 @@
+"""The site: two pages and a data file, built into _site/ by tools/site_build.py and published by
+.github/workflows/pages.yml. The built folder is not kept in the repository, so these tests build it
+themselves, into a temporary folder.
+
+Here: what the built pages point at, what they say about their pictures and about the lore library, what
+must not get into them, and that the workflow checks the site before it publishes it.
+That the star atlas answers the same in the browser as in the plugin is tests/test_site_lore.py."""
+
+import gzip
+import hashlib
+import importlib.util
+import json
+import re
+import shutil
+import sqlite3
+import struct
+import tempfile
+import unittest
+from contextlib import closing
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+HOME = ROOT / "design" / "site" / "index.html"
+PANEL = ROOT / "design" / "pages" / "index.html"
+WORKFLOW = ROOT / ".github" / "workflows" / "pages.yml"
+REPO = "https://github.com/Sa1koro/Starboard"
+WIKI = "https://wiki.biligame.com/klbq/"
+LICENCE = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+PAGES = ("index.html", "atlas.html")
+REFERENCES = ("src", "srcset", "data-src", "data-lore", "href")
+
+
+def builder():
+    spec = importlib.util.spec_from_file_location("starboard_site_build", ROOT / "tools" / "site_build.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf8")
+
+
+class Tags(HTMLParser):
+    """Every start tag of a page with its attributes, the text inside the footer quote,
+    and each framed picture link with the pictures inside it."""
+
+    def __init__(self, html: str):
+        super().__init__(convert_charrefs=True)
+        self.tags: list[tuple[str, dict]] = []
+        self.frames: list[tuple[dict, list[dict]]] = []
+        self.quote = ""
+        self._in_quote = False
+        self._frame = None
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        self.tags.append((tag, attrs))
+        if tag == "blockquote":
+            self._in_quote = True
+        elif tag == "cite":
+            self._in_quote = False
+        elif tag == "a" and "st-frame" in (attrs.get("class") or "").split():
+            self._frame = (attrs, [])
+            self.frames.append(self._frame)
+        elif tag == "img" and self._frame:
+            self._frame[1].append(attrs)
+
+    def handle_endtag(self, tag):
+        if tag == "blockquote":
+            self._in_quote = False
+        elif tag == "a":
+            self._frame = None
+
+    def handle_data(self, data):
+        if self._in_quote:
+            self.quote += data
+
+    def of(self, name: str) -> list[dict]:
+        return [attrs for tag, attrs in self.tags if tag == name]
+
+
+def pixels(path: Path) -> tuple[int, int]:
+    head = path.read_bytes()[:32]
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return struct.unpack(">II", head[16:24])
+    if head[:6] in (b"GIF87a", b"GIF89a"):
+        return struct.unpack("<HH", head[6:10])
+    raise AssertionError(f"not a PNG or GIF: {path.name}")
+
+
+def anchor(heading: str) -> str:
+    """The id GitHub gives a Markdown heading: lower case, punctuation dropped, spaces to hyphens."""
+    return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
+
+
+class Site(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.site = builder()
+        folder = Path(tempfile.mkdtemp(prefix="starboard-site-"))
+        cls.addClassCleanup(shutil.rmtree, folder, ignore_errors=True)
+        cls.out = folder / "site"
+        cls.sizes = cls.site.build(cls.out)
+        cls.html = {name: read(cls.out / name) for name in PAGES}
+        cls.page = {name: Tags(html) for name, html in cls.html.items()}
+        # A page's own markup, without the style sheets and scripts that were put into it.
+        cls.markup = {name: re.sub(r"<(script|style)>.*?</\1>", "", html, flags=re.S) for name, html in cls.html.items()}
+        cls.scripts = {name: re.findall(r"<script>\n(.*?)\n</script>", html, re.S) for name, html in cls.html.items()}
+        cls.local = {}  # page -> (attribute, value) of every reference to a file next to it
+        for name, page in cls.page.items():
+            cls.local[name] = [
+                (f"{tag} {attr}", attrs[attr])
+                for tag, attrs in page.tags
+                for attr in REFERENCES
+                if attrs.get(attr) and not re.match(r"[a-z]+:|#", attrs[attr])
+            ]
+        # The library's own counts, asked of the file itself and not of the code under test.
+        with closing(sqlite3.connect(cls.site.LORE_DB)) as db:
+            cls.chunks = db.execute("SELECT COUNT(*) FROM lore_chunks").fetchone()[0]
+            # Her own notes are filed under this category; the panel shows it by a shorter name.
+            cls.notes = db.execute("SELECT COUNT(DISTINCT title) FROM lore_chunks WHERE category = '星绘诊疗笔记(主观记忆)'").fetchone()[0]
+
+    def test_site_is_built_and_not_kept(self):
+        self.assertEqual(self.site.OUT, ROOT / "_site")
+        self.assertIn("/_site/", read(ROOT / ".gitignore").split())
+        # The page used to be kept in docs/, a folder GitHub Pages can serve as it is.
+        for old in ("index.html", ".nojekyll"):
+            self.assertFalse((ROOT / "docs" / old).exists(), f"docs/{old} is from before the site was built by the workflow")
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["assets", "atlas.html", "index.html", "lore-data.js"])
+        # Built again, the same comes out: nothing in it depends on the clock or on the machine.
+        for name, text in self.site.site().items():
+            self.assertEqual(text, read(self.out / name), name)
+
+    def test_version_and_address_are_filled_in_from_one_place(self):
+        version = self.site.version()
+        self.assertRegex(version, r"^v\d+\.\d+\.\d+$")
+        for source in (HOME, self.site.BAR):
+            self.assertIsNone(re.search(r"v\d+\.\d+\.\d+", read(source)), f"write {{{{version}}}} in {source.name}")
+        for piece in (f"当前版本 <b>{version}</b>", f"astrbot_plugin_xiaohui_core-{version}.zip", f"星绘弦序列 · {version}"):
+            self.assertIn(piece, self.markup["index.html"])
+        self.assertIn(f"插件 {version} 随包的那一份", self.markup["atlas.html"])
+        for name in PAGES:
+            self.assertIsNone(re.search(r"\{\{\w+\}\}", self.markup[name]), name)
+        site = self.site.SITE_URL
+        self.assertTrue(site.startswith("https://") and site.endswith("/"))
+        canonical = {name: [link["href"] for link in self.page[name].of("link") if link.get("rel") == "canonical"] for name in PAGES}
+        self.assertEqual(canonical, {"index.html": [site], "atlas.html": [site + "atlas.html"]})
+        metas = {m.get("property"): m.get("content") for m in self.page["index.html"].of("meta") if m.get("property")}
+        self.assertEqual(metas["og:url"], site)
+        self.assertTrue(metas["og:image"].startswith(site))
+        card = self.out / metas["og:image"][len(site):]
+        self.assertEqual(pixels(card), (int(metas["og:image:width"]), int(metas["og:image:height"])))
+
+    def test_numbers_about_the_library_are_counted_from_it(self):
+        chunks, notes = f"{self.chunks:,}", str(self.notes)
+        self.assertGreater(self.chunks, 2000)
+        self.assertGreater(self.notes, 20)
+        for source in (HOME, self.site.BAR):
+            self.assertNotIn(chunks, read(source), f"write {{{{chunks}}}} in {source.name}")
+        home = self.markup["index.html"]
+        for piece in (
+            f"{chunks} 段设定",
+            f"离线的库，{chunks} 段，其中 {notes} 条是星绘第一人称的笔记",
+            f"data-digits>{chunks}</span>",
+            f"data-digits>{notes}</span>",
+            f"<mark>卡丘设定 {chunks} 条</mark>",
+        ):
+            self.assertIn(piece, home)
+        trial = self.markup["atlas.html"]
+        self.assertIn(f"真的设定库，{chunks} 段", trial)
+        self.assertIn(f"其中 {notes} 条星绘笔记", trial)
+
+    def test_nothing_is_loaded_from_another_site(self):
+        for name in PAGES:
+            page = self.page[name]
+            with self.subTest(name):
+                self.assertFalse([s for s in page.of("script") if s.get("src")])
+                self.assertFalse([tag for tag, _ in page.tags if tag in ("iframe", "object", "embed")])
+                self.assertFalse([f for f in page.of("form") if f.get("action")], "a form here is filled in and answered on the page")
+                for link in page.of("link"):
+                    self.assertIn(link.get("rel"), self.site.LINKS)
+                for tag, attrs in page.tags:
+                    for attr in REFERENCES[:-1]:
+                        self.assertNotRegex(attrs.get(attr) or "", r"^(?:[a-z]+:)?//", f"{tag} {attr}")
+                # Style sheets carry their pictures inside them. A drawing may point at a part of itself (#, or %23 once it is packed).
+                self.assertIsNone(re.search(r"@import|url\((?![\"']?(?:data:|#|%23))", self.html[name]))
+                # Only links and the library's address may name a file that is not a picture.
+                for attr, value in self.local[name]:
+                    if attr not in ("a href", "aside data-lore"):
+                        self.assertTrue(value.startswith("assets/"), f"{attr}={value}")
+        self.assertFalse(self.page["index.html"].of("form"))
+
+    def test_every_file_the_pages_point_at_is_there(self):
+        self.assertGreater(len(self.local["index.html"]), 12)
+        used = set()
+        for name in PAGES:
+            for attr, value in self.local[name]:
+                file = unquote(re.split(r"[?#]", value)[0])
+                used.add(file)
+                with self.subTest(page=name, value=value):
+                    path = self.out / file
+                    self.assertTrue(path.is_file(), attr)
+                    # GitHub Pages tells upper case from lower case; this disk may not.
+                    self.assertIn(path.name, [p.name for p in path.parent.iterdir()])
+        # And nothing is sent along that no page uses. The card for link previews is named by its full address.
+        card = next(m["content"] for m in self.page["index.html"].of("meta") if m.get("property") == "og:image")
+        used.add(card[len(self.site.SITE_URL):])
+        shipped = {p.relative_to(self.out).as_posix() for p in self.out.rglob("*") if p.is_file()}
+        self.assertEqual(shipped, used | {"lore-data.js", *PAGES})
+
+    def test_pictures_say_what_they_show_and_keep_their_shape(self):
+        page = self.page["index.html"]
+        images = page.of("img")
+        self.assertGreaterEqual(len(images), 6)
+        for img in images:
+            with self.subTest(img.get("src")):
+                self.assertGreaterEqual(len(img.get("alt") or ""), 12, "say what is in the picture")
+                self.assertEqual((int(img["width"]), int(img["height"])), pixels(self.out / img["src"]))
+        # A still shown in place of an animation fills the same box.
+        stills = [s["srcset"] for s in page.of("source")]
+        self.assertEqual(stills, ["assets/panel/route-replay.png"])
+        self.assertEqual(pixels(self.out / stills[0]), pixels(self.out / "assets/panel/route-replay.gif"))
+        looks = [b for b in page.of("button") if b.get("data-src")]
+        self.assertEqual(len(looks), 3)
+        for button in looks:
+            self.assertGreaterEqual(len(button.get("data-alt") or ""), 12)
+        self.assertEqual(looks[0]["data-src"], next(i["src"] for i in images if i.get("id") == "st-shot"))
+
+    def test_framed_pictures_open_in_the_page(self):
+        page = self.page["index.html"]
+        framed = [attrs for _, attrs in page.tags if "st-frame" in (attrs.get("class") or "").split()]
+        self.assertGreaterEqual(len(framed), 6)
+        self.assertEqual(len(framed), len(page.frames), "a frame that is not a link cannot be enlarged")
+        for link, images in page.frames:
+            with self.subTest(link.get("href")):
+                self.assertEqual(len(images), 1)
+                # Enlarged, it is the file the small picture already shows: nothing more to fetch,
+                # and with scripts off the link still opens that picture.
+                self.assertEqual(link["href"], images[0]["src"])
+        # The script builds the enlarged layer, the style sheet dresses it: they must use the same names.
+        script, sheet = read(HOME.parent / "site.js"), read(HOME.parent / "site.css")
+        built = set(re.findall(r'"(st-zoom[\w-]*)"', script))
+        self.assertGreaterEqual(len(built), 5)
+        self.assertEqual(built, set(re.findall(r"\.(st-zoom[\w-]*)", sheet)))
+        states = set(re.findall(r'box\.classList\.\w+\("(is-[\w-]+)"', script))
+        self.assertEqual(states, {"is-open", "is-zoomed", "is-held"})
+        for state in states:
+            self.assertRegex(sheet, rf"\.st-zoom(?:\.is-[\w-]+)*\.{state}\b")
+
+    def test_home_page_leads_to_the_trial_and_back(self):
+        links = [a.get("href") or "" for a in self.page["index.html"].of("a")]
+        self.assertIn("atlas.html", links)
+        deep = [href for href in links if href.startswith("atlas.html?")]
+        self.assertTrue(deep)
+        # A link may ask for a tab of the star atlas by name; the trial page must know the name, and the panel must have the tab.
+        known = re.search(r"tab=\(([\w|]+)\)", read(HOME.parent / "atlas.js"))[1].split("|")
+        for href in deep:
+            self.assertIn(re.fullmatch(r"atlas\.html\?tab=(\w+)", href)[1], known)
+        tabs = re.search(r'data-tabs="atlas">(.*?)</div>', read(PANEL), re.S)[1]
+        for name in known:
+            self.assertIn(f'data-tab="{name}"', tabs)
+        self.assertIn("index.html", [a.get("href") for a in self.page["atlas.html"].of("a")])
+
+    def test_trial_is_the_panel_with_the_real_library_behind_the_star_atlas(self):
+        html, markup, page = self.html["atlas.html"], self.markup["atlas.html"], self.page["atlas.html"]
+        self.assertEqual([b.get("class") for b in page.of("body")], ["st-trial"])
+        self.assertEqual(len(re.findall(r"</body", html)), 1)
+        order = [markup.index(piece) for piece in ('<aside class="st-try"', '<div class="sb-app" id="app">', '<footer class="st-try-foot">')]
+        self.assertEqual(order, sorted(order))
+        self.assertLessEqual({"paper", "lobby", "tablet"}, {b.get("data-set-look") for b in page.of("button")})
+
+        # The made-up data first, then the lookup, then the layer that sends the star atlas to the lookup,
+        # and only then the page's own script, which asks for its data as soon as it runs.
+        scripts = self.scripts["atlas.html"]
+        parts = ("design/pages/demo-data.js", "design/site/lore.js", "design/site/atlas.js", "design/pages/pages.js")
+        order = [scripts.index(read(ROOT / part).strip()) for part in parts]
+        self.assertEqual(order, sorted(order))
+        # It has no backend, and it tells nobody what a visitor looked up.
+        self.assertNotIn(read(ROOT / "design" / "pages" / "live.js").strip(), scripts)
+        for call in ("fetch(", "XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon"):
+            self.assertNotIn(call, html)
+
+        # The page names the data file it was built with, and the totals it shows before that file arrives are the library's.
+        bar = next(a for a in page.of("aside") if a.get("class") == "st-try")
+        data = read(self.out / "lore-data.js")
+        self.assertEqual(bar["data-lore"], "lore-data.js?v=" + hashlib.sha256(data.encode("utf8")).hexdigest()[:10])
+        stats = json.loads(bar["data-stats"])
+        self.assertEqual((stats["chunks"], stats["notes"]), (self.chunks, self.notes))
+
+    def test_trial_says_what_is_real_and_whose_the_library_is(self):
+        markup = self.markup["atlas.html"]
+        self.assertIn("另外三页是编的示例，群和群友都不存在", markup)
+        foot = markup[markup.index('<footer class="st-try-foot">'):]
+        for piece in (f'href="{WIKI}"', f'href="{LICENCE}"', "卡拉彼丘 WIKI 的编辑者", "CC BY-NC-SA 4.0", "不得用于商业用途", "和游戏官方没有关系"):
+            self.assertIn(piece, foot)
+        # NOTICE.md is where those terms are set out.
+        notice = read(ROOT / "NOTICE.md")
+        for piece in (WIKI, LICENCE, "卡拉彼丘 WIKI 的编辑者"):
+            self.assertIn(piece, notice)
+
+    def test_links_into_the_repository_lead_to_real_files_and_headings(self):
+        outside = {name: [a["href"] for a in self.page[name].of("a") if re.match(r"[a-z]+:", a.get("href") or "")] for name in PAGES}
+        self.assertGreater(len(outside["index.html"]), 15)
+        self.assertEqual(sorted(outside["atlas.html"]), sorted([WIKI, LICENCE, REPO]))
+        for href in outside["index.html"]:
+            url = urlsplit(href)
+            with self.subTest(href):
+                self.assertEqual(url.scheme, "https")
+                if url.netloc != "github.com":
+                    self.assertEqual(href, WIKI)
+                    continue
+                self.assertTrue(href.startswith(REPO), "only this repository")
+                rest = unquote(url.path[len(urlsplit(REPO).path):])
+                if not rest:
+                    continue
+                self.assertTrue(rest.startswith("/blob/main/"), rest)
+                path = ROOT / rest[len("/blob/main/"):]
+                self.assertTrue(path.is_file(), rest)
+                if url.fragment:
+                    heads = re.findall(r"^#+ (.+)$", read(path), re.M)
+                    self.assertIn(unquote(url.fragment), [anchor(h) for h in heads])
+
+    def test_tabs_and_in_page_links_land_on_the_sections(self):
+        page = self.page["index.html"]
+        ids = [attrs["id"] for _, attrs in page.tags if attrs.get("id")]
+        self.assertEqual(len(ids), len(set(ids)))
+        inside = [a["href"][1:] for a in page.of("a") if (a.get("href") or "").startswith("#")]
+        self.assertTrue(set(inside) <= set(ids), set(inside) - set(ids))
+        sections = [attrs["id"] for tag, attrs in page.tags if tag == "section" and "st-sec" in (attrs.get("class") or "")]
+        tabs = re.search(r'<nav class="sb-nav st-nav[^>]*>(.*?)</nav>', self.markup["index.html"], re.S)[1]
+        self.assertEqual(re.findall(r'href="#([\w-]+)"', tabs), sections)
+
+    def test_home_page_wears_the_paper_look_only(self):
+        self.assertEqual(self.page["index.html"].of("html")[0].get("data-look"), "paper")
+        # No look switch, and no remembered look from the panel on the same address.
+        self.assertNotIn("data-set-look", self.markup["index.html"])
+        self.assertNotIn("localStorage", read(HOME))
+        for other in ("lobby", "tablet"):
+            self.assertNotIn(f"[data-look={other}]", self.html["index.html"])
+
+    def test_her_quote_is_hers_and_says_where_it_is_from(self):
+        page = self.page["index.html"]
+        said = page.quote.strip().strip("“”")
+        record = ROOT / "wiki" / "readable" / "角色" / "星绘_档案馆.md"
+        sentences = [s for s in re.split(r"(?<=。)", said) if s]
+        self.assertEqual(len(sentences), 2)
+        for sentence in sentences:
+            self.assertIn(sentence, read(record))
+        cited = [a["href"] for a in page.of("a") if unquote(a.get("href") or "").endswith(record.relative_to(ROOT).as_posix())]
+        self.assertEqual(len(cited), 1)
+
+    def test_site_stays_light(self):
+        self.assertLess(self.sizes["index.html"], 250 * 1024)
+        self.assertLess(self.sizes["atlas.html"], 480 * 1024)
+        self.assertLess(sum(size for name, size in self.sizes.items() if name.startswith("assets/")), 2 * 1024 * 1024)
+        # The library is fetched once, when the star atlas is opened, and GitHub Pages sends it compressed.
+        data = (self.out / "lore-data.js").read_bytes()
+        self.assertLess(len(data), 4 * 1024 * 1024)
+        self.assertLess(len(gzip.compress(data, 6)), 1400 * 1024)
+
+    def test_workflow_checks_the_site_before_it_publishes(self):
+        text = read(WORKFLOW)
+        steps = [
+            text.index(piece)
+            for piece in (
+                "python design/system/bundle.py --check",
+                'python -m unittest discover -s tests -p "test_site*.py"',
+                "python tools/site_build.py",
+                "actions/upload-pages-artifact@",
+                "actions/deploy-pages@",
+            )
+        ]
+        self.assertEqual(steps, sorted(steps), "check, build, hand over, publish, in that order")
+        self.assertRegex(text, rf"path: {self.site.OUT.name}\n")
+        # A pull request gets the checks and the build, and stops there.
+        self.assertRegex(text, r"\n  pull_request:")
+        publish = text[text.index("\n  deploy:"):]
+        self.assertRegex(publish, r"\n    needs: build\n")
+        self.assertRegex(publish, r"\n    if: github\.event_name != 'pull_request' && github\.ref == 'refs/heads/main'\n")
+        # Only the publishing job may write anything, and only to Pages.
+        self.assertRegex(text, r"\npermissions:\n  contents: read\n")
+        self.assertEqual(re.findall(r"^\s+([\w-]+): write$", text, re.M), ["pages", "id-token"])
+        self.assertLess(text.index("\n  deploy:"), text.index("pages: write"))
+
+
+if __name__ == "__main__":
+    unittest.main()

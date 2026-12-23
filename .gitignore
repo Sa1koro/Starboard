@@ -4,6 +4,7 @@
 /wiki/readable_*/
 /dist/
 /build/
+/_site/
 *.zip
 *.log
 

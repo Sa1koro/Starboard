@@ -1,0 +1,14 @@
+<!-- 星图试用页（官网上的 atlas.html）比面板多出来的两段。tools/site_build.py 把它们放进 design/pages/index.html 再打包：
+     上面一段放在面板上方，下面一段放在页面最下面。{{chunks}} 这样的空由那个脚本填。
+     data-lore 是设定库数据文件的地址，data-stats 是它的五个总数，atlas.js 从这里读。 -->
+<aside class="st-try" aria-label="关于这个试用页" data-lore="lore-data.js?v={{stamp}}" data-stats='{{stats}}'>
+  <b class="st-try-tag">官网试用</b>
+  <p><b>星图</b>读的是真的设定库，{{chunks}} 段，查询就在你的浏览器里做。另外三页是编的示例，群和群友都不存在。</p>
+  <span class="sb-state st-try-state" data-state="off" data-lore-state role="status">设定库还没取</span>
+  <a class="st-try-back" href="index.html">回官网</a>
+</aside>
+<!-- 以下放在页面最下面 -->
+<footer class="st-try-foot">
+  <p>设定库整理自<a href="https://wiki.biligame.com/klbq/">卡拉彼丘 BWIKI</a>，署名归卡拉彼丘 WIKI 的编辑者，沿用 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>，不得用于商业用途。其中 {{notes}} 条星绘笔记由本项目依据这些资料补写。</p>
+  <p>这里用的是插件 {{version}} 随包的那一份，按默认设置查。玩家自己做的项目，和游戏官方没有关系。<a href="https://github.com/Sa1koro/Starboard">GitHub 仓库</a></p>
+</footer>

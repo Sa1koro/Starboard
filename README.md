@@ -180,10 +180,11 @@ views/starboard/      星空板面板，由 design/ 生成
 views/observatory/    星空板（旧版）
 data/                 随包发布的离线设定库 strinova_lore.sqlite3
 wiki/                 BWIKI 快照、设定库可读版、31 条星绘笔记、抓取与重建脚本
-design/               面板的设计系统、页面源文件、标志和文档配图的画板
+design/               面板的设计系统、页面源文件、官网的源文件、标志和文档配图的画板
 docs/                 使用指南、术语表、架构、测评、路线图，配图在 docs/assets/
-tools/                打包、测评汇总、token 审计、面板预览、拍配图、导出标志
+tools/                打包、测评汇总、token 审计、面板预览、拍配图、导出标志、生成官网
 tests/                离线回归测试
+.github/workflows/    合并进 main 以后检查、生成并发布官网
 LICENSE、NOTICE.md    代码许可全文；设定资料的许可与署名
 ```
 

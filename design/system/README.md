@@ -11,6 +11,8 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 
 这三个文件都是生成出来的，不要手改。源文件在 `design/system/` 和 `design/pages/` 里，改完要重新生成，见[改完以后](#改完以后)。
 
+官网也是用这套零件搭的：首页只用纸片一套，星图试用页就是上面那四个页面。源文件在 `design/site/`，成品不进仓库，见[官网](#官网)。
+
 ## 文件
 
 `design/system/`：设计系统本身。
@@ -23,7 +25,7 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | `theme-tablet.css` | 平板 |
 | `starboard.js` | 切换外观并记住选择；把数字画成线条；给弦能回路画线和节点、做回放；给星图排位置和连线；评分点亮到第几颗；几选一里的方向键 |
 | `index.html` | 展示页 |
-| `bundle.py` | 把展示页、四个页面的静态稿、AstrBot 里的面板各自连同样式和脚本合成一个文件 |
+| `bundle.py` | 把展示页、四个页面的静态稿和 AstrBot 里的面板各自连同样式和脚本合成一个文件。官网的两页也是用它合的，由 `tools/site_build.py` 来调 |
 
 `design/pages/`：四个页面。
 
@@ -41,7 +43,19 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | --- | --- |
 | `index.html` | 标志的画板，也是它唯一的出处：主标志、小图标、两枚副标志和折纸星都画在这里。`tools/logo_export.py` 从它导出图标文件，并把贴纸写进 `theme-paper.css`，见[标志](#标志) |
 
-没有构建步骤，也不依赖任何库、字体文件或外部图片。图形全部是 CSS 和 SVG 画的。
+`design/site/`：官网，一页首页，一页星图试用页。
+
+| 文件 | 管什么 |
+| --- | --- |
+| `index.html` | 首页的源文件，只用纸片一套，不给切换。版本号、官网地址和设定库的两个数写成 `{{version}}` 这样的空，生成时填上 |
+| `site.css` | 只有首页才用的摆放，类名一律 `st-` 开头，规则前面带 `.st-app`。放大看图的那一层盖在整页上面，不在 `.st-app` 里，它的规则不带 |
+| `site.js` | 首页自己的四件小动作：首屏那条回路的回放，换外观看截图，页签跟着滚动走，点图放大 |
+| `atlas-bar.html` | 试用页比面板多出来的两段：页面上方的一条说明，和最下面的出处 |
+| `atlas.css` | 这两段的样式 |
+| `atlas.js` | 把四个页面的脚本接到浏览器里的设定库上：问星图的交给 `lore.js`，另外三页交给 `demo-data.js` |
+| `lore.js` | 星图的检索，照 `xiaohui/lore_db.py` 和 `xiaohui/panel.py` 抄成 JavaScript，在访客的浏览器里查 |
+
+没有构建步骤，也不依赖任何库、字体文件或外部图片。图形全部是 CSS 和 SVG 画的。官网多用了 `docs/assets/` 里的截图和动图，试用页另外读一份从设定库导出的数据，别的一样。
 
 ## 用到一个页面里
 
@@ -69,6 +83,11 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 外观写在 `data-look` 上，不能用 `data-theme`：AstrBot 会把页面的 `data-theme` 改成它自己的 `light` 或 `dark`。它在深色模式下还会要求页面用深色的滚动条和输入框，所以骨架里把页面固定成了浅色。
 
 插件页面读不到 `design/`，也不适合从外面加载脚本，所以面板是全部内嵌的一个文件。
+
+在面板以外的页面里用这套零件（官网首页就是），有两件事要知道：
+
+- 骨架把 `.sb-app` 里的 `p`、`ul`、`ol`、`h1` 到 `h3`、`dl`、`figure` 的边距清零了，写法是 `.sb-app p` 这一类。页面自己的样式只写一个类名压不过它，要在前面再带一层，比如 `.st-app .st-lead`。
+- 只用一套外观的页面，不要放上面那段读 `localStorage` 的脚本，也不要引另外两套主题的样式表。
 
 ## 三套主题：哪些一样，哪些可以不一样
 
@@ -357,7 +376,7 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 python design/system/bundle.py
 ```
 
-重新生成 `design/design-system.html`、`design/starboard-pages.html` 和 `views/starboard/index.html`。第三个跟着插件发布，`tests/test_panel.py` 会检查它是不是最新的。只想查一下、不写文件，加上 `--check`。
+重新生成 `design/design-system.html`、`design/starboard-pages.html` 和 `views/starboard/index.html`。第三个跟着插件发布，`tests/test_panel.py` 会检查这三个是不是最新的。只想查一下、不写文件，加上 `--check`。官网不在这里生成，见下面的[官网](#官网)。
 
 标志的画板 `design/logo/index.html` 改了，要先跑 `python tools/logo_export.py`，再跑上面这一条。
 
@@ -366,6 +385,28 @@ python design/system/bundle.py
 前两个合成单文件，是因为有些预览器（比如桌面应用里的文件预览）不加载外部脚本。在普通浏览器里直接开两个 `index.html` 也行。
 
 源文件里不要出现 `</script`、`</style` 和 `</body` 这三个字样，注释里也不行。前两个会在合并时把代码截断。第三个会让 AstrBot 把桥接脚本插错地方：它认的是页面里第一个 `</body>`。`bundle.py` 遇到会直接报错；页面里有没合进去的外部引用，它也会报错。
+
+## 官网
+
+```
+python tools/site_build.py
+```
+
+把官网生成到 `_site/`：首页 `index.html`、星图试用页 `atlas.html`、设定库的数据 `lore-data.js`，和这两页用到的图（从 `docs/assets/` 复制，没用到的不带）。这个文件夹不进仓库。合并进 `main` 以后，`.github/workflows/pages.yml` 先跑检查，再现场生成一份交给 GitHub Pages；拉取请求只检查和生成，不发布。本地想看，生成以后直接打开 `_site/index.html`。
+
+和面板那三个文件比，有几处不同：
+
+- 图不合进页面。源文件里写 `../../docs/assets/…`，这样直接打开源文件也看得到图；生成时换成 `assets/…`。
+- 有几个空是生成时填的，源文件里写成两层花括号：`version` 读 `metadata.yaml`，`site` 是 `site_build.py` 里的 `SITE_URL`（官网换了地方就改它），`chunks` 和 `notes` 是从设定库里数出来的段数和星绘笔记条数。这几个数不要手写在页面里。
+- 首页上带框的图都是链接，指向它自己显示的那个文件。有脚本时点一下在页面里放大，滚轮缩放，再点一下收回去（`site.js` 的第 4 段）；没有脚本时照常打开图片。新加的图照这个写法。
+
+星图试用页不是另画的，就是 `design/pages/index.html` 那四个页面，由 `site_build.py` 添上三样东西：页面上方的一条说明和最下面的出处（`atlas-bar.html`），浏览器里的检索（`lore.js`），和把页面接到这份检索上的一层（`atlas.js`）。星图那一页读真的设定库，另外三页还是 `demo-data.js` 里编的示例。它不连任何后端，访客查了什么只留在他自己的浏览器里。
+
+`lore.js` 是 `xiaohui/lore_db.py` 和 `xiaohui/panel.py` 里星图那部分的 JavaScript 抄本：认名字、排片段、列条目、找连着的条目、别名表、试一句话。线索词、别名的先后、默认的段数和字数都不写在它里面，由 `site_build.py` 从 Python 那边取出来放进数据文件，它只照着算。后端的检索改了，这个文件要跟着改：`tests/test_site_lore.py` 拿两百多句话和全部条目在两边各查一遍，结果要一模一样，对不上就不会发布。这个测试要用 Node，本机没有就跳过，在 GitHub 上一定会跑。
+
+设定库改编自 BWIKI，不适用 AGPL，见 [NOTICE.md](../../NOTICE.md)。数据文件开头和试用页底部都带着署名和许可链接，改页面时不要拿掉。
+
+`tests/test_site.py` 会现场生成一份来查：两页指向的图和文档在不在、图片有没有说明文字、有没有从别的网站加载东西、设定库的数是不是数出来的、署名在不在，以及发布流程是不是先检查再发布。
 
 ## 在本地看真的面板
 

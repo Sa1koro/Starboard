@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-look="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starboard · 小绘精灵：住在《卡拉彼丘》玩家群里的星绘</title>
+<meta name="description" content="一个 AstrBot 插件，给《卡拉彼丘》玩家的 QQ 群接上一位星绘。闲聊只说一两句，问到卡丘先翻设定库，正经问题认真答。没人叫她的时候，多半只是听着。">
+<meta name="theme-color" content="#5C6C9C">
+<link rel="canonical" href="{{site}}">
+<link rel="icon" type="image/svg+xml" href="../../docs/assets/brand/icon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../../docs/assets/brand/favicon.png">
+<link rel="apple-touch-icon" href="../../docs/assets/brand/touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:site_name" content="Starboard · 小绘精灵">
+<meta property="og:title" content="住在《卡拉彼丘》玩家群里的星绘">
+<meta property="og:description" content="闲聊只说一两句，问到卡丘先翻设定库，正经问题认真答。没人叫她的时候，多半只是听着。">
+<meta property="og:url" content="{{site}}">
+<meta property="og:image" content="{{site}}assets/brand/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="星空板的标志：一块左边屏幕坏了的旧平板，右边屏幕上亮着一颗折纸星。">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../system/starboard.css">
+<link rel="stylesheet" href="../system/theme-paper.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<!-- 官网首页的源文件。外壳和零件来自设计系统（design/system）的纸片一套，这一页自己的摆放在 site.css，四件小动作在 site.js。
+     成品不进仓库，由 tools/site_build.py 生成到 _site/index.html：样式和脚本并进去，图片路径 ../../docs/assets/ 换成 assets/，
+     带两层花括号的空由那个脚本填：version 是 metadata.yaml 里的版本号，site 是官网地址，
+     chunks 和 notes 是设定库现在有多少段、其中多少条星绘笔记，从 data/strinova_lore.sqlite3 里数出来。
+     页面里的群、群友和对话都是编的；图只用 docs/assets/ 里已有的。
+     指向 atlas.html 的链接是星图试用页，它也是那个脚本生成的，和首页放在一起；直接打开这个源文件时点不开。 -->
+<div class="sb-app st-app" id="top">
+
+  <header class="st-top st-wrap">
+    <a class="sb-brand" href="#top" aria-label="星空板 Starboard，回到页首">
+      <svg class="sb-logo" viewBox="0 0 34 34" aria-hidden="true">
+        <rect class="ln" x="1.5" y="6.5" width="31" height="21" rx="4.2" stroke-width="2"/>
+        <path class="ln" d="M13.6 7.5 10.3 26.5" stroke-width="1.5"/>
+        <path class="ln bars" d="M4.8 12.3h5.6M4.8 21.7h3.8" stroke-width="1.7"/>
+        <path class="ln bars2" d="M4.8 17h4.7" stroke-width="1.7"/>
+        <path class="st" transform="translate(22.2 17) rotate(10) scale(.6)" d="M0-12C1.2-4.4 3.2-1.3 8.6 0 3.2 1.3 1.2 4.4 0 12-1.2 4.4-3.2 1.3-8.6 0-3.2-1.3-1.2-4.4 0-12Z"/>
+        <path class="st2" transform="translate(22.2 17) rotate(10) scale(.6)" d="M0 0V-12C.6-8.2 1.4-5.525 2.725-3.6375ZM0 0H8.6C5.9.65 4.05 1.75 2.725 3.6375ZM0 0V12C-.6 8.2-1.4 5.525-2.725 3.6375ZM0 0H-8.6C-5.9-.65-4.05-1.75-2.725-3.6375Z"/>
+      </svg>
+      <span><b>星空板</b><i class="sb-en">Starboard</i></span>
+    </a>
+    <div class="sb-deco" aria-hidden="true"></div>
+    <a class="st-tag" href="https://github.com/Sa1koro/Starboard"><span class="st-tag-no sb-en">GitHub</span><b>Sa1koro/Starboard</b></a>
+  </header>
+
+  <section class="st-hero st-wrap" aria-labelledby="st-h1">
+    <div class="st-dots" aria-hidden="true">
+      <i style="left:44%;top:7%;--s:20px"></i>
+      <i style="left:48.5%;top:45%;--s:11px;--o:.6"></i>
+      <i style="left:2%;top:91%;--s:13px;--o:.7"></i>
+      <i style="left:97.5%;top:4%;--s:12px;--o:.65"></i>
+      <i style="left:53%;top:94%;--s:16px;--o:.8"></i>
+    </div>
+    <div class="st-hero-copy">
+      <p class="st-tag st-name"><b>小绘精灵</b><i class="sb-en">Xiaohui</i></p>
+      <h1 id="st-h1"><span>住在《卡拉彼丘》</span><span>玩家群里的星绘。</span></h1>
+      <p class="st-lead"><span>闲聊只说一两句，问到卡丘先翻设定库，正经问题认真答。</span><span>没人叫她的时候，多半只是听着。</span></p>
+      <p class="st-cta"><a class="sb-btn is-go" href="#install">装进你的群</a><a class="st-more" href="#chat">先看她在群里什么样</a></p>
+      <p class="st-meta"><span>AstrBot 插件</span> · <span>当前版本 <b>{{version}}</b></span> · <span>需要 AstrBot 4.29.4 或更高</span> · <span>AGPL-3.0-or-later</span><br>玩家自己做的项目，和游戏官方没有关系。</p>
+    </div>
+
+    <div class="st-demo">
+      <div class="st-demo-sheet">
+        <div class="sb-sec-head"><h2>弦能回路</h2><i class="sb-en">Route of one message</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">一句话的去向</span></div>
+        <figure class="sb-route" id="st-route">
+          <figcaption><span class="sb-name">咸鱼翻身</span>：星绘的盾到底是怎么算的啊</figcaption>
+          <ol class="sb-route-steps">
+            <li class="is-done"><b>听到</b><small>22:32:29</small></li>
+            <li class="is-done" data-time="45 s"><b>想接话</b><small>等人回答</small></li>
+            <li class="is-done" data-cost="308 弦能" data-time="0.4 s"><b>判断</b><small>值得接</small></li>
+            <li class="is-done" data-cost="3,096 弦能" data-time="1.2 s"><b>起草</b><small>翻了设定库</small></li>
+            <li class="is-done"><b>主动开口</b><small>22:33:16</small></li>
+          </ol>
+        </figure>
+        <p class="st-demo-foot"><span>没人 @ 她。她等了 45 秒，看没人接才开口。每一环用了多久、花了多少弦能（Token 用量），都印在票根上。</span><button class="sb-link" type="button" id="st-replay">再走一遍</button></p>
+      </div>
+      <div class="st-demo-row">
+        <div class="st-mark" aria-hidden="true"></div>
+        <div class="sb-talk st-demo-talk" id="st-talk">
+          <div class="sb-msg" data-at="1"><b class="sb-msg-who">咸鱼翻身 · 45 秒后</b><p>有人知道吗</p></div>
+          <div class="sb-msg is-hers" data-at="5"><b class="sb-msg-who">小绘 · 没人 @ 她</b><p>守护星芒加的是临时护甲，一次 35 点～</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="st-navbar">
+    <nav class="sb-nav st-nav st-wrap" aria-label="这一页的五节">
+      <a href="#chat" class="is-on" aria-current="location"><b>她在群里</b><i>三种模式</i></a>
+      <a href="#board"><b>星空板</b><i>运行面板</i></a>
+      <a href="#how"><b>她靠什么</b><i>六样本事</i></a>
+      <a href="#install"><b>装进你的群</b><i>四步</i></a>
+      <a href="#next"><b>接下来</b><i>路线和文档</i></a>
+    </nav>
+  </div>
+
+  <main class="sb-main st-main">
+
+    <section class="sb-sec st-sec" id="chat" aria-labelledby="st-chat-h">
+      <div class="sb-sec-head"><h2 id="st-chat-h">她在群里</h2><i class="sb-en">In the group</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">不用谁来切换</span><i class="sb-sticker" data-s="bubble" style="--r:8deg" aria-hidden="true"></i></div>
+      <p class="st-p">每句话进来，小绘先分清这是哪一种，再决定怎么答。这叫<b>三态路由</b>：闲聊、卡丘、认真，三种模式她自己换。</p>
+      <div class="st-chats">
+        <article class="st-chat" aria-label="闲聊模式的一段对话">
+          <div class="st-chat-tabs" aria-hidden="true"><span class="is-on">闲聊</span><span>卡丘</span><span>认真</span></div>
+          <div class="st-chat-sheet">
+            <div class="sb-talk">
+              <div class="sb-msg"><b class="sb-msg-who">阿橘</b><p>@小绘 上号！</p></div>
+              <div class="sb-msg is-hers"><b class="sb-msg-who">小绘</b><p>这就来，前辈先开房间吧。</p></div>
+              <div class="sb-msg"><b class="sb-msg-who">阿橘 <small>· 26 秒后，没有 @</small></b><p>你好话唠</p></div>
+              <div class="sb-msg is-hers"><b class="sb-msg-who">小绘</b><p>才说了两句就被嫌弃了呀……好嘛，那我专心给你加护甲。</p></div>
+            </div>
+            <p class="st-chat-foot"><b>casual</b>搭话、约上号、吐槽、玩笑。回一两句短话，不带括号里的动作旁白，也不每句都往游戏上扯。</p>
+          </div>
+        </article>
+        <article class="st-chat" aria-label="卡丘模式的一段对话">
+          <div class="st-chat-tabs" aria-hidden="true"><span>闲聊</span><span class="is-on">卡丘</span><span>认真</span></div>
+          <div class="st-chat-sheet">
+            <div class="sb-talk">
+              <div class="sb-msg"><b class="sb-msg-who">咸鱼翻身</b><p>守护星芒三个觉醒都是什么效果？</p></div>
+              <div class="sb-msg is-hers"><b class="sb-msg-who">小绘</b><p>一觉是 5 秒的持续回甲，一共 20 点，打不断。二觉是破甲时头顶飞出一颗闪光，2 秒后致盲敌人。三觉最直接，再补 35 点护甲。</p></div>
+            </div>
+            <p class="st-chat-foot"><b>lore</b>提到卡拉彼丘的角色、技能、世界观。先翻随包的设定库，接梗点到为止，问技能和数值就把条件讲全。</p>
+          </div>
+        </article>
+        <article class="st-chat" aria-label="认真模式的一段对话">
+          <div class="st-chat-tabs" aria-hidden="true"><span>闲聊</span><span>卡丘</span><span class="is-on">认真</span></div>
+          <div class="st-chat-sheet">
+            <div class="sb-talk">
+              <div class="sb-msg"><b class="sb-msg-who">不吃香菜</b><p>认真问一下，Docker 和 Podman 自建服务差在哪？</p></div>
+              <div class="sb-msg is-hers"><b class="sb-msg-who">小绘</b><p>先说结论：差在有没有常驻的后台进程。Docker 靠 dockerd，默认要 root；Podman 没有守护进程，默认不用 root。已经在用 compose 就不用换。</p></div>
+            </div>
+            <p class="st-chat-foot"><b>assistant</b>技术、对比、排障这类正经提问。先给结论，再讲依据和适用条件，查不到就直说。</p>
+          </div>
+        </article>
+      </div>
+      <p class="st-small">三张卡片是示意，群友是编的，实际措辞取决于你选的模型。</p>
+
+      <h3 class="st-h3">比怎么答更难的，是什么时候开口</h3>
+      <p class="st-p">打开<b>察言观色</b>（没被点名时，也判断要不要接话）以后：</p>
+      <ul class="st-notes">
+        <li class="st-note"><span class="sb-tag" data-stage="views">想接话</span><b>先等一等</b>有人发截图、发新闻，或者问了个没带问号的问题，她先等一等，给别人留时间。</li>
+        <li class="st-note"><span class="sb-tag" data-stage="followups">续聊</span><b>不用再 @</b>她答完的 90 秒内，同一个人接着追问、纠正或者夸她，不用再 @，最多连着两轮。</li>
+        <li class="st-note"><span class="sb-tag" data-stage="cancelled">撤销</span><b>该撤就撤</b>别人先接了话，或者话题变了，她原本想说的那句就撤掉。</li>
+        <li class="st-note"><span class="sb-tag" data-stage="muted">静默</span><b>不凑热闹</b>群里只剩贴纸、笑声和空转发，她不凑热闹。有人叫她安静，她就真的安静一阵。</li>
+      </ul>
+    </section>
+
+    <section class="sb-sec st-sec" id="board" aria-labelledby="st-board-h">
+      <div class="sb-sec-head"><h2 id="st-board-h">星空板</h2><i class="sb-en">Starboard</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">她的运行面板</span><i class="sb-sticker" data-s="board" style="--r:-6deg" aria-hidden="true"></i></div>
+      <p class="st-p">在设定里，星空板是星绘记病例用的那块旧平板，左边的屏幕已经坏了。在这里它是小绘的运行面板，从 AstrBot 后台的「扩展功能 → 星空板」打开。</p>
+      <figure class="st-shot">
+        <div class="st-shot-bar">
+          <span id="st-look-label">房间外观</span>
+          <div class="sb-seg" role="radiogroup" aria-labelledby="st-look-label">
+            <button type="button" role="radio" aria-checked="true" class="is-on" data-src="../../docs/assets/panel/home-paper.png" data-alt="星空板的首页「星庇所」，纸片外观。一个群这次听到 172 句、想接话 7 次、起草 3 次、主动开口 2 次。下面是一句话正走到哪一环、她现在的各项设置，和这一天每小时的消息量。">纸片</button>
+            <button type="button" role="radio" aria-checked="false" tabindex="-1" data-src="../../docs/assets/panel/home-lobby.png" data-alt="同一页换成大厅外观。内容不变：浅灰的底，黑和红的硬朗线条，回路画成一条直线上的一排菱形。">大厅</button>
+            <button type="button" role="radio" aria-checked="false" tabindex="-1" data-src="../../docs/assets/panel/home-tablet.png" data-alt="同一页换成平板外观。内容不变：深蓝的底配金色，页签挪到左边一栏，回路画成一段星轨。">平板</button>
+          </div>
+          <small>界面主题，一共三套，面板里随时能换。手机上也能用。</small>
+        </div>
+        <a class="st-frame" id="st-shot-link" href="../../docs/assets/panel/home-paper.png"><img id="st-shot" src="../../docs/assets/panel/home-paper.png" width="2400" height="1500" loading="lazy" alt="星空板的首页「星庇所」，纸片外观。一个群这次听到 172 句、想接话 7 次、起草 3 次、主动开口 2 次。下面是一句话正走到哪一环、她现在的各项设置，和这一天每小时的消息量。"></a>
+        <figcaption class="st-cap">首页「星庇所」。这个群这次听到 172 句，想接话 7 次，起草 3 次，主动开口 2 次。图里的群和群友是编的。这一页的图都能点开放大，滚轮缩放，再点一下收回去。</figcaption>
+      </figure>
+
+      <div class="st-two is-mid" style="--st-side:420px">
+        <div>
+          <h3 class="st-h3">小绘又没接话？翻回那句话看一眼</h3>
+          <p>开了群聊审阅的群，她听到的每一句都留着一条<b>弦能回路</b>，也就是这句话的去向：想没想接，判断怎么说，起草了没有，最后发没发出去。每一环用了多久、花了多少 Token，也都记着。</p>
+          <div class="sb-alert"><span class="sb-alert-mark" aria-hidden="true"></span><b>先说好</b><p>审阅默认是关的，要一个群一个群地开。没开的群，面板上只有次数，没有原话。开之前先跟群友说清楚存什么、谁能看、存多久。</p></div>
+        </div>
+        <figure>
+          <a class="st-frame" style="--r:.6deg" href="../../docs/assets/panel/route-replay.gif">
+            <picture>
+              <source media="(prefers-reduced-motion:reduce)" srcset="../../docs/assets/panel/route-replay.png">
+              <img src="../../docs/assets/panel/route-replay.gif" width="900" height="968" loading="lazy" alt="锚定巡查里的一条记录：上面是原话和她的回答，中间是这句话的弦能回路，下面是每一环的流水。">
+            </picture>
+          </a>
+          <figcaption class="st-cap">一条主动开口的记录：从「听到」一环一环走到开口，每一环都记着用时和花销。</figcaption>
+        </figure>
+      </div>
+
+      <h3 class="st-h3">首页之外还有三页</h3>
+      <div class="st-pages">
+        <figure class="st-page">
+          <a class="st-frame" href="../../docs/assets/panel/patrol-record-paper.png"><img src="../../docs/assets/panel/patrol-record-paper.png" width="2400" height="1720" loading="lazy" alt="锚定巡查：左边是记录列表，右边是一条点名记录的原话、回答、弦能回路和每一环的流水。"></a>
+          <figcaption><b>锚定巡查<small>逐条记录与复盘</small></b>她听到的每一句走到了哪一环。可以分开给「该不该开口」和「说得怎么样」打分，写下更想要的回答。</figcaption>
+        </figure>
+        <figure class="st-page">
+          <a class="st-frame" href="../../docs/assets/panel/chips-members-paper.png"><img src="../../docs/assets/panel/chips-members-paper.png" width="2400" height="1500" loading="lazy" alt="记忆芯片：左边是群友名单，右边是其中一位的卡片，写着观测记录、个性语录、生活和综合档案。"></a>
+          <figcaption><b>记忆芯片<small>群友印象</small></b>她对每位群友的印象，一个人一枚。旁边两栏是意识海（话题摘要）和战术短语（群内黑话）。记错了可以让她单条忘掉。</figcaption>
+        </figure>
+        <figure class="st-page">
+          <a class="st-frame" href="../../docs/assets/panel/atlas-entries-paper.png"><img src="../../docs/assets/panel/atlas-entries-paper.png" width="2400" height="1800" loading="lazy" alt="星图：左边是设定库的条目列表，右边是「星绘」这一条，和用星星连线画出来的相关条目。"></a>
+          <figcaption><b>星图<small>卡丘设定库</small></b>随插件带的设定库。翻条目，查别名，看哪些条目连在一起。</figcaption>
+        </figure>
+      </div>
+
+      <aside class="st-live" aria-labelledby="st-live-h">
+        <i class="sb-sticker is-lg" data-s="scope" style="--r:-7deg" aria-hidden="true"></i>
+        <div class="st-live-text">
+          <h3 class="st-h3" id="st-live-h">星图现在就能翻</h3>
+          <p>这里放了一块能动的星空板。星图读的是真的设定库：{{chunks}} 段设定、别名表和「试一句话」都能用，查询在你的浏览器里做，不用装任何东西。另外三页放的是编的示例，三套外观可以换着看。</p>
+        </div>
+        <p class="st-live-go"><a class="sb-btn is-go" href="atlas.html">翻一翻星图</a><a class="st-a" href="atlas.html?tab=probe">或者先试一句话</a></p>
+      </aside>
+      <p class="st-small">名字的来历：星空板是星绘那块旧平板；Starboard 在英语里是船的右舷，原本的意思是「掌舵的那一侧」。游戏里玩家的身份正好叫「引航者」。考据在<a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/docs/brand.md">命名与设定彩蛋</a>。</p>
+    </section>
+
+    <section class="sb-sec st-sec" id="how" aria-labelledby="st-how-h">
+      <div class="sb-sec-head"><h2 id="st-how-h">她靠什么</h2><i class="sb-en">How she works</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">模型你来选，别的她自己管</span><i class="sb-sticker" data-s="chip" style="--r:7deg" aria-hidden="true"></i></div>
+      <div class="st-two" style="--st-side:440px">
+        <div>
+          <p class="st-p">她用哪个模型由你来选。这个插件管的是另外几件事：什么时候开口，用哪种口气，记得谁，设定从哪查。</p>
+          <ul class="st-caps">
+            <li>
+              <dl class="sb-kv st-kv"><div><dt>三态路由</dt><dd>闲聊、卡丘、认真，自动分</dd></div></dl>
+              <p>每句话先在本地分成三种，不额外调用模型。管理员可以用 <code>/xh_mode</code> 临时锁定一种。</p>
+            </li>
+            <li>
+              <dl class="sb-kv st-kv"><div><dt>察言观色</dt><dd>没被点名时，听着还是开口</dd></div></dl>
+              <p>默认由本地规则判断，也可以交给一个单独配置的轻量模型。它只选动作，怎么说仍由回复模型决定。</p>
+            </li>
+            <li>
+              <dl class="sb-kv st-kv"><div><dt>星图</dt><dd>卡丘设定库</dd></div></dl>
+              <p>随插件带一份离线的库，{{chunks}} 段，其中 {{notes}} 条是星绘第一人称的笔记。查询在本地完成，不花嵌入费用。</p>
+            </li>
+          </ul>
+        </div>
+        <div class="st-exhibit">
+          <ul class="sb-stats st-ticket" aria-label="设定库 {{chunks}} 段，其中星绘笔记 {{notes}} 条">
+            <li style="--w:3"><b>星图里的设定</b><i class="sb-en">Lore passages</i><span class="sb-num" data-digits>{{chunks}}</span></li>
+            <li class="is-end" style="--w:2"><b>星绘笔记</b><i class="sb-en">Her own notes</i><span class="sb-num" data-digits>{{notes}}</span></li>
+          </ul>
+          <figure class="st-page">
+            <a class="st-frame" href="../../docs/assets/panel/atlas-probe-paper.png"><img src="../../docs/assets/panel/atlas-probe-paper.png" width="2400" height="1500" loading="lazy" alt="星图的「试一句话」：输入「小绘，守护星芒冷却要多久」，下面列出认出的名字「守护星芒」，和会带给她的四段设定。"></a>
+            <figcaption><b>试一句话<small>星图里的一栏</small></b>写一句群里的话，看设定库认出了哪些名字、会把哪几段带给她。只查库，不调模型。<a class="st-a" href="atlas.html?tab=probe">自己写一句试试</a></figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="st-two is-flip" style="--st-side:500px">
+        <div>
+          <ul class="st-caps">
+            <li>
+              <dl class="sb-kv st-kv"><div><dt>群记忆</dt><dd>记得谁，聊过什么</dd></div></dl>
+              <p>最近 25 条原话留在手边，每攒够 40 条在后台整理一次。整理出三样：记忆芯片（群友印象）、意识海（话题摘要）、战术短语（群内黑话）。</p>
+            </li>
+            <li>
+              <dl class="sb-kv st-kv"><div><dt>显影</dt><dd>图片理解，可选</dd></div></dl>
+              <p>让一个便宜的识图模型先把群里的图写成一两句图注，聊天模型只读图注。她按引用和发言人把图和话对上，少认错图。</p>
+            </li>
+            <li>
+              <dl class="sb-kv st-kv"><div><dt>天文望远镜</dt><dd>联网预查，可选</dd></div></dl>
+              <p>问到模型发布、价格、新闻这类会过期的事，先查公开资料再答。都查不到，就告诉她别凭印象编。</p>
+            </li>
+          </ul>
+          <p class="st-small">每样东西的叫法和对应的配置项，见<a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/docs/glossary.md">术语表</a>。</p>
+        </div>
+        <div class="st-exhibit">
+          <div class="st-chipbox">
+            <article class="sb-chip" aria-label="一枚记忆芯片的样子">
+              <header class="sb-chip-head"><h3><span class="sb-name">白给大师</span></h3><span class="sb-chip-role">支援位</span></header>
+              <div class="sb-chip-card">
+                <span class="sb-chip-id">CHIP · K-01</span>
+                <b class="sb-chip-name sb-name" aria-hidden="true">白给大师</b>
+                <span class="sb-chip-face" aria-hidden="true">白</span>
+                <span class="sb-chip-status">这周在冲段位</span>
+                <span class="sb-chip-count"><i>发言</i><span class="sb-num is-sm" data-digits>1284</span></span>
+                <span class="sb-chip-date">12-19</span>
+              </div>
+              <dl class="sb-fields">
+                <div class="sb-field" data-kind="log"><dt><span>观测记录</span><i class="sb-en">Observation log</i></dt><dd><p>嘴上说要睡，凌晨一点还在排位。输了先怪网。</p><p>近况：这周在冲段位。</p></dd></div>
+                <div class="sb-field" data-kind="quote"><dt><span>个性语录</span><i class="sb-en">Personal quote</i></dt><dd>“这把稳了。”</dd></div>
+                <div class="sb-field" data-kind="life"><dt><span>生活</span><i class="sb-en">Lifestyle</i></dt><dd>常打支援位</dd></div>
+                <div class="sb-field" data-kind="archive"><dt><span>综合档案</span><i class="sb-en">Data archive</i></dt><dd>发言 1,284 · 12-19 更新</dd></div>
+              </dl>
+            </article>
+          </div>
+          <p class="st-cap">一枚记忆芯片：她对一位群友的印象。这位群友是编的。真的那些只存在你自己的机器上，记错了可以让她单条忘掉。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="sb-sec st-sec" id="install" aria-labelledby="st-install-h">
+      <div class="sb-sec-head"><h2 id="st-install-h">装进你的群</h2><i class="sb-en">Install</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">四步，先在人少的测试群跑通</span><i class="sb-sticker" data-s="plane" style="--r:-8deg" aria-hidden="true"></i></div>
+      <p class="st-p">需要 AstrBot 4.29.4 或更高版本、一个接好的消息平台，和你自己的聊天模型。</p>
+      <div class="st-two" style="--st-side:390px">
+        <div>
+        <ol class="st-steps">
+          <li><i aria-hidden="true"><span class="sb-num" data-digits>1</span></i><b>打包</b>把<a class="st-a" href="https://github.com/Sa1koro/Starboard">仓库</a>拉到本地，在根目录运行 <code>python tools/package_plugin.py</code>，生成 <code>dist/astrbot_plugin_xiaohui_core-{{version}}.zip</code>。只用 Python 标准库，设定库已经在包里。</li>
+          <li><i aria-hidden="true"><span class="sb-num" data-digits>2</span></i><b>上传</b>在 AstrBot 插件管理里上传这个 ZIP。从旧版本升级时插件 ID 不变，升级前先备份运行数据目录和配置。</li>
+          <li><i aria-hidden="true"><span class="sb-num" data-digits>3</span></i><b>导入人格</b>打开 <a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/persona.json">persona.json</a>，在 AstrBot 人格管理里新建或更新星绘人格，<code>begin_dialogs</code> 保持为空，再给目标群选好人格和聊天模型。</li>
+          <li><i aria-hidden="true"><span class="sb-num" data-digits>4</span></i><b>验收</b>在群里发 <code>/xh_status</code>，她回一张叫「星绘弦序列」的小票（纯文本读数）。确认划了线的那一行是 <code>{{chunks}} 条</code>，再各试一句闲聊、一句卡丘技能问题和一句技术提问，看「模式」一栏三个计数的变化。</li>
+        </ol>
+        <p class="st-p">刚装好时，她只在被 @ 的时候回话。想要免 @ 续聊和主动搭话，按<a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/docs/usage.md#群聊参与设置">群聊参与设置</a>打开察言观色并填好白名单。其余的配置、升级和排错，都在<a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/docs/usage.md">安装与使用</a>里。</p>
+        </div>
+        <div>
+          <div class="st-slip-box"><pre class="st-slip" aria-label="/xh_status 回的读数示例">✦ 星绘弦序列 · {{version}}
+弦序列稳定，运行 13 小时 0 分
+
+【本次观测】
+听到 172 条，想接话 7 次
+点名 4 次，续聊 1 次
+主动开口 2 次
+
+【模式】自动
+闲聊 4 / 卡丘 1 / 认真 1
+
+【记忆】
+<mark>卡丘设定 {{chunks}} 条</mark>
+群友 8 人，黑话 3 条
+摘要 5 段
+
+详细读数：/xh_status 详细</pre></div>
+          <p class="st-cap">不想开后台的时候，发 <code>/xh_status</code> 或者 <code>/星空板</code> 就行，手机上一屏看完。</p>
+        </div>
+      </div>
+      <div class="sb-alert"><span class="sb-alert-mark" aria-hidden="true"></span><b>数据与费用</b><p>群聊记忆默认开启，会在插件运行数据目录里记下群消息、图注和群友印象，并按阈值调用摘要模型。部署到群里之前，请确认群成员知情，并按预算选好主模型、摘要模型和识图模型。细节见<a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/docs/usage.md#数据费用与清理">数据、费用与清理</a>。</p></div>
+    </section>
+
+    <section class="sb-sec st-sec" id="next" aria-labelledby="st-next-h">
+      <div class="sb-sec-head"><h2 id="st-next-h">接下来</h2><i class="sb-en">What is next</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">星空板上还空着四格</span><i class="sb-sticker" data-s="moon" style="--r:-7deg" aria-hidden="true"></i></div>
+      <div class="st-slots">
+        <div class="sb-empty"><span class="sb-empty-mark" aria-hidden="true"></span><b>生涯</b><p>战绩</p></div>
+        <div class="sb-empty"><span class="sb-empty-mark" aria-hidden="true"></span><b>沙盘推演</b><p>战术板</p></div>
+        <div class="sb-empty"><span class="sb-empty-mark" aria-hidden="true"></span><b>联邦快报</b><p>视频省流</p></div>
+        <div class="sb-empty"><span class="sb-empty-mark" aria-hidden="true"></span><b>屋顶</b><p>评论区冲浪</p></div>
+      </div>
+      <p class="st-p">这四格还没动工，要先查清数据从哪来。在那之前，下一版做显影分级（先判断一张图要不要看，再看），把看图的花费降下来。先后顺序和每一项的前提，都写在<a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/docs/roadmap.md">路线图</a>里。</p>
+
+      <h3 class="st-h3">文档</h3>
+      <dl class="st-docs">
+        <div><dt>路过，想知道这是什么</dt><dd><a class="st-a" href="https://github.com/Sa1koro/Starboard#readme">仓库首页</a><a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/docs/brand.md">命名与设定彩蛋</a><a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/docs/roadmap.md">路线图</a><a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/CHANGELOG.md">更新日志</a></dd></div>
+        <div><dt>要把小绘装进自己的群</dt><dd><a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/docs/usage.md">安装与使用</a><a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/docs/token-budget.md">省 token 与后台核查</a><a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/docs/glossary.md">术语表</a></dd></div>
+        <div><dt>要改代码或者改文档</dt><dd><a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/CONTRIBUTING.md">参与开发</a><a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/docs/architecture.md">架构设计</a><a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/design/system/README.md">设计系统</a><a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/docs/writing.md">文档怎么写</a></dd></div>
+        <div><dt>要做测评、选模型</dt><dd><a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/docs/evaluations/README.md">测评档案</a><a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/docs/evaluation.md">测评方法与回归验收</a><a class="st-a" href="https://github.com/Sa1koro/Starboard/blob/main/docs/compare-replies.md">同题盲评</a></dd></div>
+      </dl>
+    </section>
+
+  </main>
+
+  <footer class="st-foot st-wrap">
+    <blockquote class="st-quote">“那您知道吗，星庇所的屋顶，可是本地区第二好的观星场地。虽然是我自己自封的啦。”<cite>—— 星绘，<a href="https://github.com/Sa1koro/Starboard/blob/main/wiki/readable/%E8%A7%92%E8%89%B2/%E6%98%9F%E7%BB%98_%E6%A1%A3%E6%A1%88%E9%A6%86.md">卡丘通讯 · 好感度 8</a></cite></blockquote>
+    <div class="st-foot-st" aria-hidden="true"><i class="sb-sticker is-lg" data-s="moon" style="--r:-9deg"></i><i class="sb-sticker is-lg" data-s="scope" style="--r:4deg"></i></div>
+    <p class="st-foot-links"><a href="https://github.com/Sa1koro/Starboard">GitHub 仓库</a><a href="https://github.com/Sa1koro/Starboard/blob/main/docs/usage.md">安装与使用</a><a href="https://github.com/Sa1koro/Starboard/blob/main/docs/glossary.md">术语表</a><a href="https://github.com/Sa1koro/Starboard/blob/main/docs/roadmap.md">路线图</a><a href="https://github.com/Sa1koro/Starboard/blob/main/CHANGELOG.md">更新日志</a></p>
+    <p class="st-fine">代码以 <a href="https://github.com/Sa1koro/Starboard/blob/main/LICENSE">AGPL-3.0-or-later</a> 发布。随包的设定库整理自<a href="https://wiki.biligame.com/klbq/">卡拉彼丘 BWIKI</a>，沿用 CC BY-NC-SA 4.0，不得用于商业用途，署名和改动说明见 <a href="https://github.com/Sa1koro/Starboard/blob/main/NOTICE.md">NOTICE.md</a>。这是玩家自己做的非官方项目，游戏角色、设定与 Wiki 内容的权利归各自权利人所有。这一页没有官方美术素材：图是自己画的，或者从本地预览里拍的，图里的群和群友都是编的。</p>
+  </footer>
+</div>
+<script src="../system/starboard.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

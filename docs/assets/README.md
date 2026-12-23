@@ -15,11 +15,20 @@ python tools/panel_shots.py --bridge <AstrBot 目录>/astrbot/dashboard/plugin_p
 一分钟左右拍完，`panel/` 里的文件全部换新。只重拍一部分，就加 `--only`，后面写 `home`、`patrol`、`chips`、`atlas` 里的一个或几个，用逗号隔开。
 
 - 要装 Chrome 或 Edge。脚本自己开一个无头浏览器，用完就关，不碰你平时用的那个。
-- 装了 ffmpeg 才有动图，静态图也会压到 256 色，体积减半，肉眼看不出差别。没装的话动图跳过，静态图是浏览器给的原样。
+- 装了 ffmpeg 才有动图，静态图也会压到 256 色，体积减半，肉眼看不出差别。没装的话动图和从动图里取的那张 `route-replay.png` 跳过，静态图是浏览器给的原样。
 - 装了 astrbot 包的环境不用写 `--bridge`。
 - 图上有时间，所以每拍一次所有文件都会变。界面没改就不用重拍。
 
 脚本做的事和人复盘时一样：给九条记录打分，其中六条写了期望回复并批准，然后打开一条记录，点「回放」。所以图上的「已复盘」「已批准」和评分对比里都有数。
+
+## 官网用了哪些
+
+官网首页（源文件是 [`design/site/index.html`](../../design/site/index.html)）直接用这里的图，仓库里不另存一份。发布时 `tools/site_build.py` 只把用到的这几张复制到成品里：
+
+- `panel/` 里的 `home-paper.png`、`home-lobby.png`、`home-tablet.png`、`patrol-record-paper.png`、`chips-members-paper.png`、`atlas-entries-paper.png`、`atlas-probe-paper.png`、`route-replay.gif` 和 `route-replay.png`；
+- `brand/` 里的 `icon.svg`、`favicon.png`、`touch-icon.png` 和 `social-preview.png`。
+
+重拍、重画不用管它，文件名不变就行。要改名或者删掉其中一张，先改 `design/site/index.html`，`tests/test_site.py` 会查图在不在、尺寸对不对。首页上带框的图点一下会在页面里放大，放大用的就是这同一个文件，所以这里的图不要另存缩小的版本。
 
 ## 面板截图 `panel/`
 
@@ -34,6 +43,7 @@ python tools/panel_shots.py --bridge <AstrBot 目录>/astrbot/dashboard/plugin_p
 | `home-phone-paper.png` | 星庇所在手机宽度下的样子 | 官网，导览里讲窄屏的地方 |
 | `patrol-record-paper.png`、`patrol-record-lobby.png`、`patrol-record-tablet.png` | 锚定巡查：左边是记录列表，右边是一条点名记录的原话、回答、弦能回路和每一环的流水 | README「星空板」一节，导览 |
 | `route-replay.gif` | 一条主动开口的记录点了「回放」：回路从「听到」一环一环走到「主动开口」，7 秒 | README「星空板」一节，官网 |
+| `route-replay.png` | 上面这段回放的最后一帧，和动图一样大 | 官网：读者的系统设了「减少动态效果」时，用它代替动图 |
 | `patrol-review-paper.png` | 一条记录的复盘表单：两项打分、期望回复、备注、批准 | 导览里讲复盘的地方 |
 | `patrol-compare-paper.png` | 评分对比：按类型、回复模型、提示词版本分行 | 导览，测评文档 |
 | `chips-members-paper.png` | 记忆芯片的引航者一栏：群友名单，和其中一位的印象 | README，导览 |

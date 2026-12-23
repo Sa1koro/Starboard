@@ -29,6 +29,7 @@
 |---|---|---|
 | [README](../README.md) 的第一屏 | 路过的人 | 活泼 |
 | README 的安装、仓库结构、许可 | 机主、开发者 | 平实 |
+| 官网（源文件在 [design/site/](../design/site/index.html)） | 路过的人 | 活泼 |
 | [命名与设定彩蛋](brand.md) | 玩家、好奇的人 | 活泼 |
 | [安装与使用](usage.md) | 机主、群主 | 平实 |
 | [省 token 与后台核查](token-budget.md) | 机主 | 平实 |
@@ -77,6 +78,7 @@
 - **素材放在 `docs/assets/`。** 面板截图在 `docs/assets/panel/`，文件名是「页面-内容-外观」，例如 `patrol-record-paper.png`。画出来的头图、聊天卡片和贴纸在 `docs/assets/art/`。每张图拍的是什么、怎么重拍，见[配图素材](assets/README.md)。
 - **每张图写替代文字。** 写图里有什么，不写「截图」两个字。
 - **动图十秒以内，只演示一件事。** 旁边用一句话把同样的内容说一遍，图没加载出来也看得懂。
+- **官网上的动图配一张同样大小的静态图。** 读者的系统设了「减少动态效果」，就给他看静态的那张。写法见 `design/site/index.html` 里的 `<picture>`，静态图由 `tools/panel_shots.py` 一起出。GitHub 上的 README 做不到这一条，所以那里的动图更要短。
 - **不放官方美术，不用游戏字体。**
 - 星图页的截图里有整理自 BWIKI 的设定文字，沿用 CC BY-NC-SA 4.0，见[许可说明](../NOTICE.md)。
 
