@@ -1,0 +1,305 @@
+/* 官网首页：只管这一页的摆放。零件、颜色和画法全部来自设计系统的纸片一套，这里的类名一律 st- 开头。
+   这一页只有纸片一种外观。页面里的群、群友和对话都是编的。
+   规则前面都带 .st-app：设计系统把 .sb-app 里的 p、ul、h1 这些的边距清零了，不带这一层压不过它。 */
+
+html{scroll-behavior:smooth;scroll-padding-top:74px}
+html[data-look=paper],body{margin:0}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+[data-look=paper] .st-app{--st-pad:clamp(14px,2.6vw,30px);padding:14px var(--st-pad) 0;font-size:15.5px;line-height:1.75}
+.st-app .st-wrap{max-width:1240px;margin-left:auto;margin-right:auto}
+.st-app code{font:.88em/1.4 Consolas,"Cascadia Mono","Sarasa Mono SC",monospace;background:var(--sb-inset);padding:2px 6px;border-radius:2px;overflow-wrap:anywhere}
+.st-app .st-a{border-bottom:2px dotted var(--sb-line2);padding-bottom:1px;transition:border-color .12s,color .12s}
+.st-app .st-a:hover{color:var(--sb-accent);border-bottom-color:var(--sb-accent)}
+.st-app b{font-weight:700}
+
+/* ── 吊牌：左边一个尖角，打了个孔 ── */
+.st-app .st-tag{position:relative;isolation:isolate;display:inline-flex;align-items:center;gap:10px;height:40px;padding:0 16px 0 42px;color:var(--sb-ink);font-size:14.5px;white-space:nowrap;filter:drop-shadow(3px 3px 0 var(--pp-desk-shadow));transform:rotate(var(--r,1.2deg))}
+.st-app .st-tag::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--sb-surface);clip-path:polygon(17px 0,100% 0,100% 100%,17px 100%,0 50%)}
+.st-app .st-tag::after{content:"";position:absolute;left:20px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--sb-bg);box-shadow:0 0 0 2px var(--pp-shadow)}
+.st-app .st-tag b{letter-spacing:.03em}
+.st-app .st-tag .sb-en{color:#6A6F84}
+.st-app .st-tag-no{display:flex;align-items:center;height:14px;padding-right:10px;border-right:1px solid var(--sb-line2)}
+a.st-tag{transition:transform .12s}
+a.st-tag:hover{transform:rotate(var(--r,1.2deg)) translateY(-2px)}
+
+/* ── 页首：铭牌、两枚贴纸、去仓库的吊牌 ── */
+.st-app .st-top{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:62px}
+.st-app .st-top .sb-deco{margin-right:auto}
+
+/* ── 首屏：左边是字，右边是一条会走的回路 ── */
+.st-app .st-hero{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,548px);gap:40px 60px;align-items:center;padding:40px 0 58px}
+.st-app .st-name{--r:-1.5deg;height:50px;padding:0 22px 0 48px;gap:12px}
+.st-app .st-name::before{clip-path:polygon(20px 0,100% 0,100% 100%,20px 100%,0 50%)}
+.st-app .st-name::after{left:23px;width:12px;height:12px;margin-top:-6px}
+.st-app .st-name b{font-size:25px;font-weight:700;-webkit-text-stroke:.5px currentColor;letter-spacing:.08em;line-height:1}
+.st-app .st-hero h1{margin-top:24px;color:#fff;font-size:clamp(33px,4.5vw,57px);font-weight:700;-webkit-text-stroke:.018em currentColor;line-height:1.2;letter-spacing:.02em;text-shadow:3px 4px 0 var(--pp-desk-shadow)}
+.st-app .st-hero h1 span,.st-app .st-lead span{display:inline-block}
+.st-app .st-lead{margin-top:20px;max-width:27em;color:#fff;font-size:clamp(16px,1.45vw,18.5px);font-weight:500;line-height:1.85}
+.st-app .st-cta{display:flex;flex-wrap:wrap;align-items:center;gap:20px 30px;margin-top:32px;padding-left:4px}
+[data-look=paper] .st-cta .sb-btn.is-go{height:52px;min-width:206px;border-radius:26px;font-size:19px}
+.st-app .st-more{color:#fff;font-size:15.5px;font-weight:700;letter-spacing:.04em;border-bottom:2px dotted #fff;padding:0 1px 4px}
+.st-app .st-more:hover{border-bottom-style:solid}
+.st-app .st-meta{margin-top:34px;max-width:38em;color:#F3F5FB;font-size:13.5px;line-height:1.8}
+.st-app .st-meta b{color:#fff}
+.st-app .st-meta span{white-space:nowrap}
+
+.st-app .st-demo{position:relative;padding-bottom:6px}
+.st-app .st-demo-sheet{position:relative;z-index:1;padding:15px 15px 13px;background:var(--sb-surface);box-shadow:5px 6px 0 var(--pp-desk-shadow);transform:rotate(1.1deg)}
+.st-app .st-demo-sheet::before{content:"";position:absolute;left:-26px;top:-9px;width:82px;height:22px;background:var(--pp-lilac);opacity:.93;transform:rotate(-11deg);box-shadow:1px 2px 0 rgba(34,36,42,.14)}
+.st-app .st-demo-sheet .sb-sec-head{margin-bottom:10px}
+.st-app .st-demo-foot{display:flex;align-items:baseline;gap:14px;margin-top:11px;font-size:13px;line-height:1.65;color:var(--sb-ink2)}
+.st-app .st-demo-foot span{flex:1;min-width:0}
+.st-app .st-demo-foot .sb-link{flex:none;font-size:13px;font-weight:700}
+.st-app .st-demo-row{position:relative;display:flex;align-items:flex-start;gap:14px;margin-top:-16px}
+.st-app .st-mark{position:relative;z-index:2;flex:none;width:196px;height:196px;margin:0 0 0 -34px;background:var(--pp-st-board) center/contain no-repeat;filter:drop-shadow(5px 6px 0 var(--pp-desk-shadow));transform:rotate(-3deg)}
+.st-app .st-demo-talk{flex:1;min-width:0;padding-top:42px;transform:rotate(-1deg)}
+.st-app .st-demo-talk .sb-msg{max-width:none;transition:opacity .25s,transform .25s}
+.st-app .st-demo-talk .sb-msg-who{color:#fff;font-weight:500;opacity:1}
+.st-app .st-demo-talk .sb-msg p{box-shadow:3px 4px 0 var(--pp-desk-shadow)}
+.st-app .st-demo-talk .sb-msg:not(.is-hers) p{background:var(--sb-surface)}
+.st-app .st-demo-talk .sb-msg.is-wait{opacity:0;transform:translateY(8px)}
+/* 桌面上散着的小星星：平的，和界面里当记号用的是同一颗 */
+.st-app .st-dots{position:absolute;inset:0;pointer-events:none}
+.st-app .st-dots i{position:absolute;width:var(--s,14px);height:var(--s,14px);background:#fff;opacity:var(--o,.85);-webkit-mask:var(--sb-star) center/contain no-repeat;mask:var(--sb-star) center/contain no-repeat}
+
+/* ── 文件夹页签：跟着滚动贴在顶上 ── */
+.st-app .st-navbar{position:sticky;top:0;z-index:30;margin:0 calc(-1 * var(--st-pad));padding:6px var(--st-pad) 0;background:var(--sb-bg)}
+[data-look=paper] .st-nav{margin-top:0}
+
+/* ── 大白纸 ── */
+[data-look=paper] .st-main{gap:70px;padding:40px clamp(18px,3.4vw,46px) 50px}
+.st-app .st-sec>*+*{margin-top:22px}
+[data-look=paper] .st-sec>.sb-sec-head{min-height:38px;gap:14px}
+[data-look=paper] .st-sec>.sb-sec-head h2{font-size:21px;line-height:38px;padding:0 25px 0 26px;clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%,9px 50%)}
+[data-look=paper] .st-sec>.sb-sec-head .sb-en{font-size:10.5px}
+[data-look=paper] .st-sec>.sb-sec-head .sb-sec-aside{font-size:13.5px}
+.st-app .st-p{max-width:41em;font-size:16px}
+/* 分节标题右头贴一枚贴纸 */
+[data-look=paper] .st-sec>.sb-sec-head .sb-sticker{flex:none;width:46px;height:46px;margin:-8px 2px -8px 0}
+.st-app .st-h3{font-size:20px;font-weight:700;-webkit-text-stroke:.5px currentColor;line-height:1.4;letter-spacing:.02em}
+.st-app .st-sec>.st-h3{margin-top:46px}
+.st-app .st-small{font-size:12.5px;line-height:1.7;color:var(--sb-ink3)}
+.st-app .st-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,var(--st-side,470px));gap:34px 56px;align-items:start}
+.st-app .st-two>div>*+*{margin-top:18px}
+/* 反过来摆：展品在左，文字在右。源文件里文字仍然在前，窄屏叠起来时先读到文字 */
+.st-app .st-two.is-flip{grid-template-columns:minmax(0,var(--st-side,470px)) minmax(0,1fr)}
+.st-app .st-two.is-mid{align-items:center}
+.st-app .st-two>div>.st-steps+.st-p{margin-top:28px}
+.st-app .st-two.is-flip>:first-child{order:2}
+.st-app .st-sec>.st-two+.st-two{margin-top:44px}
+
+/* ── 三种模式的对话卡片：一只小文件夹，三个页签 ── */
+.st-app .st-chats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.st-app .st-chat{display:flex;flex-direction:column;min-width:0;padding:12px 11px 14px;background:var(--sb-bg);clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);transform:rotate(var(--r,0deg))}
+.st-app .st-chat:nth-child(1){--r:-.6deg}
+.st-app .st-chat:nth-child(2){--r:.4deg}
+.st-app .st-chat:nth-child(3){--r:-.3deg}
+.st-app .st-chat-tabs{display:flex;align-items:flex-end;height:38px;padding-left:2px;flex:none}
+.st-app .st-chat-tabs span{position:relative;display:flex;align-items:center;height:28px;margin-left:-13px;padding:0 26px 0 14px;font-size:13.5px;font-weight:700;letter-spacing:.08em;color:var(--sb-ink);background:var(--tab);clip-path:polygon(0 6px,6px 0,calc(100% - 17px) 0,100% 100%,0 100%)}
+.st-app .st-chat-tabs span:first-child{margin-left:0}
+.st-app .st-chat-tabs span:nth-child(1){--tab:#FBD3BD;z-index:3}
+.st-app .st-chat-tabs span:nth-child(2){--tab:#FCE494;z-index:2}
+.st-app .st-chat-tabs span:nth-child(3){--tab:#D9CCE8;z-index:1}
+.st-app .st-chat-tabs span.is-on{--tab:var(--sb-surface);height:37px;font-size:16.5px;z-index:4}
+.st-app .st-chat-sheet{flex:1;display:flex;flex-direction:column;gap:14px;padding:13px 13px 11px;background:var(--sb-surface);box-shadow:3px 4px 0 var(--pp-desk-shadow)}
+.st-app .st-chat-sheet .sb-talk{gap:8px}
+.st-app .st-chat-sheet .sb-msg{max-width:94%}
+.st-app .st-chat-sheet .sb-msg-who small{font-weight:500;color:var(--sb-ink3)}
+.st-app .st-chat-sheet .sb-msg p{padding:7px 11px;font-size:14px;line-height:1.6}
+.st-app .st-chat-foot{margin-top:auto;padding-top:9px;border-top:1.5px dashed var(--sb-line2);font-size:13px;line-height:1.6;color:var(--sb-ink2)}
+.st-app .st-chat-foot b{display:block;margin-bottom:2px;font-family:var(--sb-lat);font-size:10.5px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:#6A6F84}
+
+/* ── 便签：横线纸，上面粘一条胶带，左上角贴着这种情况在面板上的标签 ── */
+.st-app .st-notes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:34px 24px;padding:16px 4px 0 12px}
+.st-app .st-note{position:relative;padding:21px 14px 13px 34px;background:#FEF7D6 linear-gradient(#EADFA8 1px,transparent 1px) 0 20px/100% 25px;font-size:14px;line-height:25px;box-shadow:3px 3px 0 var(--pp-shadow);transform:rotate(var(--r,0deg))}
+.st-app .st-note:nth-child(4n+1){--r:-.9deg}
+.st-app .st-note:nth-child(4n+2){--r:.7deg}
+.st-app .st-note:nth-child(4n+3){--r:-.5deg}
+.st-app .st-note:nth-child(4n){--r:1deg}
+.st-app .st-note::before{content:"";position:absolute;left:24px;top:0;bottom:0;width:1px;background:#E79AA2}
+.st-app .st-note::after{content:"";position:absolute;right:22px;top:-9px;width:62px;height:17px;background:rgba(192,172,212,.82);transform:rotate(-3deg)}
+[data-look=paper] .st-note .sb-tag{position:absolute;left:-12px;top:-13px}
+.st-app .st-note b{display:block;font-size:16px;font-weight:700;-webkit-text-stroke:.5px currentColor}
+
+/* ── 钉在纸上的截图：上面两条胶带，底下一行说明 ── */
+.st-app .st-shot-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:13px;color:var(--sb-ink2)}
+.st-app .st-shot-bar small{font-size:12px;color:var(--sb-ink3)}
+.st-app .st-frame{position:relative;display:block;background:var(--sb-bg);box-shadow:0 0 0 1.5px var(--sb-ink),7px 8px 0 1.5px var(--pp-shadow);transform:rotate(var(--r,0deg))}
+.st-app .st-frame img{display:block;width:100%;height:auto}
+.st-app .st-frame::before,.st-app .st-frame::after{content:"";position:absolute;z-index:1;top:-10px;width:78px;height:21px;background:rgba(192,172,212,.86);box-shadow:1px 2px 0 rgba(34,36,42,.12)}
+.st-app .st-frame::before{left:5%;transform:rotate(-5deg)}
+.st-app .st-frame::after{right:6%;transform:rotate(4deg)}
+.st-app .st-shot .st-frame{--r:-.3deg;margin-top:26px}
+.st-app .st-shot .st-frame img{aspect-ratio:8/5}
+.st-app .st-cap{margin-top:14px;font-size:13.5px;line-height:1.7;color:var(--sb-ink2)}
+.st-app a.st-frame{cursor:zoom-in}
+
+/* ── 点图放大：小图从纸上揭下来放到眼前，再点一下贴回去。这一层挂在 body 上，不在 .st-app 里 ── */
+.st-zoom{position:fixed;inset:0;z-index:100;overflow:hidden;background:rgba(27,32,66,0);color:#fff;font:13.5px/1.6 var(--sb-font);cursor:zoom-out;touch-action:none;-webkit-user-select:none;user-select:none;transition:background-color .26s}
+.st-zoom[hidden]{display:none}
+.st-zoom.is-open{background:rgba(27,32,66,.9)}
+.st-zoom.is-zoomed{cursor:grab}
+.st-zoom.is-zoomed.is-held{cursor:grabbing}
+.st-zoom-img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;background:var(--sb-surface);box-shadow:0 0 0 1.5px var(--sb-ink),9px 10px 0 1.5px rgba(10,12,32,.55);-webkit-user-drag:none}
+.st-zoom-bar,.st-zoom-cap{opacity:0;transition:opacity .2s}
+.st-zoom.is-open .st-zoom-bar,.st-zoom.is-open .st-zoom-cap{opacity:1}
+/* 右上角一张小纸条：缩小、现在放大了多少、放大、收回 */
+.st-zoom-bar{position:absolute;top:12px;right:14px;z-index:1;display:flex;align-items:center;gap:2px;padding:4px;background:var(--sb-surface);color:var(--sb-ink);box-shadow:3px 4px 0 rgba(10,12,32,.55);transform:rotate(.7deg);cursor:default}
+.st-zoom-bar button{display:grid;place-items:center;min-width:34px;height:34px;margin:0;padding:0 9px;border:0;border-radius:0;background:none;color:inherit;font:700 14px/1 var(--sb-font);letter-spacing:.06em;cursor:pointer}
+.st-zoom-bar button:hover{background:var(--sb-inset)}
+.st-zoom-bar button:focus-visible{outline:2px solid var(--sb-focus);outline-offset:-2px}
+.st-zoom-bar button[disabled]{color:var(--sb-line2);cursor:default;background:none}
+.st-zoom-bar .st-zoom-step{font:500 21px/1 var(--sb-lat);letter-spacing:0;padding:0 0 2px}
+.st-zoom-bar .st-zoom-shut{margin-left:4px;padding:0 13px;background:var(--sb-ink);color:#fff}
+.st-zoom-bar .st-zoom-shut:hover{background:var(--sb-accent)}
+.st-zoom-pct{min-width:50px;text-align:center;font:700 13px/1 var(--sb-lat);letter-spacing:.05em}
+.st-zoom-cap{position:absolute;left:0;right:0;bottom:0;margin:0;padding:10px 20px 13px;background:rgba(27,32,66,.92);text-align:center;font-size:13px;line-height:1.6;pointer-events:none}
+.st-zoom-cap small{display:block;font-size:12px;color:#C9CFE8}
+@media (prefers-reduced-motion:reduce){.st-zoom,.st-zoom-bar,.st-zoom-cap{transition:none}}
+@media (max-width:560px){
+  .st-zoom-bar{top:8px;right:8px}
+  .st-zoom-cap{padding:8px 12px 10px;font-size:12.5px}
+}
+
+.st-app .st-pages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px 28px;padding-top:6px}
+.st-app .st-page .st-frame{box-shadow:0 0 0 1.5px var(--sb-ink),5px 6px 0 1.5px var(--pp-shadow);transition:transform .12s}
+.st-app .st-page:nth-child(3n+1) .st-frame{--r:-.7deg}
+.st-app .st-page:nth-child(3n+2) .st-frame{--r:.5deg}
+.st-app .st-page:nth-child(3n) .st-frame{--r:-.4deg}
+.st-app .st-page .st-frame::before{left:50%;width:66px;height:18px;margin-left:-33px;transform:rotate(-3deg)}
+.st-app .st-page .st-frame::after{display:none}
+.st-app .st-page .st-frame:hover{transform:rotate(var(--r,0deg)) translateY(-3px)}
+.st-app .st-page img{aspect-ratio:16/10;object-fit:cover;object-position:0 0}
+.st-app .st-page figcaption{margin-top:15px;font-size:14px;line-height:1.7;color:var(--sb-ink2)}
+.st-app .st-page figcaption b{display:block;margin-bottom:2px;font-size:17px;font-weight:700;-webkit-text-stroke:.5px currentColor;color:var(--sb-ink)}
+.st-app .st-page figcaption b small{margin-left:8px;font-size:12.5px;font-weight:500;color:var(--sb-ink3)}
+.st-app .st-page figcaption .st-a{margin-left:.5em;white-space:nowrap}
+
+/* ── 去星图试用页的那张卡片：一张贴了胶带的便条，左边一枚望远镜贴纸 ── */
+.st-app .st-live{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px 26px;align-items:center;margin-top:44px;padding:22px 28px 22px 22px;background:#FEF7D6;box-shadow:5px 6px 0 var(--pp-shadow);transform:rotate(-.35deg)}
+.st-app .st-live::before{content:"";position:absolute;left:50%;top:-10px;width:92px;height:21px;margin-left:-46px;background:rgba(192,172,212,.86);box-shadow:1px 2px 0 rgba(34,36,42,.12);transform:rotate(2.5deg)}
+.st-app .st-live-text>*+*{margin-top:6px}
+.st-app .st-live-text p{max-width:44em;font-size:15px;line-height:1.75;color:var(--sb-ink2)}
+.st-app .st-live-go{display:grid;justify-items:center;gap:11px}
+[data-look=paper] .st-live-go .sb-btn.is-go{height:48px;min-width:176px;border-radius:24px;font-size:17px}
+.st-app .st-live-go .st-a{font-size:13.5px}
+
+/* ── 名字对照：设定里的名字，点线，白话 ── */
+[data-look=paper] .st-kv>div{padding:7px 0}
+[data-look=paper] .st-kv dt{font-size:16.5px;font-weight:700;-webkit-text-stroke:.5px currentColor;letter-spacing:.03em;color:var(--sb-ink)}
+[data-look=paper] .st-kv dd{max-width:74%;font-size:14.5px;font-weight:500;color:var(--sb-ink2)}
+.st-app .st-kv .sb-num{font-size:13px;margin:0 3px 3px;color:var(--sb-ink)}
+.st-app .st-caps{display:grid;gap:18px}
+.st-app .st-caps p{margin-top:1px;font-size:14.5px;line-height:1.75;color:var(--sb-ink2)}
+.st-app .st-exhibit>*+*{margin-top:26px}
+.st-app .st-exhibit .st-page{max-width:none}
+[data-look=paper] .st-ticket{transform:rotate(-.8deg)}
+[data-look=paper] .st-ticket li{height:86px;padding-top:12px}
+.st-app .st-chipbox{padding:20px 18px 22px;background:var(--sb-inset)}
+
+/* ── 四步 ── */
+.st-app .st-steps{display:grid;gap:20px;counter-reset:st}
+.st-app .st-steps li{position:relative;min-height:44px;padding-left:62px;font-size:15px;line-height:1.75}
+.st-app .st-steps li>i{position:absolute;left:0;top:1px;display:grid;place-items:center;width:42px;height:42px;background:var(--sb-ink);color:#fff;font:700 22px/1 var(--sb-lat);clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%);transform:rotate(-3deg)}
+.st-app .st-steps li:nth-child(even)>i{transform:rotate(2deg)}
+.st-app .st-steps li>i .sb-num{font-size:21px}
+.st-app .st-steps li>b{display:block;font-size:17px;font-weight:700;-webkit-text-stroke:.5px currentColor}
+
+/* ── 小票：/xh_status 回的那一段读数 ── */
+.st-app .st-slip-box{filter:drop-shadow(4px 5px 0 var(--pp-shadow)) drop-shadow(0 0 .7px var(--sb-ink3));transform:rotate(1.3deg)}
+.st-app .st-slip{margin:0;padding:20px 22px 34px;background:#FDFDFB;font:14px/1.8 var(--sb-font);color:var(--sb-ink);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50% 0/14px 100%;mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50% 0/14px 100%}
+.st-app .st-slip mark{margin:0 -4px;padding:0 4px;color:inherit;font-weight:700;background:linear-gradient(transparent 38%,var(--pp-cream) 38% 94%,transparent 94%)}
+.st-app .st-slip-box+.st-cap{margin-top:20px}
+
+/* ── 还空着的四格，和去文档的路 ── */
+[data-look=paper] .st-slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:30px 20px;padding-top:15px}
+[data-look=paper] .st-slots .sb-empty{min-height:118px;gap:4px}
+.st-app .st-slots .sb-empty b{font-size:18px;font-weight:700;-webkit-text-stroke:.5px currentColor;letter-spacing:.06em;color:var(--sb-ink2)}
+.st-app .st-slots .sb-empty p{font-size:12.5px;font-weight:500}
+.st-app .st-docs{display:grid;gap:0;border-top:2px solid var(--sb-ink)}
+.st-app .st-docs>div{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:4px 24px;padding:12px 2px;border-bottom:1px solid var(--sb-line)}
+.st-app .st-docs dt{font-weight:700;-webkit-text-stroke:.5px currentColor}
+.st-app .st-docs dd{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14.5px}
+
+/* ── 页脚：回到桌面上 ── */
+.st-app .st-foot{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:26px 40px;align-items:end;padding:64px 4px 50px;color:#fff}
+.st-app .st-quote{margin:0;max-width:31em;font-size:clamp(17px,1.7vw,20.5px);font-weight:700;line-height:1.75;text-shadow:2px 3px 0 var(--pp-desk-shadow)}
+.st-app .st-quote cite{display:block;margin-top:12px;font-size:13px;font-style:normal;font-weight:500;text-shadow:none;opacity:.95}
+.st-app .st-fine{grid-column:1/-1;max-width:66em;font-size:12.5px;line-height:1.85;color:#F3F5FB}
+.st-app .st-foot a{border-bottom:1.5px dotted currentColor;padding-bottom:1px}
+.st-app .st-foot a:hover{border-bottom-style:solid}
+.st-app .st-foot-st{display:flex;align-items:flex-end;gap:18px;padding-bottom:6px}
+.st-app .st-foot-links{display:flex;flex-wrap:wrap;gap:6px 22px;grid-column:1/-1;font-size:13.5px;font-weight:700}
+
+/* ── 窄一点的屏幕 ── */
+@media (max-width:1100px){
+  .st-app .st-notes{grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-look=paper] .st-slots{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* 两栏还放得下、但已经挤了的一段：右边的回路收窄一点，大标题才不会折成四行 */
+@media (min-width:981px) and (max-width:1100px){
+  .st-app .st-hero{grid-template-columns:minmax(0,1fr) minmax(0,468px);column-gap:38px}
+  [data-look=paper] .st-demo-sheet .sb-route-steps{--sb-step-min:70px;column-gap:7px;padding:0 8px}
+  .st-app .st-mark{width:164px;height:164px;margin-left:-26px}
+}
+@media (max-width:980px){
+  .st-app .st-hero{grid-template-columns:minmax(0,1fr);padding:30px 0 46px}
+  .st-app .st-dots{display:none}
+  .st-app .st-demo{max-width:620px;margin-left:8px}
+  .st-app .st-mark{margin-left:-12px}
+  .st-app .st-two,.st-app .st-two.is-flip{grid-template-columns:minmax(0,1fr)}
+  .st-app .st-two.is-flip>:first-child{order:0}
+  .st-app .st-two>figure{max-width:520px}
+  .st-app .st-pages{grid-template-columns:minmax(0,1fr);max-width:560px}
+  .st-app .st-live{grid-template-columns:auto minmax(0,1fr)}
+  .st-app .st-live-go{grid-column:1/-1;grid-auto-flow:column;justify-content:start;align-items:center;gap:22px}
+  /* 三张对话卡片排成一横排，用手指划 */
+  .st-app .st-chats{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:min(84%,340px);gap:16px;margin-right:calc(-1 * clamp(18px,3.4vw,46px));padding:4px clamp(18px,3.4vw,46px) 12px 2px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:thin}
+  .st-app .st-chat{scroll-snap-align:start}
+}
+@media (max-width:900px){
+  [data-look=paper] .st-app{--st-pad:14px}
+  [data-look=paper] .st-main{gap:56px;padding:30px 16px 40px}
+  .st-app .st-foot{grid-template-columns:minmax(0,1fr)}
+  .st-app .st-foot-st{display:none}
+}
+@media (max-width:560px){
+  html{scroll-padding-top:62px}
+  .st-app .st-top .st-tag b{display:none}
+  .st-app .st-top .st-tag-no{padding-right:0;border-right:0}
+  .st-app .st-name{height:42px;padding:0 16px 0 40px}
+  .st-app .st-name b{font-size:20px}
+  .st-app .st-cta{gap:18px 22px}
+  .st-app .st-lead span{display:inline}
+  [data-look=paper] .st-demo-sheet .sb-route-steps{--sb-step-min:54px;column-gap:5px;padding:0 6px}
+  [data-look=paper] .st-demo-sheet .sb-route-steps b{font-size:12.5px}
+  [data-look=paper] .st-demo-sheet .sb-route-steps li[data-cost]::after,
+  [data-look=paper] .st-demo-sheet .sb-route-steps li[data-time]::after{left:2px;right:2px;font-size:9.5px}
+  .st-app .st-demo{margin-left:0}
+  .st-app .st-demo-foot{display:block}
+  .st-app .st-demo-foot .sb-link{margin-top:6px}
+  .st-app .st-mark{width:128px;height:128px;margin-left:-14px}
+  .st-app .st-demo-talk{padding-top:34px}
+  [data-look=paper] .st-nav a i{display:none}
+  [data-look=paper] .st-nav a{flex:1 1 auto;height:40px;padding:2px 17px 0 7px}
+  [data-look=paper] .st-nav a.is-on{height:46px}
+  [data-look=paper] .st-nav a b{font-size:13px;letter-spacing:0}
+  [data-look=paper] .st-nav a.is-on b{font-size:14px}
+  [data-look=paper] .st-sec>.sb-sec-head h2{font-size:18px;line-height:34px;padding:0 18px 0 20px}
+  .st-app .st-notes{grid-template-columns:minmax(0,1fr);padding-left:10px}
+  [data-look=paper] .st-slots{gap:28px 14px}
+  .st-app .st-docs>div{grid-template-columns:minmax(0,1fr)}
+  .st-app .st-steps li{padding-left:54px}
+  .st-app .st-slip{padding:16px 14px 30px;font-size:12.5px}
+  .st-app .st-chipbox{padding:16px 10px 18px}
+  .st-app .st-live{grid-template-columns:minmax(0,1fr);padding:22px 16px 18px}
+  .st-app .st-live>.sb-sticker{position:absolute;right:8px;top:-22px;width:56px;height:56px}
+  .st-app .st-live-go{grid-auto-flow:row;justify-items:start;gap:12px}
+  [data-look=paper] .st-ticket li{height:96px}
+  /* 提醒条：标题在上，正文在下，左边的色条通到底 */
+  [data-look=paper] .st-app .sb-alert{display:grid;grid-template-columns:30px minmax(0,1fr);gap:0 12px}
+  [data-look=paper] .st-app .sb-alert-mark{grid-row:1/3;width:auto}
+  [data-look=paper] .st-app .sb-alert b{align-self:end;padding-top:9px}
+  [data-look=paper] .st-app .sb-alert p{padding:2px 12px 10px 0}
+}

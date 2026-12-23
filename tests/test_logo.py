@@ -97,7 +97,7 @@ class Logo(unittest.TestCase):
         self.assertLess(len(icon.encode("utf8")), 2048)
 
     def test_plate_mark_is_the_same_wherever_it_is_written(self):
-        for name in ("design/pages/index.html", "design/system/index.html", "design/art/index.html", "design/logo/index.html"):
+        for name in ("design/pages/index.html", "design/system/index.html", "design/art/index.html", "design/logo/index.html", "design/site/index.html"):
             found = re.findall(r'<svg class="sb-logo".*?</svg>', (ROOT / name).read_text(encoding="utf8"), re.S)
             self.assertTrue(found, name)
             for mark in found:

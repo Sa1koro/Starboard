@@ -329,6 +329,7 @@ SHOTS = {
     "patrol-review-paper.png": "the review form of a record, filled in",
     "patrol-compare-paper.png": "review scores compared by kind, model and prompt version",
     "route-replay.gif": "the route of a message she joined in on, replayed step by step",
+    "route-replay.png": "the last picture of that replay, for readers who asked for less motion",
     "chips-members-paper.png": "group members and what she remembers of one",
     "chips-digests-paper.png": "topic digests",
     "chips-glossary-paper.png": "group slang",
@@ -582,6 +583,18 @@ class Studio:
             self.run(name, *source, "-filter_complex", draw, "-fps_mode", "vfr", "-loop", "0", str(self.out / name))
         self.made.append(name)
 
+    def freeze(self, name: str, film: str) -> None:
+        """The last picture of an animation as a still of the same size: a page shows it to readers who asked for less motion."""
+        assert name in SHOTS, name
+        if not self.ffmpeg or film in self.skipped:
+            self.skipped.append(name)
+            return
+        with tempfile.TemporaryDirectory() as temp:
+            last = Path(temp) / "last.png"
+            # Each picture is written over the one before it, so the file ends up holding the last one.
+            self.run(name, "-i", str(self.out / film), "-fps_mode", "passthrough", "-update", "1", str(last))
+            self.keep(name, last.read_bytes())
+
     def film(self, clip: dict, start, over, lead: float = 0.7, tail: float = 1.6, longest: float = 14) -> list:
         """Take pictures as fast as they come while something plays; equal neighbours become one."""
         taken: list[tuple[float, bytes]] = []
@@ -654,6 +667,7 @@ class Studio:
             over=lambda: self.board.js(f"document.querySelector('{button}').textContent === '回放'"),
         )
         self.animate("route-replay.gif", frames, 900, "max_colors=96:stats_mode=diff")
+        self.freeze("route-replay.png", "route-replay.gif")
         self.search("")
         self.board.resize(*WINDOW)
         self.settle()

@@ -159,7 +159,7 @@ class ConsistencyTests(unittest.TestCase):
 
     def test_retired_names_stay_retired(self):
         names = ["README.md", "CONTRIBUTING.md", "metadata.yaml", "_conf_schema.json", "main.py"]
-        for folder, pattern in (("docs", "*.md"), ("xiaohui", "*.py"), ("views", "*.*"), ("tools", "*.py")):
+        for folder, pattern in (("docs", "*.md"), ("design/site", "*.*"), ("xiaohui", "*.py"), ("views", "*.*"), ("tools", "*.py")):
             names += [str(p.relative_to(ROOT)) for p in (ROOT / folder).rglob(pattern)]
         for name in names:
             if Path(name).name == "glossary.md" or Path(name).suffix == ".svg":

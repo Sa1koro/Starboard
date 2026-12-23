@@ -1,0 +1,25 @@
+/* 星图试用页（官网上的 atlas.html）比面板多出来的两段：顶上一条说明，底下一行出处。别的都是面板原样。
+   三套房间外观都要能看，所以颜色只用每套主题都给的那几个：深色的条用 --sb-ink，上面的字用 --sb-surface。 */
+
+.st-trial{display:flex;flex-direction:column;min-height:100vh}
+/* 面板自己会占满一屏。上下多了两段，就让它只占剩下的 */
+[data-look] .st-trial>.sb-app{flex:1 0 auto;min-height:0}
+
+.st-try,.st-try-foot{box-sizing:border-box;background:var(--sb-ink);color:var(--sb-surface);font:13px/1.65 var(--sb-font);-webkit-text-size-adjust:100%}
+.st-try p,.st-try-foot p{margin:0;text-wrap:pretty}
+.st-try a,.st-try-foot a{color:inherit;text-decoration:none;border-bottom:1.5px dotted currentColor;padding-bottom:1px}
+.st-try a:hover,.st-try-foot a:hover{border-bottom-style:solid}
+.st-try a:focus-visible,.st-try-foot a:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+
+.st-try{display:flex;flex-wrap:wrap;align-items:center;gap:5px 16px;padding:8px clamp(14px,2.6vw,30px)}
+.st-try p{flex:1 1 24em;min-width:0}
+.st-try-tag{flex:none;padding:0 10px;background:var(--sb-go);color:var(--sb-ink);font-size:12.5px;font-weight:700;letter-spacing:.08em;line-height:23px;clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%)}
+/* 状态的记号沿用设计系统的；条是深色的，字的颜色不跟着变 */
+.st-try .st-try-state{flex:none;color:inherit}
+.st-try .st-try-state[data-state=off]::before{border-color:currentColor}
+.st-try-back{flex:none;font-weight:700}
+.st-try-back::before{content:"← "}
+
+.st-try-foot{display:grid;gap:3px;padding:14px clamp(14px,2.6vw,30px) 20px;font-size:12px;line-height:1.8}
+.st-try-foot p{max-width:76em}
+.st-try-foot p a:last-child{margin-left:.6em}

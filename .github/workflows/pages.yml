@@ -1,0 +1,59 @@
+# 官网：先检查，再生成，最后交给 GitHub Pages。
+#
+# 官网的成品不放在仓库里。每次 main 有新提交，这里现场生成一份（tools/site_build.py，生成到 _site/）再发布。
+# 拉取请求也会跑检查和生成，但不发布；生成的那一份会留在这次运行的附件里，想看可以下载。
+# 要先在仓库的 Settings → Pages 里把 Source 选成 GitHub Actions，发布那一步才走得通。
+name: 官网
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# main 上的发布一个一个来，已经在发的不打断；同一个拉取请求有了新提交，前一次检查就不用跑完了
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: 检查并生成
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # 只用标准库，不用装依赖。对照测试要用 Node，运行环境里自带
+      - name: 随插件发布的页面和源文件对得上
+        run: python design/system/bundle.py --check
+      - name: 官网的检查，星图在浏览器里和插件里查出来的要一样
+        run: python -m unittest discover -s tests -p "test_site*.py"
+      - name: 生成官网
+        run: python tools/site_build.py
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    name: 发布
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
