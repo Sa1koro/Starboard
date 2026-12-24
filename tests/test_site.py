@@ -3,7 +3,8 @@
 themselves, into a temporary folder.
 
 Here: what the built pages point at, what they say about their pictures and about the lore library, what
-must not get into them, and that the workflow checks the site before it publishes it.
+must not get into them, that the README sends people to the address the site is built for, and that the
+workflow checks the site before it publishes it.
 That the star atlas answers the same in the browser as in the plugin is tests/test_site_lore.py."""
 
 import gzip
@@ -118,6 +119,8 @@ class Site(unittest.TestCase):
                 for attr in REFERENCES
                 if attrs.get(attr) and not re.match(r"[a-z]+:|#", attrs[attr])
             ]
+        # The tabs of the star atlas that a link may ask for by name: the trial page's own list.
+        cls.tabs = re.search(r"tab=\(([\w|]+)\)", read(HOME.parent / "atlas.js"))[1].split("|")
         # The library's own counts, asked of the file itself and not of the code under test.
         with closing(sqlite3.connect(cls.site.LORE_DB)) as db:
             cls.chunks = db.execute("SELECT COUNT(*) FROM lore_chunks").fetchone()[0]
@@ -257,13 +260,34 @@ class Site(unittest.TestCase):
         deep = [href for href in links if href.startswith("atlas.html?")]
         self.assertTrue(deep)
         # A link may ask for a tab of the star atlas by name; the trial page must know the name, and the panel must have the tab.
-        known = re.search(r"tab=\(([\w|]+)\)", read(HOME.parent / "atlas.js"))[1].split("|")
         for href in deep:
-            self.assertIn(re.fullmatch(r"atlas\.html\?tab=(\w+)", href)[1], known)
+            self.assertIn(re.fullmatch(r"atlas\.html\?tab=(\w+)", href)[1], self.tabs)
         tabs = re.search(r'data-tabs="atlas">(.*?)</div>', read(PANEL), re.S)[1]
-        for name in known:
+        for name in self.tabs:
             self.assertIn(f'data-tab="{name}"', tabs)
         self.assertIn("index.html", [a.get("href") for a in self.page["atlas.html"].of("a")])
+
+    def test_readme_sends_people_to_the_site(self):
+        site = self.site.SITE_URL
+        host = urlsplit(site).netloc
+        readme = read(ROOT / "README.md")
+
+        def addresses(text):
+            # Links to the site's own host, and to any GitHub Pages host: an old or misspelt address must not slip by.
+            hosts = [(href, urlsplit(href).netloc) for href in re.findall(r"https://[^\s)\"'<>]+", text)]
+            return [href for href, at in hosts if at == host or at.endswith(".github.io")]
+
+        # On the first screen, above the first section.
+        self.assertIn(site, addresses(readme.split("\n## ")[0]))
+        for href in addresses(readme):
+            with self.subTest(href):
+                # One address, the one the pages are built for, and only pages that the build makes.
+                self.assertTrue(href.startswith(site), f"the site is at {site}")
+                page = urlsplit(href[len(site):])
+                self.assertIn(page.path or "index.html", PAGES)
+                if page.query:
+                    self.assertEqual(page.path, "atlas.html")
+                    self.assertIn(page.query, [f"tab={name}" for name in self.tabs])
 
     def test_trial_is_the_panel_with_the_real_library_behind_the_star_atlas(self):
         html, markup, page = self.html["atlas.html"], self.markup["atlas.html"], self.page["atlas.html"]

@@ -397,7 +397,8 @@ python tools/site_build.py
 和面板那三个文件比，有几处不同：
 
 - 图不合进页面。源文件里写 `../../docs/assets/…`，这样直接打开源文件也看得到图；生成时换成 `assets/…`。
-- 有几个空是生成时填的，源文件里写成两层花括号：`version` 读 `metadata.yaml`，`site` 是 `site_build.py` 里的 `SITE_URL`（官网换了地方就改它），`chunks` 和 `notes` 是从设定库里数出来的段数和星绘笔记条数。这几个数不要手写在页面里。
+- 有几个空是生成时填的，源文件里写成两层花括号：`version` 读 `metadata.yaml`，`site` 是 `site_build.py` 里的 `SITE_URL`，`chunks` 和 `notes` 是从设定库里数出来的段数和星绘笔记条数。这几个数不要手写在页面里。
+- 官网的地址一共写在三处：`site_build.py` 的 `SITE_URL`，[项目首页](../../README.md)里的官网链接，GitHub 仓库页右边的 Website 一栏。官网换了地方，三处一起改。前两处对不上时 `tests/test_site.py` 会报，第三处测试查不到，要自己记得。
 - 首页上带框的图都是链接，指向它自己显示的那个文件。有脚本时点一下在页面里放大，滚轮缩放，再点一下收回去（`site.js` 的第 4 段）；没有脚本时照常打开图片。新加的图照这个写法。
 
 星图试用页不是另画的，就是 `design/pages/index.html` 那四个页面，由 `site_build.py` 添上三样东西：页面上方的一条说明和最下面的出处（`atlas-bar.html`），浏览器里的检索（`lore.js`），和把页面接到这份检索上的一层（`atlas.js`）。星图那一页读真的设定库，另外三页还是 `demo-data.js` 里编的示例。它不连任何后端，访客查了什么只留在他自己的浏览器里。
