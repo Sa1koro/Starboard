@@ -245,3 +245,17 @@ class ConsistencyTests(unittest.TestCase):
             text = self.read(name)
             for word in self.RETIRED:
                 self.assertNotIn(word, text, f"{name} 用了旧叫法「{word}」，见 docs/glossary.md")
+
+    def test_guide_repeats_the_settings_form(self):
+        """docs/usage.md lists every setting under the title and hint the form shows."""
+        guide = self.read("docs/usage.md").partition("## 插件配置参考\n")[2]
+        for group, section in json.loads(self.read("_conf_schema.json")).items():
+            if section["type"] != "object":  # flat keys of older versions, kept for migration
+                continue
+            head = f"### {section['description']} · `{group}`\n\n{section['hint']}\n"
+            self.assertIn(head, guide, f"docs/usage.md 的「{group}」一组和配置页写的不一样")
+            for key, item in section["items"].items():
+                row = re.search(rf"^\| .+ \| `{key}` \| .+ \|$", guide, re.M)
+                self.assertIsNotNone(row, f"docs/usage.md 里没有 {key}")
+                for text in (f"| {item['description']} | `{key}` |", item["hint"]):
+                    self.assertIn(text, row[0], f"docs/usage.md 的 {key} 和配置页写的不一样")

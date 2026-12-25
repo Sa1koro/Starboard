@@ -106,7 +106,8 @@
 [data-look=tablet] .sb-alert b,
 [data-look=tablet] .sb-chip-head h3{font-weight:700;letter-spacing:.05em}
 
-[data-look=tablet] .sb-bar{grid-area:1/1;position:sticky;top:10px;align-self:start;height:calc(100vh - 20px);min-height:600px;display:flex;flex-direction:column;align-items:stretch;padding:22px 0 16px;overflow:hidden;border-radius:10px 3px 3px 10px;color:#AEB3DC;background:repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,transparent 1px 3px),var(--tb-rail)}
+[data-look=tablet] .sb-bar{grid-area:1/1;position:sticky;top:10px;align-self:start;height:calc(100vh - 20px);display:flex;flex-direction:column;align-items:stretch;padding:22px 0 16px;overflow:hidden auto;scrollbar-width:none;border-radius:10px 3px 3px 10px;color:#AEB3DC;background:repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,transparent 1px 3px),var(--tb-rail)}
+[data-look=tablet] .sb-bar::-webkit-scrollbar{display:none}
 [data-look=tablet] .sb-bar :focus-visible{outline-color:var(--tb-gold)}
 [data-look=tablet] .sb-brand{order:1;padding:0 16px;color:#fff}
 [data-look=tablet] .sb-brand b{font-size:21px;line-height:1.1}
@@ -134,7 +135,7 @@
 [data-look=tablet] .sb-nav a.is-on::before{background:var(--tb-cream);-webkit-mask-image:var(--sb-star);mask-image:var(--sb-star)}
 [data-look=tablet] .sb-nav a.is-on::after{content:"";position:absolute;right:0;top:50%;width:35px;height:5px;margin-top:-2px;background:radial-gradient(circle at 2.5px 2.5px,var(--tb-gold) 2.4px,transparent 2.9px),linear-gradient(var(--tb-gold),var(--tb-gold)) 5px 2px/30px 1px no-repeat}
 /* 坏屏上错位的色条 */
-[data-look=tablet] .sb-deco{order:4;flex:1;min-height:150px;margin-top:20px;background:
+[data-look=tablet] .sb-deco{order:4;flex:1 1 150px;min-height:0;margin-top:20px;background:
   linear-gradient(rgba(108,148,252,.45),rgba(108,148,252,.45)) 0 18px/100% 1px no-repeat,
   linear-gradient(var(--tb-pink),var(--tb-pink)) 0 34px/92px 10px no-repeat,
   linear-gradient(var(--tb-blue),var(--tb-blue)) 92px 34px/40px 10px no-repeat,
@@ -360,6 +361,15 @@
   [data-look=tablet] .sb-stats li{min-width:76px}
   [data-look=tablet] .sb-meter{max-width:352px}
 }
+/* 窗口矮（或者装了独立扩展、导航多出几页）：侧栏收紧一点，色条让位。还放不下，侧栏自己能滚到最下面的刷新键 */
+@media (min-width:821px) and (max-height:720px){
+  [data-look=tablet] .sb-bar{padding-top:14px}
+  [data-look=tablet] .sb-room{margin-top:14px}
+  [data-look=tablet] .sb-nav{margin-top:12px}
+  [data-look=tablet] .sb-nav a{padding-top:6px;padding-bottom:7px}
+  [data-look=tablet] .sb-nav a::before{top:10px}
+  [data-look=tablet] .sb-deco{margin-top:8px}
+}
 @media (max-width:820px){
   [data-look=tablet] .sb-app{grid-template-columns:minmax(0,1fr);gap:8px}
   [data-look=tablet] .sb-app::before{display:none}
@@ -533,6 +543,9 @@
 @media (max-width:560px){
   :root[data-look=tablet] .sb-brand{padding:0 4px}
   :root[data-look=tablet] .sb-room{flex:1 1 150px;min-width:0}
+  :root[data-look=tablet] .sb-nav{--sb-nav-min:64px}
+  :root[data-look=tablet] .sb-nav a{padding-left:2px;padding-right:2px}
+  :root[data-look=tablet] .sb-nav a:focus-visible{outline-offset:-2px}
   :root[data-look=tablet] .sb-nav a b{font-size:14.5px;letter-spacing:.04em}
   :root[data-look=tablet] .sb-stats{gap:14px 18px}
   :root[data-look=tablet] .sb-field{grid-template-columns:78px minmax(0,1fr)}

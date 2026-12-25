@@ -180,7 +180,7 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | `is-selected` | 正在看这一条 | 记录里的一行、引航者的小卡。整行换底色，再加一个伸出去的记号 |
 | `is-focus` | 正在看的那一句 | 前后消息里的一行 |
 | `is-hers` | 她说的话 | 消息、前后消息里的一行 |
-| `is-none` | 她没有说话 | 消息里她的那一格，画成虚线框 |
+| `is-none` | 她没有说话，或者写了没有发出 | 消息里她的那一格，画成虚线框 |
 | `is-primary` | 确认 | 按钮 |
 | `is-go` | 主行动 | 按钮，一页一个 |
 | `is-danger` | 会删东西 | 文字按钮 |
@@ -188,7 +188,7 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | `is-masked` | 遮住昵称 | 加在 `.sb-app` 上 |
 | `is-calm` | 收着用的那一档 | 加在一块区域上，见「装饰分三档」 |
 
-另外有几个只管排版的写法：`is-sm` 小一号，`is-even` 几个按钮等宽，`is-end` 数字条的最后一块，`is-slim` 页首矮一截，`is-three` 三栏等宽，`is-grow` 筛选条里占满剩下宽度的那一格，`is-long` 对照表里值很长的一行，`is-wide` 表单里占一整行的一格、宽一点的确认框。用法看两个页面的源码。
+另外有几个只管排版的写法：`is-sm` 小一号，`is-even` 几个按钮等宽，`is-end` 数字条的最后一块，`is-slim` 页首矮一截，`is-three` 三栏等宽，`is-grow` 筛选条里占满剩下宽度的那一格，`is-long` 对照表里值很长的一行，`is-wide` 表单里占一整行的一格、宽一点的确认框，`is-line` 一行写不下就先省前面的长名字，`is-wrap` 后面跟着一长串、可以折行的状态记号，`is-told` 标题后面那句要读完的流水，`is-cards` 手机上一行摊成一张卡的表。用法看两个页面的源码。
 
 脚本自己加的、不用手写的：`is-lit`（评分点亮的星）、`is-up`（星图里主星上方的星，名字翻到上面）、`is-plain`（画不了的数字，退回成普通文字）、`is-fresh` 和 `is-held`（星图头一回画出来的那两秒多）、`is-replaying`（这条回路正在回放）。
 
@@ -203,7 +203,7 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 
 ## 阶段标签
 
-十二个环节的名字和计数键跟后端一致（见[术语表](../../docs/glossary.md)），写法是 `<span class="sb-tag" data-stage="计数键">名字</span>`。颜色按五类分，三套主题分法相同：
+十二个会计数的环节，名字和计数键跟后端一致（见[术语表](../../docs/glossary.md)），写法是 `<span class="sb-tag" data-stage="计数键">名字</span>`。颜色按五类分，三套主题分法相同：
 
 | 类 | 环节 | 纸片 | 大厅 | 平板 |
 | --- | --- | --- | --- | --- |
@@ -213,7 +213,7 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | 她决定不说 | `skipped` | 实心灰 | 实心灰 | 浅色实心 |
 | 被拦下了 | `cancelled` `muted` `repeat` | 空心 | 空心 | 空心 |
 
-审阅记录只分四种：主动开口、点名、续聊、没开口。前三种对得上 `posted`、`direct`、`followups`；「没开口」再分到旁听、撤销、静默、去重、想接话，是照记录的阶段和原因推的（`pages.js` 的 `tagOf`）。后端改了阶段或原因的叫法，要一起改 `pages.js` 前面的「名字对照」。
+审阅记录只分四种：主动开口、点名、续聊、没开口。前三种对得上 `posted`、`direct`、`followups`；「没开口」再分到旁听、撤销、静默、去重、想接话，是照记录的阶段和原因推的（`pages.js` 的 `tagOf`）。后端改了阶段或原因的叫法，要一起改 `pages.js` 前面的「名字对照」：`WHY` 是把原因讲成一句话，`SHORT` 是回路图和首页「没开口的去向」里放得下的短说法。没有对上的原因照原样显示，不会空着。
 
 ## 弦能回路
 
@@ -246,6 +246,8 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 </ol>
 ```
 
+标题后面那句（`sb-flow-sum`）默认只占一行，放不下就省掉。它要是必须读完的话，比如为什么没有发，给 `<ol>` 加上 `is-told`：整句写全，手机上另起一行。
+
 一条不用折叠时，去掉 `<details>`，标题那一行写成 `<div class="sb-flow-head">`。意识海的摘要、设定库的片段也用这个零件。回放时，页面脚本在 `onStep` 里把流水的状态跟着回路改。
 
 ## 画页面时补的零件
@@ -259,7 +261,9 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | 开关那一排 | `sb-flips` | 把上面两个开关排在一起的那一排，放在哪由主题定 |
 | 刷新键 | `sb-reload` | 圆弧是倒计时，走满一圈页面自己读一次。`data-live` 由页面脚本写：`wait` 正在数（一圈多久写在 `--sb-wait`），`busy` 正在读，`held` 先停着（原因写在 `title` 里），`fault` 上一回没读到。不写 `data-live` 就是个普通的刷新键 |
 | 有新记录的小条 | `sb-news-row`、`button.sb-news` | 清单顶上的一条：`<b>有 3 条新记录</b><small>点这里看</small>`。页面自己刷新时不替人挪清单，有新的只放这张条，点了才换上来。三套主题各画各的：纸片是黄便条，大厅是斜切的墨色条，平板是奶黄的胶囊 |
-| 小菜单 | `sb-menu` | 换分所用。位置由页面脚本算，方向键上下走，Esc 关 |
+| 小菜单 | `sb-menu` | 换分所用。位置由页面脚本算，方向键上下走，Esc 关。选项很长时加 `is-list`：菜单跟着最长的那一项变宽，一行写不下就折行，太高了自己滚。最后可以放一段 `p.sb-menu-note` 说明 |
+| 长名字 | `sb-id` | 模型名、提供商 ID 这种前面带着好几层的一长串：`<span class="sb-id"><i>relay/shared-pool/anthropic/</i><b>claude-haiku-5-5</b></span>`，前面淡、末尾粗，从哪里切由页面脚本定（`pages.js` 的 `idOf()`）。只能占一行的地方加 `is-line`，放不下先省前面，末尾一直看得见 |
+| 点开是菜单的下拉框 | `button.sb-select.sb-pick` | 样子和下拉框一样，点开的是 `sb-menu is-list`。系统的下拉框写不全长名字，才用它。点击、上下键都要能打开，见 `pages.js` 的 `openModels()` |
 | 对照表 | `dl.sb-kv` | 一行一个 `<div><dt>名目</dt><dd>值<small>补一句</small></dd></div>`。值很长的那行加 `is-long`，换成上下排 |
 | 状态记号 | `sb-state` | `data-state="on\|wait\|off\|fault\|star"`：实心是正常，空心是等着，虚线是没开，波动用各主题专用的记号，星是挑出来的。加 `is-bare` 只留记号，字留给读屏软件 |
 | 占比条 | `ul.sb-bars` | 一行 `<li style="--v:73"><span>名目</span><i></i><b>88</b></li>`，`--v` 是它占最大那项的百分之几 |
@@ -271,6 +275,8 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | 整行可点 | `sb-row-hit` | 盖在一行上面的透明链接或按钮，Tab 走得到。带 `aria-label` |
 | 详情页眉 | `sb-crumb` | 第几条、时间、状态，右边 `sb-crumb-end` 放上一条下一条 |
 | 引用和看图 | `sb-msg-quote`、`sb-msg-seen` | 挂在一句话上面的被引用的话、下面的「影像所见」 |
+| 气泡底下的小字 | `sb-msg-note` | 一条一个名目：`<span class="sb-msg-note"><b>为什么</b>已经有人答过了</span>`。锚定巡查用它写接的是哪一段、为什么没发、用了哪个模型、花了多少 |
+| 手机上摊成卡片的表 | `sb-table is-cards` | 列多的表在窄屏上一行摊成一张卡。数字那几格要写 `data-th="列名"`，列名会印在数字上面 |
 | 流水 | `ol.sb-flow` | 见上一节 |
 | 前后消息 | `ol.sb-thread` | 一行一句：时间、谁、说了什么 |
 | 评分 | `fieldset.sb-score` | 六个单选：没评、1 到 5 分。点亮到哪一颗由脚本标 |
@@ -278,7 +284,7 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | 星图 | `sb-map` | 见下面 |
 | 确认框 | `dialog.sb-dialog` | 真的弹出来的确认框。内容多的加 `is-wide`，标题和按钮之间的东西包在 `sb-dialog-body` 里 |
 
-**左右分栏**：窗口宽度不到 1180 时改成上下排，左边那一列限高 372 像素、自己滚。左边本来就不长的（比如一页十二张小卡），页面可以自己取消限高（`pages.css` 的 `pg-short`）。宽屏时左边跟着滚动条走，所以它外面的容器不能写 `overflow:hidden`，要裁剪就用 `overflow:clip`。
+**左右分栏**：窗口宽度不到 1180 时改成上下排，左边那一列限高 372 像素、自己滚。左边本来就不长的（比如一页十二张小卡），页面可以自己取消限高（`pages.css` 的 `pg-short`）。宽屏时左边跟着滚动条走，所以它外面的容器不能写 `overflow:hidden`，要裁剪就用 `overflow:clip`。锚定巡查一页最多一百条，它的左边分两截：筛出几条、翻页、每页条数在上面不动，清单在下面自己滚（`pages.css` 的 `pg-records`）。
 
 **星图**：
 
@@ -373,7 +379,7 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 
 右上角可以换分所。没开记录的分所只有计数：群名、原话、印象都不给看，只显示「群 2 · 尾号 071」这样的编号。示例里的第二间就是这样的。
 
-锚定巡查里的快捷键：`J` 下一条，`K` 上一条，`Ctrl+Enter` 保存反馈。正在输入的时候 `J`、`K` 不管用。
+锚定巡查里的快捷键：`J` 下一条，`K` 上一条，到了一页的头尾接着按会翻页，`Ctrl+Enter` 保存反馈。正在打字的时候 `J`、`K` 不管用。保存以后焦点停在保存键上，可以直接按 `J`。
 
 **示例数据**全部是编的：群名、昵称、聊天内容都不是真的。设定库那部分只取了真实的条目名、分类、段数和小节名，正文是用自己的话写的摘要。翻到示例数据编不到的地方，页面会说「示例数据只编到这里」。
 
@@ -381,7 +387,8 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 
 | 名字 | action | 后端 | 谁能看 |
 | --- | --- | --- | --- |
-| `panel` | `boot` `counts` `records` `look` | `xiaohui/panel.py` | 总览和选了哪套外观：登录后台就行。`counts` `records`：同 `review` |
+| `panel` | `boot` `look` `shade` | `xiaohui/panel.py` | 总览、选了哪套外观、关没关灯：登录后台就行 |
+| `panel` | `counts` `records` `summary` `names` `drafts` `draft` | `xiaohui/panel.py` | 同 `review` |
 | `lore` | `overview` `entries` `entry` `aliases` `probe` | `xiaohui/panel.py` | 登录后台就行，内容都是随插件发布的设定库 |
 | `review` | `groups` `list` `summary` `detail` `save` `delete` `export` | `xiaohui/review.py` | `reviewers` 里的账号，`review_groups` 里的群 |
 | `memory` | `members` `digests` `glossary` `forget` | `xiaohui/panel.py` | 同 `review`。没打开记录时这个接口不存在 |
@@ -443,6 +450,7 @@ python tools/site_build.py
 
 - 图不合进页面。源文件里写 `../../docs/assets/…`，这样直接打开源文件也看得到图；生成时换成 `assets/…`。
 - 有几个空是生成时填的，源文件里写成两层花括号：`version` 读 `metadata.yaml`，`site` 是 `site_build.py` 里的 `SITE_URL`（官网换了地方就改它），`chunks` 和 `notes` 是从设定库里数出来的段数和星绘笔记条数。这几个数不要手写在页面里。
+- 样式和脚本去掉了注释和缩进，访客少下载两成。脚本里只删独占整行的注释，跟在代码后面的还在。
 - 首页上带框的图都是链接，指向它自己显示的那个文件。有脚本时点一下在页面里放大，滚轮缩放，再点一下收回去（`site.js` 的第 4 段）；没有脚本时照常打开图片。新加的图照这个写法。
 
 星图试用页不是另画的，就是 `design/pages/index.html` 那四个页面，由 `site_build.py` 添上三样东西：页面上方的一条说明和最下面的出处（`atlas-bar.html`），浏览器里的检索（`lore.js`），和把页面接到这份检索上的一层（`atlas.js`）。星图那一页读真的设定库，另外三页还是 `demo-data.js` 里编的示例。它不连任何后端，访客查了什么只留在他自己的浏览器里。

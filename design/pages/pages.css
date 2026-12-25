@@ -90,27 +90,59 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
   .sb-table td.pg-wrap{min-width:7em}
 }
 
-/* 锚定巡查 */
-.sb-toolbar .pg-model { flex: 1.5 1 220px; }
-.pg-model select { width: 100%; text-overflow: ellipsis; }
-.pg-page-controls, .pg-page-controls label {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  color: var(--sb-ink2);
-  font-size: 13px;
+/* ── 锚定巡查 ── */
+
+/* 类型那排牌子。牌子上的数是整间分所的，下面另有筛选的时候后面跟一句说明 */
+.pg-kinds{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;min-width:0}
+.pg-kinds-note{font-size:12px;line-height:1.5;color:var(--sb-ink2)}
+
+/* 筛选条：模型名长，给它最宽的一格。两个按钮是一组，放不下就一起换行。
+   平板外观旁边还有一条侧栏，一千二宽的窗口也要排成一行，所以宽窗口里每格的起步宽度收小一点，多出来的再分 */
+.sb-toolbar .pg-f-model{flex:2 1 250px}
+.sb-toolbar .pg-f-q{flex:1.4 1 190px}
+@media (min-width:1140px){
+  .sb-toolbar .pg-f-status,.sb-toolbar .pg-f-mode{flex:.4 1 128px}
+  .sb-toolbar .pg-f-model{flex-basis:190px}
+  .sb-toolbar .pg-f-q{flex-basis:165px}
 }
-.pg-page-controls { justify-content: space-between; }
-.pg-page-controls .sb-select { width: auto; min-height: 32px; padding-block: 3px; }
-.pg-page-controls .sb-pager { gap: 6px; }
-.pg-page-controls .sb-input {
-  width: 5.5em;
-  min-height: 32px;
-  text-align: center;
-  padding: 3px 4px;
-  appearance: textfield;
+
+/* 左边那一列：上面一行（筛出几条、翻页、每页几条）不动，下面的记录自己滚 */
+.pg-records{overflow:visible;padding:0}
+.pg-records-scroll{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px;padding:2px 14px 6px 2px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin}
+.pg-page-controls{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:2px 14px 0 2px;font-size:13px;color:var(--sb-ink2)}
+.pg-hits{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;margin-right:auto}
+.pg-hits b{font-size:14.5px;color:var(--sb-ink)}
+.pg-hits small{font-size:12px}
+.pg-page-controls .sb-pager{gap:6px}
+.pg-page-controls .sb-input{width:3.6em;height:30px;padding:0 4px;text-align:center;font-size:13px;-moz-appearance:textfield;appearance:textfield}
+.pg-page-controls .sb-input::-webkit-inner-spin-button,
+.pg-page-controls .sb-input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.pg-page-controls .pg-go{width:auto;padding:0 9px;font:inherit}
+.pg-size{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pg-size .sb-select{width:auto;height:30px;padding:0 6px;font-size:13px}
+
+/* 列表末尾的「接着看第几页」，没有结果时的「清空筛选」 */
+.pg-list-foot{display:flex;justify-content:center;padding:4px 0 8px}
+
+/* 评分对比里的模型名：再长也至少留这么宽，折行显示；窗口够宽时版本号不折行 */
+.sb-table td.pg-id{min-width:13em}
+.sb-table td.pg-variant{min-width:9.5em}
+@media (min-width:1000px){.sb-table td.pg-variant{white-space:nowrap}}
+
+/* 上下排的时候（窄一点的窗口、手机）：限高的是记录那一块，翻页那一行一直露着 */
+@media (max-width:1180px){
+  .sb-split-side.pg-records{max-height:none}
+  .pg-records-scroll{max-height:372px}
 }
-.pg-page-controls input::-webkit-inner-spin-button { appearance: none; }
-.pg-page-controls .sb-pager .pg-go { width: auto; padding: 0 8px; font-size: 13px; }
-.pg-page-controls button:disabled { opacity: .4; }
+
+/* 手机宽度：状态和口吻并排，模型、搜索各占一整行，两个按钮并排 */
+@media (max-width:560px){
+  .sb-toolbar.pg-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+  .pg-filters .pg-f-status{order:1}
+  .pg-filters .pg-f-mode{order:2}
+  .pg-filters .pg-f-model{order:3;grid-column:1/-1}
+  .pg-filters .pg-f-q{order:4;grid-column:1/-1}
+  .pg-filters .pg-f-end{order:5;grid-column:1/-1;justify-content:space-between;margin:0;min-height:0}
+  .pg-page-controls{gap:8px 10px;padding-right:2px}
+  .pg-records-scroll{padding-right:8px}
+}

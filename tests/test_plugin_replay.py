@@ -692,6 +692,49 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(other.get_extra("_xh_previous"))
         self.assertFalse(social.rooms[follow.unified_msg_origin].attempts)
 
+    async def test_review_links_the_selected_exchange_until_it_is_deleted(self):
+        await self.app.terminate()
+        self.cfg.update(enable_review=True, review_groups=["room"], reviewers=["owner"])
+        self.app = type(self.app)(self.ctx, self.cfg)
+        self.addAsyncCleanup(self.app.terminate)
+        self.app.social.planner.mode = "llm"
+        self.app.social.planner.provider = "tiny"
+        store = self.app.journal.store
+        await self.direct(self.ev("今晚跑推理", direct=True), "连做梦都在推理呀，编号123456789")
+        await self.direct(self.ev("晚饭吃什么", sender="two", mid="meal", direct=True), "来碗热汤面？")
+        group = store.handle("owner", {"action": "groups"})["groups"][0]["id"]
+
+        def review(action, **args):
+            result = store.handle("owner", dict(action=action, group=group, **args))
+            self.assertTrue(result["ok"], result)
+            return result
+
+        follow = self.ev("你怎么知道我做的梦", mid="dream")
+        await self.receive(follow)
+        self.ctx.llm_generate.return_value = NS(completion_text="continue")
+        self.assertEqual(len([r async for r in self.app.maybe_join(follow)]), 1)
+        join = self.ev("那我呢？", mid="join", sender="three")
+        await self.receive(join)
+        self.ctx.llm_generate.return_value = NS(completion_text="pass")
+        self.assertFalse([r async for r in self.app.maybe_join(join)])
+
+        rows = {item["text"]: item for item in review("list")["items"]}
+        def detail(text):
+            return review("detail", id=rows[text]["id"])["item"]
+
+        selected = detail("你怎么知道我做的梦")
+        self.assertEqual(selected["previous"], {
+            "nickname": "one", "text": "今晚跑推理", "reply": "连做梦都在推理呀，编号[隐去]",
+        })
+        self.assertNotIn("previous_id", selected)
+        self.assertNotIn("previous", rows["你怎么知道我做的梦"])
+        self.assertEqual(detail("那我呢？")["kind"], "silent")
+        self.assertEqual(detail("那我呢？")["previous"]["reply"], "来碗热汤面？")
+        before = rows["今晚跑推理"]
+        review("delete", id=before["id"], revision=before["revision"])
+        self.assertNotIn("previous", detail("你怎么知道我做的梦"))
+        self.assertNotIn("previous", detail("晚饭吃什么"))
+
     async def test_fp8_keeps_original_target_through_wait_judgment_and_draft(self):
         self.app.cfg["allow_independent_chime"] = True
         self.app.social.planner.mode = "llm"

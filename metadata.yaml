@@ -1,7 +1,7 @@
 name: astrbot_plugin_xiaohui_core
 display_name: Starboard · 小绘精灵
 desc: 《卡拉彼丘》星绘的群聊插件。察言观色，闲聊、卡丘、认真三种模式，群聊记忆，离线卡丘设定库，附星空板面板。
-version: v0.6.2
+version: v0.6.3
 author: xyrh
 repo: https://github.com/Sa1koro/Starboard
 astrbot_version: '>=4.29.4'

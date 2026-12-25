@@ -333,22 +333,22 @@ class XiaohuiCorePlugin(Star):
                     umo,
                     "followups" if event.get_extra("_xh_previous", None) else "direct",
                 )
-                self.social.delivered(event, text)
                 kind = "followup" if event.get_extra("_xh_previous", None) else "direct"
-                self.journal.sent(event, kind, text, streaming)
+                review_id = self.journal.sent(event, kind, text, streaming)
+                self.social.delivered(event, text, review_id=review_id)
                 event.set_extra("_xh_delivered", True)
             self.vision.remember_reply(event, text)
             if self._get("enable_anysearch", False):
                 self.search.remember(event, text)
         elif decision and event.get_extra("_xh_optional_text", None):
             event.set_extra("_xh_optional_text", None)
-            self.journal.sent(event, "direct" if decision.action == "summon" else "chime", text)
-            if decision.action == "summon":
+            greeting = decision.action == "summon"
+            review_id = self.journal.sent(event, "direct" if greeting else "chime", text)
+            if greeting:
                 self.metrics.record(umo, "greetings")
-                self.social.delivered(event, text)
             else:
                 self.metrics.record(umo, "posted", decision.action)
-                self.social.delivered(event, text, chime=True)
+            self.social.delivered(event, text, chime=not greeting, review_id=review_id)
 
     @filter.event_message_type(filter.EventMessageType.GROUP_MESSAGE, priority=999990)
     async def observe_group_message(self, event: AstrMessageEvent) -> None:

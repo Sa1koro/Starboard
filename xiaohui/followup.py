@@ -331,6 +331,7 @@ class ReplyWindow:
     question_text: str = ""
     members: frozenset[str] = frozenset()
     turn: int = 0
+    review_id: int | None = None
 
     def includes(self, sender):
         return sender == self.sender or sender in self.members
@@ -452,7 +453,7 @@ def shared_words(text, anchor):
             re.findall(r"(?=([\u4e00-\u9fff]{2}))", raw)
         )
 
-    common = {"什么", "你说", "你觉", "觉得", "怎么", "刚才", "那我", "这个", "那个"}
+    common = {"什么", "你说", "你觉", "觉得", "怎么", "刚才", "那我", "我呢", "这个", "那个"}
     return (terms(text) & terms(anchor)) - common
 
 

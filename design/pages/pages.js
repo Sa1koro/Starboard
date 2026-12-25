@@ -18,7 +18,8 @@
   var S = {
     boot: null, snap: null, at: 0, room: 0, page: "", sig: "",
     home: { list: "", route: "", live: false },
-    patrol: { tab: "records", kind: "all", status: "all", model: "", mode: "", size: 30, q: "", page: 1, id: 0, items: [], total: 0, flash: "", pages: 1, news: 0, sig: "", cmp: "", live: false, retell: null },
+    patrol: { tab: "records", kind: "all", status: "all", model: "", mode: "", size: 30, q: "", page: 1, id: 0, items: [], total: 0, saved: 0, lost: null, pages: 1, news: 0, sig: "", cmp: "", live: false, retell: null,
+              models: [], whole: 0, view: "", land: "", item: null },   // models 菜单里的模型名；whole 整间分所几条；view 列表上摆着的是哪一页；land 见 loadList；item 右边摆着的那一条
     chips: { tab: "members", q: "", sort: "recent", page: 1, who: "", dpage: 1, sig: "" },
     atlas: { tab: "entries", cat: "超弦体", q: "", page: 1, title: "星绘", tcat: "超弦体", aq: "", apage: 1, probe: "小绘，守护星芒冷却要多久", view: null }
   };
@@ -150,10 +151,23 @@
   }
   function fillKv(node, facts) { fill(node, Array.prototype.slice.call(kv(facts).children)); }
   function state(kind, text, bare) { return el("span.sb-state" + (bare ? ".is-bare" : ""), { "data-state": kind, text: text }); }
-  function bars(node, rows) {                         // rows：[[名字, 数]]
+  /* 一长串标识（模型名、提供商 ID）。最后一个 / 后面的那一截是末尾，单独包起来加粗（设计系统的 .sb-id）。
+     line：只能占一行的地方用，放不下先省前面那一截；不给就整串写出来，可以折行 */
+  var LONG_ID = 30;                                   // 比这长的名字在对照表里单独占一行，不和名目挤在一起
+  function idOf(text, line) {
+    var s = String(text), cut = s.lastIndexOf("/") + 1;
+    if (cut >= s.length) cut = 0;
+    return el("span.sb-id" + (line ? ".is-line" : ""), null, [cut ? el("i", { text: s.slice(0, cut) }) : null, el("b", null, line ? el("bdi", { text: s.slice(cut) }) : s.slice(cut))]);
+  }
+  // 对照表里写模型名的那一行，名字长就换成上下排。kind 是前面的状态记号，不给就没有；没有名字的时候写 word
+  function idFact(k, id, kind, word, fault) {
+    if (!id) return word ? { k: k, node: state(kind, word), fault: !!fault } : null;
+    return { k: k, node: kind ? el("span.sb-state.is-wrap", { "data-state": kind }, idOf(id)) : idOf(id), long: String(id).length > LONG_ID, fault: !!fault };
+  }
+  function bars(node, rows) {                         // rows：[[名字, 数, 指着它时的说明]]
     var top = Math.max.apply(null, rows.map(function (r) { return r[1]; }).concat([1]));
     fill(node, rows.map(function (r) {
-      return el("li", { style: "--v:" + Math.round(r[1] / top * 1000) / 10 }, [el("span", { text: r[0] }), el("i"), el("b", { text: comma(r[1]) })]);
+      return el("li", { title: r[2] || null, style: "--v:" + Math.round(r[1] / top * 1000) / 10 }, [el("span", { text: r[0] }), el("i"), el("b", { text: comma(r[1]) })]);
     }));
   }
   var WIDE = [4.2, 2.5, 2, 2.2];
@@ -179,14 +193,20 @@
     if (had && !refocus(node, 'button[aria-label="' + had + '"]:not([disabled])')) refocus(node, "button:not([disabled])");
   }
   // 重画以后，原来按着的那个按钮已经不在了，把焦点放回它的替身上
-  function refocus(node, sel) { var b = node.querySelector(sel); if (b) b.focus(); return !!b; }
-  // 选中的那一行不在视野里，就把左边那一列滚过去（只滚这一列，不动整页）
-  function reveal(list) {
-    var row = list.querySelector(".is-selected"), side = list.closest(".sb-split-side");
-    if (!row || !side || side.scrollHeight <= side.clientHeight) return;
-    var a = row.getBoundingClientRect(), b = side.getBoundingClientRect();
-    if (a.top < b.top + 8) side.scrollTop -= b.top + 8 - a.top;
-    else if (a.bottom > b.bottom - 8) side.scrollTop += a.bottom - b.bottom + 8;
+  function refocus(node, sel, still) { var b = node.querySelector(sel); if (b) b.focus({ preventScroll: !!still }); return !!b; }   // still：只给焦点，不滚过去
+  // 选中的那一行不在视野里，就把左边那一列滚过去。asked 见 pick：不是人点名要看的，只滚这一列，不动整页
+  function reveal(list, asked) {
+    var row = list.querySelector(".is-selected"), side = list.closest(".pg-records-scroll, .sb-split-side"), tall = window.innerHeight, a, b, strip, head, top, end, shown;
+    if (!row || !side) return;
+    a = row.getBoundingClientRect(); b = side.getBoundingClientRect(); top = b.top; end = b.bottom;
+    strip = $(".sb-news-row:not([hidden])", side); head = strip ? strip.offsetHeight + 6 : 8;   // 顶上贴着「有新记录」那张小条的话，让开它
+    // 人一条条往下按的时候，还要看屏幕：窗口没往下滚，列表的下半截就在屏幕外面，只有露着的那一截算数
+    shown = asked && Math.min(end, tall) - Math.max(top, 0) > 150;
+    if (shown) { top = Math.max(top, 0); end = Math.min(end, tall); }
+    if (a.top < top + head) side.scrollTop -= top + head - a.top;
+    else if (a.bottom > end - 8) side.scrollTop += a.bottom - end + 8;
+    a = row.getBoundingClientRect();
+    if (shown && a.bottom > tall) window.scrollBy(0, a.bottom - tall + 8);   // 列表已经滚到底了，剩下的由窗口滚
   }
   function tabs(name, current) {
     $$('[data-tabs="' + name + '"] button').forEach(function (b) {
@@ -249,7 +269,25 @@
               "主动次数上限": "过去一小时主动起草已到上限，放弃和失败也计入", "判断次数上限": "判断次数已到上限", "未配置搭话模型": "没有配搭话模型，她没法主动开口",
               "搭话与主模型不一致": "搭话模型和这个会话的对话模型不是同一个，设置里又没有允许分开用", "会话或权限变化": "等的时候，这个会话不让她说话了",
               "后续消息已到": "群里已经有了新消息", "内容过于相似": "写出来的和刚说过的太像，没有发", "没有合适的接法": "写出来的话不合适，没有发",
-              "未接续上轮": "不算接着刚才那段对话", "未取得图注": "图没有显出来，不知道画的是什么" };
+              "未接续上轮": "不算接着刚才那段对话", "未取得图注": "图没有显出来，不知道画的是什么",
+              "未通过主动搭话过滤": "本地规则看下来，这句没有可以插话的由头", "重复追问": "同一句话刚刚处理过，不再走一遍",
+              "合并原发言人的补充": "对方紧接着又补了一句，合到后面那句一起看", "原发言人已收回问题": "对方说了「不用了」「解决了」这一类的话",
+              "已有回应": "已经有人引用原话答了，或者对方直接来叫她了", "上下文已变化": "隔得太久，或者那段对话已经换了",
+              "复核发现已有回答或前提改变": "写好以后又核对了一遍：已经有人答过，或者前提变了", "复核发现图片视角、事实或接话时机不合适": "写好以后又核对了一遍：没看准图里是谁的视角、说错了事实，或者这时候接话不合适",
+              "图片已并入同一位群友的分享": "她正在看对方刚才发的那条，这张图并过去一起看", "判断模型认为没有接续上句": "判断模型看过，认为不是在接着跟她说",
+              "本群正在起草另一句": "她正在给群里写另一句，一次只写一句", "本群上一条消息仍在判断": "上一句还没有判断完，这一句没排上",
+              "会话模型不可用": "这个会话没有可以用的对话模型", "会话设有唤醒前缀": "这个会话设了唤醒前缀，不带前缀的话不接", "缺少会话上下文": "会话换过了，或者找不到原来那段",
+              "超时": "等模型回话超过了时限", "请求未完成": "请求中途出了错，没有写完", "会话已中止": "插件停用或者重载了，这一句没有做完" };
+  // 回路图上每一环底下只放得下几个字，太长的原因在那里换个短的说法
+  var SHORT = { "复核发现已有回答或前提改变": "已经不用发了", "复核发现图片视角、事实或接话时机不合适": "说得不合适", "图片已并入同一位群友的分享": "并到前一条", "判断模型认为没有接续上句": "不是接着聊", "本群上一条消息仍在判断": "没排上", "本群正在起草另一句": "正在写别的",
+                "合并原发言人的补充": "并到后一句", "原发言人已收回问题": "对方收回了", "未通过主动搭话过滤": "没有由头", "未进入主动搭话候选": "没进候选", "技术话题不主动插话": "技术话题",
+                "提到名字但未触发对话": "只提到名字", "搭话与主模型不一致": "搭话模型不同", "会话设有唤醒前缀": "没带唤醒前缀" };
+  // 起草写到哪儿停下的：后端记的词 → 流水上的说法、气泡上的说法
+  var WROTE = { "完整草稿": ["写完了", "写完了，没有发出"], "部分草稿": ["只写了一部分", "只写了一部分，没有发出"], "未收到正文": ["还没收到正文"], "未开始起草": ["还没动笔"] };
+  // 模型名是从哪来的：后端记的词 → [状态记号, 气泡底下的说法, 流水里的说法]
+  var FROM = { "供应商返回": ["on", "供应商返回的名字", "供应商返回的名字"],
+               "搭话配置": ["wait", "搭话设置里写的，供应商没有报名字", "供应商没有报名字，记的是搭话设置里写的"],
+               "会话配置，可能回退": ["wait", "会话设置里写的，供应商没有报名字", "供应商没有报名字，记的是会话设置里写的。中途换过备用模型的话，这里看不出来"] };
   var LOST = "后面没有记录了。可能是模型没有回、被别的插件接走了，或者中间重启过";
 
   function statusOf(r) {
@@ -278,6 +316,18 @@
     return r.stage === "旁听" ? "skipped" : "views";    // 想过要接、最后没接的，挂「想接话」
   }
 
+  /* 只用后端选中的那一轮。早期记录可能只有接话关系，也可能连关系都没有。 */
+  function threadOf(d) {
+    var dec = d.decision || {}, rel = dec["接话关系"], gap = dec["间隔消息"], by = dec["续聊依据"];
+    if (!rel) return null;
+    var fresh = rel === "新群友加入", far = gap == null ? "" : gap ? "，和那句回复隔了 " + gap + " 条别的消息" : "，紧接着她上一句";
+    if (d.kind === "silent") return { brief: (fresh ? "原来不在那段对话里的人说的" : "原来就在聊的人说的") + far, by: "" };   // 像是接话，最后没有接
+    return {
+      brief: (fresh ? "新加入的群友，接她和别人聊的那一段" : "原来就在跟她聊的人，接着那一段往下说") + far,
+      by: by === "模型复核" ? "判断模型看过，是在接她的话。" : by ? "本地规则就认得出来，没有问模型。" : ""
+    };
+  }
+
   /* 一句话走过了哪几环。后端按一条记录存，不按环节存，这里是照记录上的字段推出来的：
      stage 说它停在哪，decision 里有当时的得分和没发的原因，有模型名就说明已经交给模型写过。
      每一环用了多久、花了多少，在 trace 里（xiaohui/trace.py）。早先的记录没有，那就不显示。 */
@@ -288,6 +338,14 @@
     var judged = !!dec["判断方式"] && dec["判断方式"] !== "local";         // 用模型判断，才有「判断」这一环
     var wrote = !!(d.model || dec["模型依据"] || trace.requests || d.draft);
     var way = fact("判断方式", PLANNER[dec["判断方式"]] || dec["判断方式"]);
+    var later = dec["起草期间新消息"], thread = threadOf(d);
+    var basis = String(d.evidence || "").replace("\n【判断时的理解，供复盘】" + dec["话题理解"], "");   // 末尾这句和「话题理解」是同一句，只写一处
+    var link = [fact("接话关系", dec["接话关系"]), dec["间隔消息"] != null && fact("间隔消息", dec["间隔消息"] ? dec["间隔消息"] + " 条（笑一声、应一声的不算）" : "没有，紧接着她上一句"),
+                fact("续聊依据", dec["续聊依据"])];
+    if (thread && d.previous) {
+      link.push(fact("上一轮 · " + d.previous.nickname, d.previous.text, true),
+                fact("小绘当时说", d.previous.reply, true));
+    }
     function fact(k, v, long) { return v === "" || v == null || v === false ? null : { k: k, v: String(v), long: !!long }; }
     function step(key, st, note, sum, facts) {
       var t = trace[key] || {};
@@ -299,22 +357,28 @@
     }
     function quiet(why, more) {                        // 没有开口，到这里为止
       var muted = why === "静默期" || why === "要求安静";
-      step(muted ? "muted" : "skipped", "done", why || "没有接", WHY[why] || why || "这一句不接", [fact("原因", why)].concat(more || []));
+      var s = step(muted ? "muted" : "skipped", "done", SHORT[why] || why || "没有接", WHY[why] || why || "这一句不接", [fact("原因", why)].concat(more || []));
+      if (wrote && !muted) s.name = "没发";              // 动过笔的，不算只在旁边听
     }
     function verdict(sum, st, name, more) {            // 判断这一环：怎么判的、花了多少在 trace 里
-      step("planner", st || "done", name, sum, [way, trace.planner && fact("她的意思", trace.planner.note)].concat(more || []));
+      step("planner", st || "done", name, sum, [way, trace.planner && fact("她的意思", trace.planner.note), fact("话题理解", dec["话题理解"], true)]
+        .concat(more || [], !wrote && dec["候选得分"] != null && fact("判断依据", basis, true)));   // 动过笔的，依据摆在「起草」那一环
     }
     function draft(bad) {
       var now = live === "requests", gone = lost === "requests";
-      var result = dec["起草状态"] || (d.stage === "已撤销" && !d.draft ? "没有留下正文" : "写好了");
+      var how = WROTE[dec["起草状态"]], result = how ? how[0] : dec["起草状态"] || (d.stage === "已撤销" && !d.draft ? "没有留下正文" : "写好了");
+      var from = FROM[dec["模型依据"]], whole = d.reply || dec["起草状态"] === "完整草稿";
       var s = step("requests", bad ? "fault" : now ? "now" : gone ? "todo" : "done", bad || (now ? "进行中" : gone ? "没有下文" : MODE[d.mode] || result),
         bad ? "没有写成，" + (trace.requests && trace.requests.fault || bad) : now ? "正在写" : gone ? LOST : result, [
-          fact("回答口吻", MODE[d.mode]), fact("起草期间新消息", dec["起草期间新消息"]), fact("回复方式", dec["回复方式"]), fact("模型", d.model), fact("模型依据", dec["模型依据"]), fact("配置模型", dec["配置模型"]), fact("提示词版本", d.prompt_version),
+          fact("回答口吻", MODE[d.mode]),
+          idFact("模型", d.model), idFact("配置模型", dec["配置模型"]),
+          fact("模型依据", (from ? from[2] : dec["模型依据"] || "") + (dec["配置模型"] ? "。和配置里写的不一样，不等于换了模型，各家报的名字和前缀常常不同" : ""), true),
+          later != null && fact("起草期间新消息", later ? later + " 条，从听到这句算起" + (whole && !trace.recheck ? "，没有触发复核" : "") : "没有"), fact("回复方式", dec["回复方式"]), fact("提示词版本", d.prompt_version),
           !judged && fact("接话方向", dec["接话方向"], true),
           dec["预注入片段数"] != null && fact("带上的设定", dec["预注入片段数"] + " 段"), fact("取证路径", dec["取证路径"]),
           dec["设定工具请求"] != null && fact("又去翻了设定", dec["设定工具请求"] + " 次"),
           spent && fact("弦能", comma(spent) + "（新输入 " + comma(dec["输入未缓存"] || 0) + "，缓存命中 " + comma(dec["输入缓存"] || 0) + "，输出 " + comma(dec["输出"] || 0) + "）", true),
-          fact("给她的依据", d.evidence, true), !d.reply && !showDraft(d) && fact("起草内容", d.draft, true)
+          fact("给她的依据", basis, true), !d.reply && !showDraft(d) && fact("起草内容", d.draft, true)
         ]);
       if (spent) s.cost = kilo(spent) + " 弦能";
     }
@@ -322,7 +386,7 @@
     step("observed", "done", clock(d.at, true), "收到一句话", [fact("时间", monthDay(d.at) + " " + clock(d.at, true)), fact("引用了", d.quote, true)]).meta = clock(d.at, true);
     if (d.caption || d.vision_model || d.reason === "未取得图注") {
       step("vision", d.caption ? "done" : "fault", d.caption ? "看懂了" : "没显出来", d.caption ? "把图变成了一句话" : "没有得到图注",
-        [fact("识图模型", d.vision_model), fact("影像所见", d.caption, true)]);
+        [idFact("识图模型", d.vision_model), fact("影像所见", d.caption, true)]);
     }
 
     if (dec["候选得分"] != null) {                    // 没人叫她，她自己想接
@@ -340,16 +404,16 @@
       if (stuck) return steps;
       if (!wrote) {                                   // 还没交给模型写就停了
         if (cut) {
-          if (trace.planner) verdict(trace.planner.note || "判断后撤销", "done", "未起草");
-          step("cancelled", "done", d.reason, "起草前撤销", [fact("原因", d.reason)]);
+          if (trace.planner) verdict(trace.planner.note === "判断中撤销" ? "还在判断的时候就撤销了" : trace.planner.note || "判断完，还没动笔就撤销了", "done", "没起草");
+          step("cancelled", "done", SHORT[d.reason] || d.reason, WHY[d.reason] || d.reason, [fact("原因", d.reason), fact("停在哪", "还没动笔")]);
           return steps;
         }
-        var bad = JUDGE_FAULT.indexOf(out) >= 0, limit = out === "判断次数上限";
+        var bad = JUDGE_FAULT.indexOf(out) >= 0, limit = out === "判断次数上限" || out === "本群上一条消息仍在判断";
         if (judged && (bad || limit || out === "保持旁听")) {
           var what = trace.planner && trace.planner.fault || out;
           verdict(bad ? "判断没有做成：" + what : limit ? WHY[out] : score < line ? "得分没到开口线，或者判断下来不用接" : "判断下来不用接",
-            bad ? "fault" : "done", bad ? what : limit ? "次数用完" : "不用接", [bad && fact("出了什么事", what)]);
-          step("skipped", "done", bad ? "没接" : out, bad ? "判断没做成，这一句按旁听处理" : "这一句不接", [fact("原因", out)]);
+            bad ? "fault" : "done", bad ? what : limit ? SHORT[out] || "次数用完" : "不用接", [bad && fact("出了什么事", what)]);
+          step("skipped", "done", bad ? "没接" : SHORT[out] || out, bad ? "判断没有做成（" + what + "），这一句按旁听处理" : WHY[out] || "这一句不接", [fact("原因", out)]);
           return steps;
         }
         quiet(out || d.reason);
@@ -358,12 +422,17 @@
       if (judged) verdict("判断下来值得接", "done", "值得接", [fact("接话方向", dec["接话方向"], true)]);
       var broke = !d.reply && (out === "超时" || out === "请求未完成") ? out : "";
       draft(broke);
-      if (trace.recheck) step("recheck", "done", "发送前复核", trace.recheck.note, [fact("后来消息", dec["起草期间新消息"])]);
-      if (d.reply) step("posted", "done", "已发送", "发到群里了", [fact("状态", d.stage)]);
+      if (trace.recheck) {                            // 这句之后又来了和它有关的消息，或者说的是一张图：写完再让判断模型看一眼，还适不适合发
+        var again = trace.recheck, said = again.note || "", down = !!again.fault || /不可用/.test(said), no = !down && !!said && said !== "按原消息发送", late = /已有回答|前提/.test(said);
+        step("recheck", down ? "fault" : "done", down ? again.fault || "没有做成" : no ? late ? "不用发了" : "不合适" : "还能发",
+          (later ? "这句之后又来了 " + later + " 条消息，" : "") + (down ? "发之前想再核对一遍，没有做成，就照写好的处理" : no ? "发之前核对了一遍：" + (late ? "已经有人答过，或者前提变了" : said) : "发之前核对了一遍，还适合发"),
+          [fact("复核结果", said), fact("出了什么事", again.fault)]);
+      }
+      if (d.reply) step("posted", "done", "已发送", "发到群里了" + (dec["回复方式"] !== "引用原消息" ? "" : (later ? "。中间隔了别的话" : "") + "，引用着原话发的"), [fact("状态", d.stage)]);
       else if (live === "posted") step("posted", "now", "正在发", "写好了，正在发出");
       else if (lost === "posted") step("posted", "todo", "没有下文", LOST);
-      else if (cut) step("cancelled", "done", d.reason, WHY[d.reason] || d.reason, [fact("原因", d.reason)]);
-      else if (broke) step("skipped", "done", "没接", "没有写成，这一句按旁听处理", [fact("原因", out)]);
+      else if (cut) step("cancelled", "done", SHORT[d.reason] || d.reason, WHY[d.reason] || d.reason, [fact("原因", d.reason)]);
+      else if (broke) step("skipped", "done", "没接", (WHY[out] || "没有写成") + "，这一句按旁听处理", [fact("原因", out)]);
       else if (out === "内容过于相似") step("repeat", "done", "太像了", WHY[out], [fact("原因", out)]);
       else quiet(out || d.reason);
       return steps;
@@ -371,10 +440,10 @@
 
     if (d.kind !== "silent") {                        // 有人叫她，或者还在刚才那段对话里
       var head = action === "summon" ? "greetings" : d.kind === "followup" ? "followups" : "direct";
-      step(head, "done", action === "hush_reply" ? "要求安静" : head === "greetings" ? "喊了她一声" : MODE[d.mode] || "",
-        head === "direct" ? "有人叫她" : head === "followups" ? "还在刚才那段对话里，不用再叫名字" : "没带 @ 喊了她一声",
-        [fact("动作", ACTION[action] || CUE[action] || action), fact("回答口吻", MODE[d.mode]), fact("接话关系", dec["接话关系"]), fact("间隔消息", dec["间隔消息"]), fact("续聊依据", dec["续聊依据"])]);
-      if (trace.planner) verdict("这一句说得含糊，判断下来是在接着跟她说", "done", "是接着聊");
+      step(head, "done", action === "hush_reply" ? "要求安静" : head === "greetings" ? "喊了她一声" : head === "followups" && dec["接话关系"] || MODE[d.mode] || "",
+        head === "direct" ? "有人叫她" : head === "followups" ? thread ? thread.brief : "还在刚才那段对话里，不用再叫名字" : "没带 @ 喊了她一声",
+        [fact("动作", ACTION[action] || CUE[action] || action), fact("回答口吻", MODE[d.mode])].concat(link));
+      if (trace.planner) verdict("问过判断模型，是在接着跟她说", "done", "是接着聊");
       if (passedBy(d)) { quiet(d.reason); return steps; }
       if (d.search) {
         var parts = d.search.split(" · "), got = /获取到|命中/.test(parts[1] || "");
@@ -387,11 +456,12 @@
       return steps;
     }
 
+    if (thread) step("followups", "done", "像是接话", thread.brief, link);
     if (trace.planner) {                               // 像是续聊，问过判断模型才决定不接
       var fault = trace.planner.fault || (JUDGE_FAULT.indexOf(d.reason) >= 0 && d.reason);
       if (fault) verdict("判断没有完成，" + fault, "fault", fault);
       else if (trace.planner.note === "接着聊") verdict("判断模型同意续聊", "done", "接着聊");
-      else verdict(d.reason || "判断模型选择旁听", "done", "旁听");
+      else verdict("问过判断模型，它说不用接", "done", "不用接");
     }
     quiet(d.reason, [fact("动作", ACTION[action] || CUE[action] || action)]);
     return steps;
@@ -406,7 +476,7 @@
     ]);
   }
   function flowOf(steps) {
-    return el("ol.sb-flow", null, steps.map(function (s) {
+    return el("ol.sb-flow.is-told", null, steps.map(function (s) {
       var head = [el("b", { text: s.name }), el("span.sb-flow-sum", null, say(s.sum)), el("span.sb-flow-meta", { text: s.meta || [s.time, s.cost].filter(Boolean).join(" · ") })];
       var li = "li" + (s.state === "done" ? "" : ".is-" + s.state);
       if (!s.facts.length) return el(li, null, el("div.sb-flow-head", null, head));
@@ -466,29 +536,45 @@
     roomBtn.disabled = none;
     SB.refresh($(".sb-bar"));
   }
+  /* 弹出的小菜单整页只有一张，谁点开的记在 menuBtn 里：换分所用它，选回复模型也用它。
+     list：选项是一长串字的那种（.sb-menu.is-list）。不比点开它的按钮窄，一项可以折成几行，项多了自己滚，最下面可以带一句说明 */
+  var menuBtn = null;
+  function popMenu(btn, label, items, list, note) {
+    var box = btn.getBoundingClientRect(), on;
+    closeMenu();
+    menuBtn = btn;
+    menu.setAttribute("aria-label", label);
+    menu.classList.toggle("is-list", !!list);
+    menu.style.minWidth = list ? Math.min(box.width, window.innerWidth - 16) + "px" : "";
+    fill(menu, [items, note ? el("p.sb-menu-note", { text: note }) : null]);
+    menu.hidden = false;
+    menu.scrollTop = 0;
+    menu.style.left = Math.max(8, Math.min(box.left, window.innerWidth - menu.offsetWidth - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(box.bottom + 6, window.innerHeight - menu.offsetHeight - 8)) + "px";
+    btn.setAttribute("aria-expanded", "true");
+    SB.refresh(menu);
+    on = menu.querySelector(".is-on") || menu.querySelector("button");
+    if (on) on.focus();
+  }
   function openMenu() {
-    var box = roomBtn.getBoundingClientRect();
-    fill(menu, rooms().map(function (r, i) {
+    popMenu(roomBtn, "分所", rooms().map(function (r, i) {
       return el("button" + (i === S.room ? ".is-on" : ""), { type: "button", role: "menuitemradio", "aria-checked": String(i === S.room), "data-room": i },
         [num("NO." + pad(i + 1), true), el("span.sb-name", { text: nameOf(r) }), el("small", { text: r.room ? comma(r.records) + " 条记录" : "没有记录" })]);
     }));
-    menu.hidden = false;
-    menu.style.left = Math.max(8, Math.min(box.left, window.innerWidth - menu.offsetWidth - 8)) + "px";
-    menu.style.top = Math.min(box.bottom + 6, window.innerHeight - menu.offsetHeight - 8) + "px";
-    roomBtn.setAttribute("aria-expanded", "true");
-    SB.refresh(menu);
-    (menu.querySelector(".is-on") || menu.firstChild).focus();
   }
   function closeMenu(back) {
+    var btn = menuBtn;
     if (menu.hidden) return;
     menu.hidden = true;
-    roomBtn.setAttribute("aria-expanded", "false");
-    if (back) roomBtn.focus();
+    menuBtn = null;
+    if (!btn) return;
+    btn.setAttribute("aria-expanded", "false");
+    if (back) btn.focus();
   }
   function setRoom(i) {
     if (i === S.room) return;
     S.room = i;
-    S.patrol.page = 1; S.patrol.id = 0; S.patrol.kind = "all"; S.patrol.status = "all"; S.patrol.q = ""; S.patrol.model = ""; S.patrol.mode = "";
+    S.patrol.page = 1; S.patrol.id = 0; S.patrol.kind = "all"; S.patrol.status = "all"; S.patrol.q = ""; S.patrol.model = ""; S.patrol.mode = ""; S.patrol.item = null; S.patrol.lost = null;
     S.chips.page = 1; S.chips.who = ""; S.chips.q = ""; S.chips.dpage = 1;
     drawShell();
     setHash("#" + S.page);
@@ -533,10 +619,24 @@
     if (S.page && !RENDER[S.page]) { S.page = "home"; setHash("#home"); }
   }
   function pageOf(name) { return $('main[data-page="' + name + '"]'); }
+  // 没存上、人又走开了的那一条复盘：在这一页最上面说，一直留到回去看它。接着往下审也不会被盖掉。
+  // 还看着它的时候不用说，表单底下写着；它的改动已经存好、改回去或者删掉了，也就没什么可说的
+  function tellLost() {
+    var lost = S.patrol.lost;
+    if (!lost || lost.id === S.patrol.id || !DRAFTS[draftKey(lost.id)]) return false;
+    oops("patrol", "没存上", [lost.text, el("a.sb-link", { href: "#patrol/" + lost.id, text: "回去再存一次" })]);
+    return true;
+  }
+  function oops(name, title, kids) {                  // 每一页最上面都备着的那条提示
+    var box = $('[data-slot="oops"]', pageOf(name));
+    $("b", box).textContent = title;
+    fill($("p", box), kids);
+    box.hidden = false;
+  }
   // 重画一页，或者其中一块。期间这一页标成「忙」（样式里过一会儿才变淡，回得快就不闪）；没读到的话，原因写在这一页最上面
   var busy = {}, epoch = 0;                           // epoch：有人动过页面的次数。自己刷新读回来时发现它变了，就不往上摆
   function redraw(name, work, entering) {            // entering：刚换到这一页，大块按位置先后进场（自己刷新、页内重画都不放）
-    var page = pageOf(name), oops = $('[data-slot="oops"]', page);
+    var page = pageOf(name);
     busy[name] = (busy[name] || 0) + 1;
     epoch += 1;
     page.setAttribute("aria-busy", "true");
@@ -545,9 +645,8 @@
       SB.refresh(page);                                // 已经摆上去的先画出来（数字、回路），不等还在路上的那几块
       if (entering) SB.enter(page, ".pg-panel.is-tight,.pg-scroll,.pg-stack");
       return doing;
-    }).then(function () { oops.hidden = true; }, function (e) {
-      oops.hidden = false;
-      $("p", oops).textContent = String(e && e.message || "没有读到数据").replace(/[。.]$/, "") + "。点右上角的刷新再试一次。";
+    }).then(function () { $('[data-slot="oops"]', page).hidden = !(name === "patrol" && tellLost()); }, function (e) {
+      oops(name, "没读到", String(e && e.message || "没有读到数据").replace(/[。.]$/, "") + "。点右上角的刷新再试一次。");
     }).then(function () {
       if (!--busy[name]) page.removeAttribute("aria-busy");
       SB.refresh(page);
@@ -602,7 +701,8 @@
     var r = parse();
     if (r.page === "patrol" && r.id) {
       if (S.page !== "patrol") { S.patrol.id = r.id; show("patrol"); }
-      else if (r.id !== S.patrol.id) redraw("patrol", function () { return pick(r.id); });
+      else if (r.id !== S.patrol.id) redraw("patrol", function () { return pick(r.id, true); });
+      else face(true);                                 // 点的就是右边摆着的这一条：窄屏上把它滚到眼前
       return;
     }
     if (r.page !== S.page) show(r.page);
@@ -713,21 +813,21 @@
     // 源能接续
     var local = set.planner_mode === "local", noChime = !B.chime && set.smart_participation, noJudge = !local && !B.planner.ready;
     fillKv(slot("home-models"), [
-      { k: "对话模型", node: state(r.chat ? "on" : "wait", r.chat || "没有读到") },
-      { k: "搭话模型", node: state(B.chime ? "on" : noChime ? "fault" : "wait", B.chime || "没有配"), fault: noChime },
-      { k: "判断模型", node: local ? state("wait", "本地判断，不用模型") : state(noJudge ? "fault" : "on", B.planner.id || PLANNER[set.planner_mode] || "没有配"), fault: noJudge },
-      { k: "识图模型", node: state(r.vision ? "on" : "wait", r.vision || "没有单独配") }
+      idFact("对话模型", r.chat, r.chat ? "on" : "wait", "没有读到"),
+      idFact("搭话模型", B.chime, B.chime ? "on" : noChime ? "fault" : "wait", "没有配", noChime),
+      idFact("判断模型", local ? "" : B.planner.id, local ? "wait" : noJudge ? "fault" : "on", local ? "本地判断，不用模型" : PLANNER[set.planner_mode] || "没有配", noJudge),
+      idFact("识图模型", r.vision, r.vision ? "on" : "wait", "没有单独配")
     ]);
     fillKv(slot("home-sources"), !set.search_enabled ? [{ k: "联网预查", v: "没有打开" }] : !B.sources.length ? [{ k: "来源", node: state("fault", "一个能用的都没有"), fault: true }] :
       B.sources.map(function (s) {
         return { k: s.label, node: state(s.resting ? "fault" : s === using ? "on" : "wait", s.resting ? s.resting + " · 还要歇 " + wait(s.left) : s === using ? "在用" : "备用"), fault: !!s.resting };
       }));
 
-    // 没开口的去向
+    // 没开口的去向。长的原因换成短说法，免得截掉半句
     fill(slot("home-quiet"), ["skipped", "muted", "cancelled", "repeat"].map(function (k) {
       return el("span.pg-count", null, [el("span.sb-tag", { "data-stage": k, text: STAGE[k] }), el("b", { text: comma(c[k]) })]);
     }));
-    bars(slot("home-reasons"), Object.keys(g.reasons).map(function (k) { return [k, g.reasons[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 8));
+    bars(slot("home-reasons"), Object.keys(g.reasons).map(function (k) { return [SHORT[k] || k, g.reasons[k], WHY[k] || k]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 8));
 
     // 下面三栏
     var s = g.search, extra = Object.keys(s).filter(function (k) { return ["attempts", "hits", "miss"].indexOf(k) < 0 && s[k]; });
@@ -807,45 +907,92 @@
     }
     slot("patrol-keep").textContent = "留 " + S.boot.review.retention_days + " 天，到期自动清掉";
     tabs("patrol", p.tab);
+    putFilters();
+    // 先要到这里的昵称和没保存的复盘（各问一次），列表一摆出来就认得人，也标得出哪几条没保存
+    return Promise.all([names(), drafts()]).then(function () {
+      return Promise.all([loadList(true), p.tab === "compare" ? drawCompare() : null]);
+    });
+  }
+
+  /* 筛选。「类型」那排牌子和页首四个数，数的都是整间分所；列表上面那一行，数的是筛出来的 */
+  function narrowed() { var p = S.patrol; return !!(p.model || p.mode || p.status !== "all" || p.q.trim()); }   // 牌子以外还有没有别的筛选
+  function filtered() { return S.patrol.kind !== "all" || narrowed(); }
+  function putFilters() {                             // 几个筛选框照着 S.patrol 摆
+    var p = S.patrol;
     slot("patrol-status").value = p.status;
     slot("patrol-mode").value = p.mode;
     slot("patrol-size").value = p.size;
     slot("patrol-q").value = p.q;
-    // 先要到这里的昵称和没保存的复盘（各问一次），列表一摆出来就认得人，也标得出哪几条没保存
-    return Promise.all([names(), drafts()]).then(function () {
-      return Promise.all([loadList(), p.tab === "compare" ? drawCompare() : null]);
-    });
+    drawModel();
   }
-  function tally(sum) {                               // 页首四个数，和筛选牌子上的个数
+  function viewOf() { var p = S.patrol; return JSON.stringify([roomId(), p.kind, p.status, p.model, p.mode, p.q.trim(), p.size, p.page]); }   // 现在要看的是哪一页。和 p.view（列表上摆着的）不一样，就是还在读
+  function refilter() { S.patrol.page = 1; unpin(); return redraw("patrol", loadList); }   // 换了筛选：从第一页看起
+  function clearFilters() {                           // 每页几条不算筛选，不动它
+    Object.assign(S.patrol, { model: "", mode: "", status: "all", kind: "all", q: "" });
+    putFilters();
+    return refilter();
+  }
+
+  /* 回复模型：选项是这间分所的记录里出现过的模型名，按整串筛。名字常常很长，前面还带着好几层提供商，
+     所以按钮上放不下的时候省前面、留末尾；点开的菜单里每一个都写全，键盘和手指都点得到 */
+  function modelWord(id) { return id === "" ? "全部模型" : id === "__none" ? "未记录" : ""; }
+  function drawModel() {
+    var btn = slot("patrol-model"), id = S.patrol.model, word = modelWord(id);
+    fill(btn, word ? el("span", { text: word }) : idOf(id, true));
+    btn.title = word ? "" : id;
+  }
+  function openModels() {
+    var p = S.patrol, list = p.models.slice();
+    if (!modelWord(p.model) && list.indexOf(p.model) < 0) list.push(p.model);   // 正筛着的这个，记录刚好都过期了也留着
+    popMenu(slot("patrol-model"), "回复模型", ["", "__none"].concat(list).map(function (id) {
+      var on = id === p.model, word = modelWord(id);
+      return el("button" + (on ? ".is-on" : ""), { type: "button", role: "menuitemradio", "aria-checked": String(on), "data-model": id },
+        word ? [word, id ? el("small", { text: "她没开口的，和早先没记下的" }) : null] : idOf(id));
+    }), true, list.length > 1 ? "一字不差才算同一个。前缀不同的两个名字，也可能是同一个模型。" : "");
+  }
+  function setModel(id) {
+    if (id === S.patrol.model) return;
+    S.patrol.model = id;
+    drawModel();
+    refilter();
+  }
+
+  function tally(sum) {                               // 整间分所的几个数：页首四个、筛选牌子上的，还有菜单里的模型名
     var p = S.patrol, n = sum.counts;
-    var model = slot("patrol-model"), choices = sum.models || [];
-    if (p.model && p.model !== "__none" && choices.indexOf(p.model) < 0) choices = choices.concat(p.model);
-    var signature = JSON.stringify(choices);
-    if (model.dataset.choices !== signature) {
-      var items = [el("option", { value: "", text: "全部模型" }), el("option", { value: "__none", text: "未记录" })];
-      fill(model, items.concat(choices.map(function (id) { return el("option", { value: id, text: id }); })));
-      model.dataset.choices = signature;
-    }
-    model.value = p.model;
-    model.title = p.model && p.model !== "__none" ? p.model : "";
+    p.models = sum.models || [];
+    p.whole = n.all;
     stats(slot("patrol-stats"), [["记录", "Records", n.all], ["她开了口", "She spoke", sum.spoke], ["已复盘", "Reviewed", sum.reviewed], ["已批准", "Approved", sum.approved]]);
     chips(slot("patrol-kinds"), ["all", "chime", "direct", "followup", "near", "idle"].map(function (k) { return [k, KIND[k], n[k]]; }), p.kind, function (k) {
-      p.kind = k; p.page = 1; unpin(); redraw("patrol", loadList);
+      p.kind = k;
+      refilter();
     });
+    slot("patrol-kinds-note").hidden = !narrowed();
   }
-  function putList(res, all) {                        // 左边那一列：记录和翻页。焦点原来在哪一行，摆完还在那一行
-    var p = S.patrol, list = slot("patrol-list"), at = list.contains(document.activeElement) ? document.activeElement.closest(".sb-row") : null;
-    p.items = res.items; p.total = res.total; p.pages = Math.max(1, Math.ceil(res.total / p.size));
+  function putList(res) {                             // 左边那一列：记录和翻页。焦点原来在哪一行，摆完还在那一行
+    var p = S.patrol, list = slot("patrol-list"), box = slot("patrol-scroll"), at = list.contains(document.activeElement) ? document.activeElement.closest(".sb-row") : null;
+    var view = viewOf(), top = view === p.view ? box.scrollTop : 0;
+    p.items = res.items; p.total = res.total; p.pages = Math.max(1, Math.ceil(res.total / p.size)); p.view = view;
     if (res.items.length) listOf(list, res.items, res.total, p.id);
-    else fill(list, emptyBox(p.page > 1 ? "这一页已经没有记录了" : all ? "没有符合条件的记录" : "还没有记录"));
-    var pageInput = slot("patrol-page");
-    pageInput.max = p.pages;
-    if (document.activeElement !== pageInput) pageInput.value = p.page;
-    slot("patrol-total").textContent = "共 " + comma(p.total) + " 条";
+    else fill(list, !p.whole ? emptyBox("还没有记录") : [emptyBox("没有符合条件的记录", "整间分所一共 " + comma(p.whole) + " 条，放宽条件再看看。"),
+      el("div.pg-list-foot", null, el("button.sb-link", { type: "button", "data-act": "clear", text: "清空筛选" }))]);
+    drawPager();
+    box.scrollTop = top;                               // 换了一页、换了筛选，从头看起；还是这一页，停在原来滚到的地方
+    if (at) refocus(list, '.sb-row[data-id="' + at.getAttribute("data-id") + '"] .sb-row-hit', true);
+  }
+  // 列表上面那一行（筛出几条、第几页），和列表末尾的「下一页」
+  function drawPager() {
+    var p = S.patrol, input = slot("patrol-page"), prev = slot("patrol-prev"), next = slot("patrol-next"), total = slot("patrol-total"), foot = slot("patrol-foot");
+    var on = document.activeElement, say = (filtered() ? "筛出 " : "共 ") + comma(p.total) + " 条", all = filtered() ? "整间分所 " + comma(p.whole) + " 条" : "";
+    if (total.textContent !== say + all) fill(total, [el("b", { text: say }), all ? el("small", { text: all }) : null]);
+    input.max = p.pages;
+    if (on !== input) input.value = p.page;            // 正在里面打页码的时候不动它
     slot("patrol-pages").textContent = "/ " + p.pages;
-    slot("patrol-prev").disabled = p.page <= 1;
-    slot("patrol-next").disabled = p.page >= p.pages;
-    if (at) refocus(list, '.sb-row[data-id="' + at.getAttribute("data-id") + '"] .sb-row-hit');
+    prev.disabled = p.page <= 1;
+    next.disabled = p.page >= p.pages;
+    // 刚按的那个翻到头变灰了：焦点换到另一个，两个都灰了就放到页码上，不让它丢
+    if ((on === prev || on === next) && on.disabled) (prev.disabled ? next.disabled ? input : next : prev).focus();
+    foot.hidden = p.page >= p.pages;
+    fill(foot, foot.hidden ? null : el("button.sb-link", { type: "button", "data-act": "next", text: "接着看第 " + (p.page + 1) + " 页" }));
   }
   // 列表顶上的那张小条：有新记录了。点一下才换上来，不自己往下挤。n 是几条，-1 是数不清
   function news(n) {
@@ -863,7 +1010,15 @@
     });
     return call(split ? "panel" : "review", body);
   }
-  function loadList() {
+  /* 读一遍列表，摆到左边，再定右边看哪一条。p.land 是这一回指定好的：
+       "top" / "end"  J、K 走到一页的头尾，接着翻页：落在这一页里比眼前这条早（晚）的头一条。
+                      平常就是页头、页尾；审着审着进了新记录，整页往下挤过，刚看过的那几条就跳过去
+       "stay"         还看眼前这一条，不在列表里也看（刚保存过，可能已经不符合筛选了）
+       一个数          排在第几的那一条（刚删掉一条，看补上来的）
+     没有指定，就看地址里钉着的、有没保存的改动的、还在列表里的；都不是，再挑一条。
+     again：右边那一条也要重新读一遍（true，或者只在它是这个编号的时候）。
+     不给的话，还是同一条就不重摆：换筛选、翻页的时候，手上可能正写着期望回复 */
+  function loadList(again) {
     var p = S.patrol, mine = latest("list");
     // 「没开口」的两半（想接没接、旁听）记录接口筛不出来，走面板自己的 records
     return Promise.all([
@@ -871,45 +1026,88 @@
       call("panel", { action: "counts", group: roomId() })
     ]).then(function (both) {
       if (!mine()) return null;
-      var res = both[0], sum = both[1], pages = Math.max(1, Math.ceil(res.total / p.size));
-      if (p.page > pages) { p.page = pages; return loadList(); }   // 删到这一页空了：退回最后一页
-      learn(res.items.map(function (r) { return r.nickname; }));
-      tally(sum);
-      putList(res, sum.counts.all);
-      news(0);
-      var want = parse().id || p.id;                   // 默认看第一条她开了口的
-      var first = res.items.filter(function (r) { return r.reply; })[0] || res.items[0];
-      if (p.gap != null) {                             // 刚删掉一条：看补到它那个位置上的一条
-        first = res.items[Math.min(p.gap, res.items.length - 1)] || first;
-        p.gap = null;
+      var res = both[0], rows = res.items, pages = Math.max(1, Math.ceil(res.total / p.size)), land = p.land, want, list = slot("patrol-list");
+      if (p.page > pages) { p.page = pages; return loadList(again); }   // 删到这一页空了，或者换了每页条数：退回最后一页
+      p.land = "";
+      learn(rows.map(function (r) { return r.nickname; }));
+      tally(both[1]);
+      if (land === "top" || land === "end") want = p.item && beyond(rows, p.item, land === "top" ? 1 : -1) || rows[land === "top" ? 0 : rows.length - 1];
+      else if (typeof land === "number") want = rows[Math.min(land, rows.length - 1)];
+      want = want ? want.id : land === "stay" ? p.id : parse().id || (unsaved() || spotOf(p.id, rows) >= 0 ? p.id : 0);
+      if (!want && rows.length) {                      // 刚打开、什么都没筛：先看她开了口的那一条。筛过、翻过页：从头一条看起
+        want = (!filtered() && p.page === 1 && rows.filter(function (r) { return r.reply; })[0] || rows[0]).id;
       }
-      if (!want || (!parse().id && !res.items.some(function (r) { return r.id === want; }))) want = first ? first.id : 0;
-      if (!want) { p.id = 0; p.sig = ""; p.live = false; latest("detail"); fill(slot("patrol-detail"), emptyBox("这里没有可以看的记录")); return null; }
-      return pick(want);
+      p.id = want;
+      putList(res);
+      news(0);
+      if (land === "top" || land === "end") setHash(want ? "#patrol/" + want : "#patrol");
+      if (!want) { p.sig = ""; p.live = false; p.item = null; latest("detail"); fill(slot("patrol-detail"), emptyBox("这里没有可以看的记录")); return null; }
+      if (again !== true && again !== want && p.item && p.item.id === want) { latest("detail"); recrumb(); reveal(list); return null; }
+      return pick(want, land === "top" || land === "end");
+    }, function (e) {
+      if (mine()) p.land = "";
+      throw e;
     });
   }
-  function unpin() {                                  // 换了筛选或者翻了页，就不再钉着地址里的那一条
+  function spotOf(id, rows) { return (rows || S.patrol.items).map(function (r) { return r.id; }).indexOf(id); }   // 排在这一页的第几条，不在是 -1
+  function unsaved() { return !!(S.patrol.id && DRAFTS[draftKey(S.patrol.id)]); }   // 眼前这一条有没有没保存的改动
+  // 换了筛选、翻了页，就不再钉着原来那一条。它有没保存的改动的话接着开着，免得写到一半被换走
+  function unpin() {
+    if (unsaved()) return;
     S.patrol.id = 0;
     if (parse().id) setHash("#patrol");
   }
-  function pick(id) {
-    var p = S.patrol, mine = latest("detail");
+  // asked：人点名要看的这一条（点了那一行，按了 J、K）；不是的话，就是列表换了以后顺手挑的
+  function pick(id, asked) {
+    var p = S.patrol, mine = latest("detail"), list = slot("patrol-list"), fresh = !p.item || p.item.id !== id;
     p.id = id;
-    $$(".sb-row", slot("patrol-list")).forEach(function (li) { li.classList.toggle("is-selected", Number(li.getAttribute("data-id")) === id); });
+    $$(".sb-row", list).forEach(function (li) { li.classList.toggle("is-selected", Number(li.getAttribute("data-id")) === id); });
+    if (asked && list.contains(document.activeElement)) refocus(list, ".is-selected .sb-row-hit", true);   // 焦点在列表里，就跟着选中的那一行走
+    reveal(list, asked);
     return call("review", { action: "detail", group: roomId(), id: id }).then(function (res) {
       if (!mine()) return;
       drawDetail(res.item);
       SB.refresh(slot("patrol-detail"));
-      reveal(slot("patrol-list"));
+      if (fresh) face(asked);
     }, function (e) {                                  // 这一条读不到（多半是过期清掉了）：只说在右边，左边的列表照旧
       if (!mine()) return;
-      p.sig = ""; p.live = false;
+      p.sig = ""; p.live = false; p.item = null;
       fill(slot("patrol-detail"), emptyBox("这一条读不到", e.message));
     });
   }
-  function step(by) {                                  // 上一条、下一条
-    var p = S.patrol, i = p.items.map(function (r) { return r.id; }).indexOf(p.id), next = p.items[i + by];
-    if (i >= 0 && next) jump("#patrol/" + next.id);
+  /* 换了一条，就从头看起：详情的开头要是已经滚到屏幕上面去了，把它滚回来。
+     窄屏上列表在上、详情在下，人点名要看的那一条还在屏幕底下的话，也滚过去 */
+  function face(asked) {
+    var top = slot("patrol-detail").getBoundingClientRect().top;
+    if (top < 0 || (asked && top > window.innerHeight * 0.6)) window.scrollBy({ top: top - 12, behavior: SB.calm() || top < 0 ? "auto" : "smooth" });
+  }
+  // rows 是新的在前。找离 x 最近的一条：by 是 1 往早里找，是 -1 往晚里找
+  function beyond(rows, x, by) {
+    var fit = rows.filter(function (r) { return r.id !== x.id && (r.at < x.at || (r.at === x.at && r.id < x.id)) === by > 0; });
+    return fit[by > 0 ? 0 : fit.length - 1] || null;
+  }
+  // 往下（by 是 1）、往上（by 是 -1）的那一条。眼前这一条不在这一页里的话（换过筛选、刚保存完），按时间接着找
+  function nextTo(by) {
+    var p = S.patrol, i = spotOf(p.id);
+    return i >= 0 ? p.items[i + by] : p.item ? beyond(p.items, p.item, by) : p.items[0];
+  }
+  function canTurn(by) { return by > 0 ? S.patrol.page < S.patrol.pages : S.patrol.page > 1; }
+  function step(by) {                                  // 下一条、上一条。走到一页的头尾，接着翻页
+    var p = S.patrol, next = nextTo(by);
+    if (viewOf() !== p.view) return;                   // 新的一页还没摆上来，等它
+    if (next) { jump("#patrol/" + next.id); return; }
+    if (!canTurn(by)) return;
+    p.land = by > 0 ? "top" : "end";
+    turn(p.page + by);
+  }
+  function turn(to) {                                  // 翻到第几页。写的不是数就不动，超出头尾的停在头一页、最后一页
+    var p = S.patrol, page = Math.trunc(Number(to));
+    page = String(to).trim() === "" || !isFinite(page) ? p.page : Math.max(1, Math.min(p.pages, page));
+    slot("patrol-page").value = page;
+    if (page === p.page) return Promise.resolve();
+    p.page = page;
+    if (!p.land) unpin();
+    return redraw("patrol", loadList);
   }
   /* 复盘里还没保存的改动，按「分所/记录」记在这里。换一条、换分所、点刷新都还在，回到那一条时原样放回去。
      沙盒里存不了本地，所以每改一下，停手半秒就往后端送一份（按后台账号记）：整页刷新、换一台设备打开，草稿都还在。
@@ -988,37 +1186,80 @@
   function showDraft(d) {
     return d.kind === "silent" && (d.stage === "已撤销" || d.stage === "未发出");
   }
-  function reviewAnswer(d, live) {
-    var label = "小绘", body = d.reply;
+  /* 「这一句」里挂在两个气泡底下的小字，不用往下翻就看得出：接的是谁的哪一段，为什么没发，记下的模型名从哪来，草稿花了多少。
+     记录上没有的那一项就不写 */
+  function footnote(head, kids) { return el("span.sb-msg-note", null, [el("b", { text: head }), kids]); }
+  function askedNotes(d) {                             // 群友那句底下
+    var thread = threadOf(d), previous = d.previous, silent = d.kind === "silent";
+    if (!thread) return null;
+    var notes = [footnote(silent ? "像是接话" : "接着聊", thread.brief + "。" + thread.by)];
+    if (previous && previous.reply) {
+      var line = previous.reply.replace(/\s+/g, " ");
+      var excerpt = Array.from(line);
+      if (excerpt.length > 80) line = excerpt.slice(0, 80).join("") + "…";
+      notes.push(footnote(silent ? "候选原话" : "接的原话", ["小绘对", who(previous.nickname), "说过「", say(line), "」"]));
+    }
+    return notes;
+  }
+  function reviewAnswer(d, live, steps) {              // 她那一句，或者没发出去的草稿
+    var label = "小绘", body = d.reply, dec = d.decision || {}, trace = d.trace || {}, how = WROTE[dec["起草状态"]], from = FROM[dec["模型依据"]], used = [];
     if (!body && showDraft(d)) {
-      var trace = d.trace || {}, status = (d.decision || {})["起草状态"];
       if (d.draft) {
-        label += " · " + (status || "草稿") + " · 未发送";
+        label += " · " + (how && how[1] || "没有发出的草稿");
         body = d.draft;
-      } else if (status === "未收到正文") {
-        body = "起草中断时还没收到正文。";
+      } else if (dec["起草状态"] === "未收到正文") {
+        body = "请求发出去了，还没收到正文就停下了。";
       } else if (d.stage === "已撤销") {
-        body = trace.requests || d.model ? "这次起草没有留下正文。" : "起草前已撤销，未调用起草模型。";
+        body = trace.requests || d.model ? "这次起草没有留下正文。" : "还没动笔就停下了，没有调用起草模型。";
       }
-      if (trace.requests) label += trace.requests.tokens ? " · 已报告 " + comma(trace.requests.tokens) + " 弦能" : " · 用量未返回";
+      if (trace.requests) used.push("起草 " + (trace.requests.tokens ? comma(trace.requests.tokens) + " 弦能" : "没有报上来"));
+      if (trace.recheck) used.push("复核 " + (trace.recheck.tokens ? comma(trace.recheck.tokens) + " 弦能" : "没有报上来"));
     }
     if (!body) body = live ? "还没有发出，这一句还在路上。" : lostOf(d) ? "这一句没有发出来，记录断在了半路。" : "这一句她没有开口。";
     return el("div.sb-msg.is-hers" + (d.reply ? "" : ".is-none"), null, [
-      el("b.sb-msg-who", { text: label }), el("p", null, say(body))
+      el("b.sb-msg-who", { text: label }), el("p", null, say(body)),
+      d.reply || live ? null : footnote("为什么", say(steps[steps.length - 1].sum)),   // 和回路最后一环说的是同一句
+      d.model ? footnote("模型", [idOf(d.model), from ? state(from[0], from[1]) : null]) : null,
+      used.length ? footnote("用量", used.join("，")) : null
     ]);
+  }
+  function crumbOf(d) {                               // 详情最上面那一行：第几条、什么时候、复盘到哪一步、上一条下一条
+    var p = S.patrol, i = spotOf(d.id), st = statusOf(d);
+    function go(by, sign, name, key) {
+      return el("button", { type: "button", "aria-label": name, title: name + "（" + key + "）", disabled: !nextTo(by) && !canTurn(by), on: { click: function () { step(by); } } }, sign);
+    }
+    return el("div.sb-crumb", null, [
+      el("b", { text: i >= 0 ? "第 " + comma((p.page - 1) * p.size + i + 1) + " 条" : DRAFTS[draftKey(d.id)] ? "还没保存的一条" : "单独打开的一条" }),
+      el("span", { text: i >= 0 ? (filtered() ? "筛出 " : "共 ") + comma(p.total) + " 条" : "不在左边这一页里" }),
+      el("time", { text: monthDay(d.at) + " " + clock(d.at, true) }),
+      state(STATUS[st][0], STATUS[st][1]),
+      el("div.sb-crumb-end", null, el("div.sb-pager", null, [go(-1, "‹", "上一条", "K"), go(1, "›", "下一条", "J")]))
+    ]);
+  }
+  function recrumb() {                                 // 列表换了：只换这一行，下面正写着的表单不动
+    var p = S.patrol, old = $(".sb-crumb", slot("patrol-detail")), fresh, had;
+    if (!old || !p.item) return;
+    fresh = crumbOf(p.item);
+    if (fresh.outerHTML === old.outerHTML) return;
+    had = old.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : "";
+    old.parentNode.replaceChild(fresh, old);
+    if (had && !refocus(fresh, 'button[aria-label="' + had + '"]:not([disabled])', true)) refocus(fresh, "button:not([disabled])", true);
   }
   function drawDetail(d) {
     var p = S.patrol, box = slot("patrol-detail");
+    var had = $(".sb-crumb", box) && $(".sb-crumb", box).contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : "";
     learn([d.nickname].concat(d.context.map(function (c) { return c.nickname; })));
-    var i = p.items.map(function (r) { return r.id; }).indexOf(d.id), st = statusOf(d), steps = pathOf(d);
+    p.item = d;
+    var steps = pathOf(d);
     var fig = routeOf(d, steps), flow = flowOf(steps), live = nowOf(d), spoke = !!(d.reply || d.draft);
     var replayBtn = el("button.sb-btn.is-sm", { type: "button", on: { click: function () { replay(fig, flow, replayBtn); } } }, el("span", { text: "回放" }));
-    var saved = el("span.pg-saved", { role: "status", text: p.flash });
+    var saved = el("span.pg-saved", { role: "status", text: p.saved === d.id ? "已保存" : "" });
     var submit = el("button.sb-btn.is-primary", { type: "submit" }, el("span", { text: "保存反馈" }));
-    var key = draftKey(d.id), kept = DRAFTS[key], told = false;
+    var key = draftKey(d.id), kept = DRAFTS[key], told = false, saving = false;
     var base = { ds: d.decision_score || 0, rs: spoke ? d.reply_score || 0 : 0, preferred: d.preferred || "", note: d.note || "", approved: !!d.approved };
     function same(v) { return Object.keys(base).every(function (k) { return v[k] === base[k]; }); }
-    p.flash = "";
+    p.saved = 0;
+    if (p.lost && p.lost.id === d.id) p.lost = null;   // 回来看它了
     p.sig = sigOf(d);
     p.live = !!live;
     p.retell = function () { if (told && DRAFTS[key]) dirty(holding()); };
@@ -1080,10 +1321,13 @@
     form.addEventListener("change", hold);
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
-      if (submit.disabled) return;
+      if (saving) return;                              // 连点两下会撞上「记录已有变化」
       var at = form.contains(document.activeElement) ? document.activeElement : null;   // 保存后整块重画，记住焦点原来在哪
-      var back = !at ? "" : at.name ? '[name="' + at.name + '"]' + (at.type === "radio" ? ":checked" : "") : 'button[type="submit"]';
-      submit.disabled = true;                          // 连点两下会撞上「记录已有变化」
+      var back = !at ? "" : at.type === "radio" ? '[name="' + at.name + '"]:checked' : at.type === "checkbox" ? '[name="' + at.name + '"]' : 'button[type="submit"]';
+      // 在打字的框里按 Ctrl+Enter 存的，焦点当场就放到「保存反馈」上：不等存完，接着按 J 就是看下一条，不会往框里打字
+      if (/^(TEXTAREA|INPUT)$/.test(at && at.tagName) && !/^(radio|checkbox)$/.test(at.type)) submit.focus({ preventScroll: true });
+      saving = true;
+      if (p.lost && p.lost.id === d.id) p.lost = null;   // 上一回没存上，这一回还不知道
       dirty("正在保存");
       call("review", {
         action: "save", group: roomId(), id: d.id, revision: d.revision,
@@ -1092,35 +1336,33 @@
       }).then(function () {
         delete DRAFTS[key];
         push(key, true);
-        p.flash = "已保存";
-        return redraw("patrol", loadList).then(function () {
-          if (back) refocus(slot("patrol-detail"), "form.sb-form " + back);
+        if (p.id === d.id) {                           // 还看着这一条。筛着「待复盘」的话，它已经不在列表里了，也接着看它，按 J 再走
+          p.saved = d.id;
+          p.land = "stay";
+        }                                              // 存着的时候已经按了 J：只换左边的列表，不碰正看着的那一条
+        return redraw("patrol", function () { return loadList(d.id); }).then(function () {
+          var on = document.activeElement;
+          if (back && p.id === d.id && (!on || on === document.body)) refocus(slot("patrol-detail"), "form.sb-form " + back);   // 存着的时候已经去点了别处，就不抢回来
         });
       }, function (e) {
-        submit.disabled = false;
+        saving = false;
         dirty(e.message, true);
+        p.lost = { id: d.id, text: clock(d.at, true) + " 那一条：" + String(e.message).replace(/[。.]$/, "") + "。改动还替你留着，" };
+        tellLost();
       });
     });
 
     fill(box, [
-      el("div.sb-crumb", null, [
-        el("b", { text: i >= 0 ? "第 " + comma((p.page - 1) * p.size + i + 1) + " 条" : "单独打开的一条" }),
-        el("span", { text: i >= 0 ? "共 " + comma(p.total) + " 条" : "不在左边这一页里" }),
-        el("time", { text: monthDay(d.at) + " " + clock(d.at, true) }),
-        state(STATUS[st][0], STATUS[st][1]),
-        el("div.sb-crumb-end", null, el("div.sb-pager", null, [
-          el("button", { type: "button", "aria-label": "上一条", disabled: i <= 0, on: { click: function () { step(-1); } } }, "‹"),
-          el("button", { type: "button", "aria-label": "下一条", disabled: i < 0 || i >= p.items.length - 1, on: { click: function () { step(1); } } }, "›")
-        ]))
-      ]),
+      crumbOf(d),
       sec("这一句", "Message", null, el("div.sb-talk", null, [
         el("div.sb-msg", null, [
           el("b.sb-msg-who.sb-name", { text: d.nickname }),
           d.quote ? el("span.sb-msg-quote", null, say(d.quote)) : null,
           el("p", null, say(d.text)),
-          d.caption ? el("span.sb-msg-seen", null, ["影像所见：", say(d.caption)]) : null
+          d.caption ? el("span.sb-msg-seen", null, ["影像所见：", say(d.caption)]) : null,
+          askedNotes(d)
         ]),
-        reviewAnswer(d, live)
+        reviewAnswer(d, live, steps)
       ])),
       sec("弦能回路", "Route", el("span.pg-inline", null, [el("span", { text: "一句话的去向" }), steps.length > 2 ? replayBtn : null]), [fig, flow]),
       sec("前后消息", "Around it", "往前最多六句，往后最多四句", el("ol.sb-thread", null, d.context.map(function (c) {
@@ -1131,6 +1373,7 @@
       }))),
       sec("复盘", "Review", "分数和期望回复只留在这里，不会发到群里", form)
     ]);
+    if (had && !refocus(box, '.sb-crumb button[aria-label="' + had + '"]:not([disabled])', true)) refocus(box, ".sb-crumb button:not([disabled])", true);
   }
   function remove(d) {
     ask({ title: "删除这条记录？", text: "删除后不能恢复。如果它已经批准，导出里也不会再有这一条。", yes: "删除" }).then(function (yes) {
@@ -1139,7 +1382,7 @@
         var p = S.patrol, i = p.items.map(function (r) { return r.id; }).indexOf(d.id);
         delete DRAFTS[draftKey(d.id)];
         push(draftKey(d.id), true);
-        p.gap = i < 0 ? null : i;
+        p.land = i < 0 ? "" : i;
         p.id = 0;
         if (parse().id) setHash("#patrol");
         redraw("patrol", loadList).then(function () {
@@ -1180,6 +1423,11 @@
       text.scrollTop = text.scrollLeft = 0;
     }, function (e) { sorry("没有导出来", e); });
   }
+  function showRows(r) {                               // 从评分对比的一行，跳到它对应的那几条记录
+    Object.assign(S.patrol, { tab: "records", kind: r.kind, model: r.model || "__none", mode: "", status: "reviewed", q: "", page: 1, id: 0 });
+    if (parse().id) setHash("#patrol");
+    redraw("patrol");
+  }
   function drawCompare(soft) {
     var mine = latest("compare");
     return call("panel", { action: "summary", group: roomId() }).then(function (res) {   // 面板这份把「没开口」拆成想接没接、旁听
@@ -1191,12 +1439,15 @@
         fill(slot("patrol-compare"), el("caption", null, emptyBox("还没有复盘过的记录", "在「逐条记录」里给几条打了分，这里就能按类型、模型、提示词版本来比。")));
         return;
       }
+      var cols = ["复盘过", "该不该开口", "说得怎么样", "已批准"];
+      function num(i, kids) { return el("td.is-num.pg-nowrap", { "data-th": cols[i] }, kids); }   // 手机上一行摊成一张卡，列名写在数字上面
       fill(slot("patrol-compare"), [
         el("thead", null, el("tr", null, ["类型", "回复模型", "提示词版本"].map(function (h) { return el("th", { text: h }); })
-          .concat(["复盘过", "该不该开口", "说得怎么样", "已批准"].map(function (h) { return el("th.is-num", { text: h }); })))),
+          .concat(cols.map(function (h) { return el("th.is-num", { text: h }); })))),
         el("tbody", null, res.items.map(function (r) {
-          return el("tr", null, [el("td", { text: KIND[r.kind] || r.kind }), el("td", { text: r.model || "没有用模型" }), el("td", { text: r.variant || "—" }),
-            el("td.is-num", { text: comma(r.n) }), el("td.is-num", { text: mark(r.decision, r.dn) }), el("td.is-num", { text: r.kind === "idle" && !r.rn ? "不适用" : mark(r.response, r.rn) }), el("td.is-num", { text: comma(r.approved) })]);
+          return el("tr", null, [el("td.pg-nowrap", { text: KIND[r.kind] || r.kind }), el("td.pg-id", null, r.model ? idOf(r.model) : "未记录"), el("td.pg-variant", { text: r.variant || "—" }),
+            num(0, el("button.sb-link", { type: "button", title: "去「逐条记录」看这个类型、这个模型复盘过的记录。提示词版本筛不了，会一起列出来", on: { click: function () { showRows(r); } } }, comma(r.n) + " 条")),
+            num(1, mark(r.decision, r.dn)), num(2, r.kind === "idle" && !r.rn ? "不适用" : mark(r.response, r.rn)), num(3, comma(r.approved))]);
         }))
       ]);
     });
@@ -1515,20 +1766,30 @@
     });
   }
 
-  roomBtn.addEventListener("click", function () { if (menu.hidden) openMenu(); else closeMenu(); });
+  roomBtn.addEventListener("click", function () { if (menuBtn === roomBtn) closeMenu(); else openMenu(); });
+  slot("patrol-model").addEventListener("click", function () { if (menuBtn === this) closeMenu(); else openModels(); });
+  slot("patrol-model").addEventListener("keydown", function (ev) {   // 和下拉框一样，按上下键也点得开
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); if (menuBtn !== this) openModels(); }
+  });
   menu.addEventListener("click", function (ev) {
-    var b = ev.target.closest ? ev.target.closest("button[data-room]") : null;
+    var b = ev.target.closest ? ev.target.closest("button[data-room], button[data-model]") : null;
     if (!b) return;
     closeMenu(true);
-    setRoom(Number(b.getAttribute("data-room")));
+    if (b.hasAttribute("data-room")) setRoom(Number(b.getAttribute("data-room")));
+    else setModel(b.getAttribute("data-model"));
   });
   menu.addEventListener("keydown", function (ev) {
-    var all = $$("button", menu), i = all.indexOf(document.activeElement);
-    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); all[(i + (ev.key === "ArrowDown" ? 1 : -1) + all.length) % all.length].focus(); }
+    var all = $$("button", menu), i = all.indexOf(document.activeElement), to = -1;
+    if (ev.key === "ArrowDown") to = (i + 1) % all.length;
+    else if (ev.key === "ArrowUp") to = (i - 1 + all.length) % all.length;
+    else if (ev.key === "Home") to = 0;
+    else if (ev.key === "End") to = all.length - 1;
+    else if (ev.key === "Tab") closeMenu(true);        // 焦点先回到按钮上，再由浏览器挪到下一个，菜单不留在身后
+    if (to >= 0 && all[to]) { ev.preventDefault(); all[to].focus(); }
   });
-  document.addEventListener("click", function (ev) { if (!menu.hidden && !menu.contains(ev.target) && !roomBtn.contains(ev.target)) closeMenu(); });
+  document.addEventListener("click", function (ev) { if (menuBtn && !menu.contains(ev.target) && !menuBtn.contains(ev.target)) closeMenu(); });
   window.addEventListener("resize", function () { closeMenu(); });
-  window.addEventListener("scroll", function () { closeMenu(); }, true);
+  window.addEventListener("scroll", function (ev) { if (ev.target !== menu && !menu.contains(ev.target)) closeMenu(); }, true);   // 菜单自己滚不算
 
   document.getElementById("mask").addEventListener("change", function () { app.classList.toggle("is-masked", this.checked); });
   reloadBtn.addEventListener("click", function () { boot(true); });
@@ -1536,11 +1797,15 @@
   app.addEventListener("click", function (ev) {
     var b = ev.target.closest ? ev.target.closest("[data-tabs] button, [data-act]") : null;
     if (!b) return;
-    if (b.getAttribute("data-act") === "export") { exportAll(); return; }
-    if (b.getAttribute("data-act") === "boot") { boot(); return; }
-    if (b.getAttribute("data-act") === "news") {     // 把新记录换上来：回到第一页，筛选不动
+    var act = b.getAttribute("data-act");
+    function toTop() { slot("patrol-scroll").scrollTop = 0; refocus(slot("patrol-list"), ".sb-row-hit", true); }   // 原来按的那个按钮没了，焦点放到头一行
+    if (act === "export") { exportAll(); return; }
+    if (act === "boot") { boot(); return; }
+    if (act === "clear") { clearFilters().then(toTop); return; }
+    if (act === "next") { turn(S.patrol.page + 1).then(toTop); return; }
+    if (act === "news") {                              // 把新记录换上来：回到第一页，筛选不动，看着的那一条也不动
       S.patrol.page = 1;
-      redraw("patrol", loadList).then(function () { refocus(slot("patrol-list"), ".sb-row-hit"); });
+      redraw("patrol", loadList).then(toTop);
       return;
     }
     var name = b.parentElement.getAttribute("data-tabs");
@@ -1548,38 +1813,30 @@
     S[name].tab = b.getAttribute("data-tab");
     redraw(name);
   });
-  function patrolPage(value) {
-    var p = S.patrol, page = Math.trunc(Number(value));
-    p.page = value && Number.isFinite(page) ? Math.max(1, page) : p.page;
-    slot("patrol-page").value = p.page;
-    unpin();
-    redraw("patrol", loadList);
-  }
+  // 页码：回车或者点「跳转」才翻。翻完焦点还在框里、数字选着，可以接着打下一个；打了没跳就走开的，变回现在这一页
+  slot("patrol-page").addEventListener("focus", function () { this.select(); });
   slot("patrol-page").addEventListener("keydown", function (ev) {
-    if (ev.key === "Enter") {
-      ev.preventDefault();
-      ev.stopPropagation();
-      patrolPage(this.value && Math.min(S.patrol.pages, Number(this.value)));
-    }
-    if (ev.key === "Escape") this.value = S.patrol.page;
+    if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); turn(this.value); this.select(); }
+    if (ev.key === "Escape") { this.value = S.patrol.page; this.select(); }
   });
-  slot("patrol-prev").addEventListener("click", function () { patrolPage(S.patrol.page - 1); });
-  slot("patrol-next").addEventListener("click", function () { patrolPage(S.patrol.page + 1); });
-  slot("patrol-go").addEventListener("click", function () { patrolPage(Math.min(S.patrol.pages, Number(slot("patrol-page").value))); });
-  ["mode", "model", "size"].forEach(function (key) {
-    slot("patrol-" + key).addEventListener("change", function () {
-      var p = S.patrol, first = (p.page - 1) * p.size;
-      p[key] = key === "size" ? Number(this.value) : this.value;
-      patrolPage(key === "size" ? Math.floor(first / p.size) + 1 : 1);
-    });
+  slot("patrol-page").addEventListener("blur", function () {
+    var input = this;                                  // 晚一点再变：有的浏览器点按钮时不说焦点去了哪，得等「跳转」先读到这个数
+    setTimeout(function () { if (document.activeElement !== input) input.value = S.patrol.page; }, 600);
   });
-  slot("patrol-reset").addEventListener("click", function () {
-    Object.assign(S.patrol, { page: 1, model: "", mode: "", status: "all", kind: "all", q: "" });
-    unpin();
-    redraw("patrol");
+  slot("patrol-prev").addEventListener("click", function () { turn(S.patrol.page - 1); });
+  slot("patrol-next").addEventListener("click", function () { turn(S.patrol.page + 1); });
+  slot("patrol-go").addEventListener("click", function () { turn(slot("patrol-page").value); });
+  slot("patrol-size").addEventListener("change", function () {   // 换了每页几条：停在正看着的那一条所在的页；它不在这一页里，就停在这一页原来的头一条
+    var p = S.patrol, spot = (p.page - 1) * p.size + Math.max(0, spotOf(p.id));
+    p.size = Number(this.value);
+    p.page = Math.floor(spot / p.size) + 1;
+    redraw("patrol", loadList);
   });
-  slot("patrol-status").addEventListener("change", function () { S.patrol.status = this.value; S.patrol.page = 1; unpin(); redraw("patrol"); });
-  typed("patrol-q", function (v) { S.patrol.q = v; S.patrol.page = 1; unpin(); redraw("patrol", loadList); });
+  ["status", "mode"].forEach(function (key) {
+    slot("patrol-" + key).addEventListener("change", function () { S.patrol[key] = this.value; refilter(); });
+  });
+  slot("patrol-reset").addEventListener("click", clearFilters);
+  typed("patrol-q", function (v) { S.patrol.q = v; refilter(); });
   slot("chips-sort").addEventListener("change", function () { S.chips.sort = this.value; S.chips.page = 1; redraw("chips"); });
   typed("chips-q", function (v) { S.chips.q = v; S.chips.page = 1; redraw("chips"); });
   typed("atlas-q", function (v) { S.atlas.q = v; S.atlas.page = 1; redraw("atlas"); });
@@ -1593,16 +1850,18 @@
   document.addEventListener("keydown", function (ev) {
     lastKey = Date.now();
     if (ev.key === "Escape") closeMenu(true);
-    if (S.page !== "patrol" || dlg.open) return;
-    var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName || "");
+    if (S.page !== "patrol" || S.patrol.tab !== "records" || dlg.open || !menu.hidden) return;
+    // 在能打字的地方按 J、K 是打字。单选、勾选和页码框打不进字母，照样当成下一条、上一条
+    var typing = /^(TEXTAREA|SELECT)$/.test(ev.target.tagName || "") || (ev.target.tagName === "INPUT" && !/^(radio|checkbox|number)$/.test(ev.target.type));
     if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
       var form = $("form.sb-form", slot("patrol-detail"));
       if (form) { ev.preventDefault(); form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event("submit", { cancelable: true })); }
       return;
     }
     if (typing || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if (ev.key === "j" || ev.key === "J") step(1);
-    if (ev.key === "k" || ev.key === "K") step(-1);
+    if (!/^[jk]$/i.test(ev.key)) return;
+    ev.preventDefault();                               // 在页码框里按，别把选着的数字顶掉
+    step(/j/i.test(ev.key) ? 1 : -1);
   });
   document.addEventListener("click", function (ev) {  // 页内的 # 链接，见 jump
     var a = ev.target.closest ? ev.target.closest('a[href^="#"]') : null;
@@ -1653,7 +1912,7 @@
     var sel = window.getSelection ? window.getSelection() : null, name;
     if (document.documentElement.hasAttribute("data-still")) return "这一页设成了不自己刷新";
     if (dlg.open) return "开着确认框";
-    if (!menu.hidden) return "开着分所菜单";
+    if (!menu.hidden) return "开着一张菜单";
     if ($$(".sb-route").some(function (f) { return f.sbStop; })) return "正在回放";
     if (Date.now() - lastKey < 8000) return "刚刚在打字";
     if (sel && !sel.isCollapsed && app.contains(sel.anchorNode)) return "页面上选着一段字";
@@ -1729,17 +1988,20 @@
       learn(res.items.map(function (r) { return r.nickname; }));
       tally(both[1]);
       if (same) {                                      // 还是这几条：哪一行变了换哪一行。总数变了，重摆一遍就有
-        if (res.total !== p.total) putList(res, both[1].counts.all);
-        else { p.items = res.items; res.items.forEach(swapRow); }
+        if (res.total !== p.total) putList(res);
+        else { p.items = res.items; res.items.forEach(swapRow); drawPager(); }
         news(0);
       } else if (top && added.length && added.every(function (r) { return r.at > top.at || (r.at === top.at && r.id > top.id); })) {
-        // 多出来的都比眼前最新的一条还新：是新记录把这一页往下挤了。不替人挪，只说一声
+        // 多出来的都比眼前最新的一条还新：是新记录把这一页往下挤了。不替人挪，只说一声；还在的那几行，变了的照样换
+        p.items = p.items.map(function (r) { return res.items.filter(function (x) { return x.id === r.id; })[0] || r; });
+        p.items.forEach(swapRow);
         news(added.length < res.items.length ? added.length : -1);
       } else {                                         // 少了几条（在别处删了、过期了），或者原来是空的：照新的摆
-        putList(res, both[1].counts.all);
+        putList(res);
         news(0);
         if (!p.id && res.items.length) return pick((res.items.filter(function (r) { return r.reply; })[0] || res.items[0]).id);
       }
+      recrumb();                                       // 眼前这一条排第几，可能跟着变了
       SB.refresh(slot("patrol-list"));
       return p.tab === "compare" ? drawCompare(true) : softDetail(seen);
     });
@@ -1750,8 +2012,9 @@
     if (!id || !p.sig || busyWith()) return null;
     return call("review", { action: "detail", group: roomId(), id: id }).then(function (res) {
       if (seen !== epoch || p.id !== id || busyWith() || sigOf(res.item) === p.sig) return;
-      var open = $$("details", box).map(function (d) { return d.open; });   // 哪几环展开着，换完照旧
+      var open = $$("details", box).map(function (d) { return d.open; }), at = spotOf(id);   // 哪几环展开着，换完照旧
       drawDetail(res.item);
+      if (at >= 0) { p.items[at] = res.item; swapRow(res.item); }   // 被新记录挤出这一页的，上面没换到它那一行
       $$("details", box).forEach(function (d, i) { if (i < open.length) d.open = open[i]; });
       SB.refresh(box);
     }, function () {});                                // 这一条读不到了：先不动，等人自己点
@@ -1806,9 +2069,7 @@
       if (!mine()) return;
       var text = String(e && e.message || "没有读到数据").replace(/[。.]$/, "");
       if (S.boot) {                                   // 刷新没成：原来的内容留着，在这一页最上面说一声
-        var oops = $('[data-slot="oops"]', pageOf(S.page));
-        oops.hidden = false;
-        $("p", oops).textContent = "这次刷新没有成功：" + text + "。下面还是上一次读到的内容。";
+        oops(S.page, "没读到", "这次刷新没有成功：" + text + "。下面还是上一次读到的内容。");
         return;
       }
       fill(box, [emptyBox("没有连上星空板", text + "。"), el("div.pg-boot-again", null, el("button.sb-btn", { type: "button", "data-act": "boot" }, el("span", { text: "再试一次" })))]);

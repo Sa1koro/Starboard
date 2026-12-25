@@ -421,6 +421,7 @@
 
 /* 状态记号：小菱形 */
 [data-look=lobby] .sb-state::before{width:8px;height:8px;margin:0 2px;border-radius:0;transform:rotate(45deg)}
+[data-look=lobby] .sb-state.is-wrap::before{margin-right:9px}
 [data-look=lobby] .sb-state[data-state=off]::before{border-style:solid}
 [data-look=lobby] .sb-state[data-state=fault]{padding:2px 7px 2px 5px;background:var(--lb-black);color:var(--lb-red-text)}
 [data-look=lobby] .sb-state[data-state=fault]::before{content:":(";width:auto;height:auto;margin:-2px 1px 0 0;background:none;transform:none;font:700 13px/1 var(--sb-lat)}
@@ -529,7 +530,7 @@
   :root[data-look=lobby] .sb-bar{grid-template-columns:auto minmax(0,1fr);grid-template-rows:52px 44px 36px minmax(38px,auto);grid-template-areas:"brand icon" "nav nav" "room room" "looks mask"}
   :root[data-look=lobby] .sb-looks{justify-self:start}
   :root[data-look=lobby] .sb-flips{grid-area:mask;flex-wrap:wrap;justify-content:flex-end;gap:4px 14px;min-width:0;padding:4px 0}
-  :root[data-look=lobby] .sb-nav{gap:6px}
+  :root[data-look=lobby] .sb-nav{gap:6px;--sb-nav-min:64px}
   :root[data-look=lobby] .sb-nav a b{font-size:14.5px;letter-spacing:.02em}
   :root[data-look=lobby] .sb-sec-head::after{display:none}
   :root[data-look=lobby] .sb-fields{gap:9px}

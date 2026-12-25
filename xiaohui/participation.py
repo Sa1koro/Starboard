@@ -427,7 +427,7 @@ class Participation:
             and await session_allows(self.context, event, PLUGIN)
         )
 
-    def delivered(self, event, text, *, chime=False):
+    def delivered(self, event, text, *, chime=False, review_id=None):
         """Only the send callback can open a window for the original speaker."""
         umo = event.unified_msg_origin
         self.sent(umo, text)
@@ -470,6 +470,7 @@ class Participation:
             question_text=(event.message_str or "")[:160],
             members=members | {sender},
             turn=self.rooms[umo].generation,
+            review_id=review_id,
         ))
         del windows[:-8]
 

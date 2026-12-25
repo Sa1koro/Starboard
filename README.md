@@ -7,7 +7,7 @@
 **住在《卡拉彼丘》玩家群里的星绘。**<br>
 闲聊只说一两句，问到卡丘先翻设定库，正经问题认真答。没人叫她的时候，多半只是听着。
 
-**RP 特别版** · 插件 ID `astrbot_plugin_xiaohui_core` · 当前版本 **v0.6.2** · 支持 AstrBot 4.29.4 和 4.30.x · [AGPL-3.0-or-later](LICENSE)
+**RP 特别版** · 插件 ID `astrbot_plugin_xiaohui_core` · 当前版本 **v0.6.3** · 支持 AstrBot 4.29.4 和 4.30.x · [AGPL-3.0-or-later](LICENSE)
 
 [装进你的群](#装进你的群) · [安装与使用](docs/usage.md) · [术语表](docs/glossary.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) · [全部文档](#文档)
 
@@ -48,7 +48,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 
 在设定里，星空板是星绘记病例用的那块旧平板，左边的屏幕已经坏了。在这里它是小绘的运行面板，从 AstrBot 后台的「扩展功能 → 星空板」打开。
 
-<img src="docs/assets/panel/home-paper.png" width="100%" alt="星空板的首页「星庇所」。一个群这次听到 172 句、想接话 7 次、起草 3 次、主动开口 2 次。下面是一句话正走到哪一环、她现在的各项设置，和这一天每小时的消息量。">
+<img src="docs/assets/panel/home-paper.png" width="100%" alt="星空板的首页「星庇所」。一个群这次听到 195 句、想接话 11 次、起草 7 次、主动开口 3 次。下面是一句话正走到哪一环、她现在的各项设置，和这一天每小时的消息量。">
 
 **小绘又没接话？** 翻回那句话看一眼。开了[群聊审阅](docs/usage.md#群聊审阅)的群，她听到的每一句都留着一条「弦能回路」，也就是这句话的去向：想没想接，判断怎么说，起草了没有，最后发没发出去，每一环用了多久、花了多少 Token。
 
@@ -94,20 +94,20 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 不想开后台，在群里发 `/xh_status`（或者 `/星空板`）也行。回的是一份纯文本读数，叫「星绘弦序列」，手机上一屏看完：
 
 ```text
-✦ 星绘弦序列 · v0.6.2
+✦ 星绘弦序列 · v0.6.3
 弦序列稳定，运行 13 小时 0 分
 
 【本次观测】
-听到 172 条，想接话 7 次
-点名 4 次，续聊 1 次
-主动开口 2 次
+听到 195 条，想接话 11 次
+点名 8 次，续聊 5 次
+主动开口 3 次
 
 【模式】自动
-闲聊 4 / 卡丘 1 / 认真 1
+闲聊 11 / 卡丘 1 / 认真 1
 
 【记忆】
 卡丘设定 2,307 条
-群友 8 人，黑话 3 条
+群友 5 人，黑话 3 条
 摘要 5 段
 
 详细读数：/xh_status 详细
@@ -128,7 +128,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 
 需要 AstrBot 4.29.4 或更高版本、一个接好的消息平台，和你自己的聊天模型。建议先在人少的测试群里跑通。
 
-1. **打包。** 在仓库根目录运行 `python tools/package_plugin.py`，生成 `dist/astrbot_plugin_xiaohui_core-v0.6.2-rp.zip`。只用 Python 标准库，设定库已经在包里。
+1. **打包。** 在仓库根目录运行 `python tools/package_plugin.py`，生成 `dist/astrbot_plugin_xiaohui_core-v0.6.3-rp.zip`。只用 Python 标准库，设定库已经在包里。
 2. **上传。** 在 AstrBot 插件管理里上传这个 ZIP。从旧版本升级时插件 ID 不变，升级前先备份运行数据目录和配置。
 3. **导入人格。** 打开 [persona.json](persona.json)，在 AstrBot 人格管理里新建或更新星绘人格，`begin_dialogs` 保持为空，再给目标群选好人格和聊天模型。
 4. **验收。** 在群里发 `/xh_status`，确认「卡丘设定」一行是 `2,307 条`。再各试一句闲聊、一句卡丘技能问题和一句技术提问，然后再发一次 `/xh_status`，看「模式」一栏三个计数的变化。
