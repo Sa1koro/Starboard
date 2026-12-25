@@ -54,6 +54,7 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | `atlas.css` | 这两段的样式 |
 | `atlas.js` | 把四个页面的脚本接到浏览器里的设定库上：问星图的交给 `lore.js`，另外三页交给 `demo-data.js` |
 | `lore.js` | 星图的检索，照 `xiaohui/lore_db.py` 和 `xiaohui/panel.py` 抄成 JavaScript，在访客的浏览器里查 |
+| `dew.js`、`dew.css`、`dew-bar.html` | 官网藏着的那一页：怎么进去，和它最上面的一条，见[官网](#官网) |
 
 没有构建步骤，也不依赖任何库、字体文件或外部图片。图形全部是 CSS 和 SVG 画的。官网多用了 `docs/assets/` 里的截图和动图，试用页另外读一份从设定库导出的数据，别的一样。
 
@@ -500,6 +501,12 @@ python tools/site_build.py
 星图试用页不是另画的，就是 `design/pages/index.html` 那四个页面，由 `site_build.py` 添上三样东西：页面上方的一条说明和最下面的出处（`atlas-bar.html`），浏览器里的检索（`lore.js`），和把页面接到这份检索上的一层（`atlas.js`）。星图那一页读真的设定库，另外三页还是 `demo-data.js` 里编的示例。它不连任何后端，访客查了什么只留在他自己的浏览器里。
 
 `lore.js` 是 `xiaohui/lore_db.py` 和 `xiaohui/panel.py` 里星图那部分的 JavaScript 抄本：认名字、排片段、列条目、找连着的条目、别名表、试一句话。线索词、别名的先后、默认的段数和字数都不写在它里面，由 `site_build.py` 从 Python 那边取出来放进数据文件，它只照着算。后端的检索改了，这个文件要跟着改：`tests/test_site_lore.py` 拿两百多句话和全部条目在两边各查一遍，结果要一模一样，对不上就不会发布。这个测试要用 Node，本机没有就跳过，在 GitHub 上一定会跑。
+
+官网还藏着一页，发布在 `dew/`，是 `rp` 分支的说明书。成品是那条分支上的 `extensions/library/guide.html`。`pages.yml` 生成官网之前先把它取来，用 `--guide` 交给 `site_build.py`；取不到就不带这一页，别的照常发布。首页和文档里都不写它在哪。要改怎么进去，看 `dew.js` 开头的说明，这里不剧透。没带说明书的时候，进去的办法也不会放进页面。本地想看，给它说明书的路径：
+
+```
+python tools/site_build.py --guide 说明书.html
+```
 
 设定库改编自 BWIKI，不适用 AGPL，见 [NOTICE.md](../../NOTICE.md)。数据文件开头和试用页底部都带着署名和许可链接，改页面时不要拿掉。
 
