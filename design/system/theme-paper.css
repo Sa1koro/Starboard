@@ -268,6 +268,7 @@
 [data-look=paper] .sb-route-steps li.is-now{--sb-tilt:-3deg;color:#fff;filter:drop-shadow(3px 5px 0 var(--pp-cast3))}
 [data-look=paper] .sb-route-steps li.is-now::before{background:var(--sb-accent)}
 [data-look=paper] .sb-route-steps li.is-now small{color:#fff}
+[data-look=paper] .sb-route-steps li.is-now::after{border-top-color:rgba(255,255,255,.55);color:#fff}
 [data-look=paper] .sb-route-steps li.is-now b::before{box-shadow:0 0 0 1.5px #fff}
 [data-look=paper] .sb-route-steps li.is-todo{color:var(--pp-soft);filter:none}
 [data-look=paper] .sb-route-steps li.is-todo::before{clip-path:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 68' preserveAspectRatio='none'%3E%3Cpath d='M13 .75H87L99.25 13V67.25H.75V13Z' fill='none' stroke='%238C92A8' stroke-width='1.5' stroke-dasharray='5 4' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
@@ -421,6 +422,7 @@
   [data-look=paper] .sb-nav{margin-top:2px}
   [data-look=paper] .sb-nav a{flex:1 1 0}
   [data-look=paper] .sb-main{padding:18px 16px 16px}
+  [data-look=paper] .sb-main::after{border-width:10px}   /* 纸边窄了，折角也小一点，免得压着右上角的字 */
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -571,7 +573,7 @@
   :root[data-look=paper] .sb-looks{grid-area:looks;justify-self:start}
   :root[data-look=paper] .sb-looks>span{display:none}
   :root[data-look=paper] .sb-flips{grid-area:mask;flex-wrap:wrap;justify-content:flex-end;gap:6px 14px;min-width:0}
-  :root[data-look=paper] .sb-nav{padding-right:0}
+  :root[data-look=paper] .sb-nav{padding-right:0;--sb-nav-min:76px}
   :root[data-look=paper] .sb-nav a{margin-left:-9px;padding-right:13px;clip-path:polygon(0 8px,8px 0,calc(100% - 17px) 0,100% 100%,0 100%)}
   :root[data-look=paper] .sb-nav a:first-child{margin-left:0}
   :root[data-look=paper] .sb-nav a b{font-size:14px;letter-spacing:0}

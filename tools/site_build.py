@@ -5,6 +5,7 @@
 
     python tools/site_build.py              生成到 _site/
     python tools/site_build.py 别的文件夹    生成到别处
+    python tools/site_build.py --guide 说明书.html    连同朝露公馆的说明书一起生成
 
 生成的东西：
 
@@ -13,6 +14,8 @@
                    查询在浏览器里做（design/site/lore.js）；另外三页用编的示例数据（design/pages/demo-data.js）
     lore-data.js   设定库的数据，从 data/strinova_lore.sqlite3 导出，打开星图时才取
     assets/        两个页面用到的图，从 docs/assets/ 复制。没用到的不带
+    dew/           朝露公馆的说明书，给了 --guide 才有。首页不写它在哪，暗门在 design/site/dew.js。
+                   说明书的成品是 rp 分支的 extensions/library/guide.html，发布时由工作流取来
 
 首页直接双击 _site/index.html 就能看。想照线上的样子看（带地址、带缓存），在仓库根目录运行
 python -m http.server -d _site，再打开它印出来的地址。
@@ -22,6 +25,7 @@ python -m http.server -d _site，再打开它印出来的地址。
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import importlib.util
 import json
@@ -36,6 +40,8 @@ OUT = ROOT / "_site"
 HOME = DESIGN / "site" / "index.html"
 PANEL = DESIGN / "pages" / "index.html"
 BAR = DESIGN / "site" / "atlas-bar.html"
+DEW_BAR = DESIGN / "site" / "dew-bar.html"
+DEW = "dew/index.html"  # 说明书放在哪，要和 dew.js 里的 DOOR 是同一个文件夹
 LORE_DB = ROOT / "data" / "strinova_lore.sqlite3"
 # 官网挂在哪。分享卡片的图要写完整地址，所以换了地方（比如挂上自己的域名）要改这一行
 SITE_URL = "https://sa1koro.github.io/Starboard/"
@@ -88,6 +94,25 @@ def version() -> str:
     return found[1]
 
 
+def _add(html: str, name: str, *pairs: tuple[str, str]) -> str:
+    """把页面里的一行换成另一行。那一行必须正好有一处：页面改过了，这里会停下来，不会悄悄漏掉。"""
+    for old, new in pairs:
+        if html.count(old) != 1:
+            raise SystemExit(f"{name} 里应该正好有一处 {old!r}")
+        html = html.replace(old, new)
+    return html
+
+
+def _door(html: str, name: str, folder: str = "") -> str:
+    """往页面里添去朝露公馆的暗门。folder 是从这个页面的源文件怎么走到 design/site/。"""
+    return _add(
+        html,
+        name,
+        ("</head>", f'<link rel="stylesheet" href="{folder}dew.css">\n</head>'),
+        ("</body>", f'<script src="{folder}dew.js"></script>\n</body>'),
+    )
+
+
 def _local(html: str, name: str) -> str:
     """图改成从成品旁边找。换完以后不该再有往上走的路径：那说明用了 docs/assets/ 以外的文件，发布出去就找不到了。"""
     html = html.replace(*ASSETS)
@@ -97,10 +122,30 @@ def _local(html: str, name: str) -> str:
     return html
 
 
-def home(stats: dict) -> str:
+def slim(html: str) -> str:
+    """成品里的样式和脚本去掉注释和缩进，访客少下载两成。想看注释的看源文件。
+
+    脚本只删独占整行的注释。跟在代码后面的留着：要删它们，得先分清哪里是字符串、哪里是正则。"""
+
+    def style(found: re.Match) -> str:
+        return found[1] + re.sub(r"\n\s+", "\n", re.sub(r"/\*.*?\*/", "", found[2], flags=re.S)) + found[3]
+
+    def script(found: re.Match) -> str:
+        text = re.sub(r"^[ \t]*/\*(?:(?!\*/).)*\*/[ \t]*\n", "", found[2], flags=re.S | re.M)
+        text = re.sub(r"^[ \t]*//.*\n", "", text, flags=re.M)
+        return found[1] + re.sub(r"^[ \t]+", "", text, flags=re.M) + found[3]
+
+    html = re.sub(r"(<style>)(.*?)(</style>)", style, html, flags=re.S)
+    return re.sub(r"(<script>)(.*?)(</script>)", script, html, flags=re.S)
+
+
+def home(stats: dict, door: bool = False) -> str:
     """首页：样式和脚本并进去，版本号、官网地址和设定库的两个数填上。stats 是 lore_stats() 给的总数。"""
+    html = HOME.read_text(encoding="utf-8")
+    if door:
+        html = _door(html, HOME.name)
     fill = {"version": version(), "site": SITE_URL, "chunks": f"{stats['chunks']:,}", "notes": str(stats["notes"])}
-    return _local(bundler().bundle(HOME, fill=fill, links=LINKS), HOME.name)
+    return slim(_local(bundler().bundle(HOME, text=html, fill=fill, links=LINKS), HOME.name))
 
 
 def lore_data() -> dict:
@@ -180,17 +225,17 @@ def lore_script(data: dict) -> str:
     return f"/* {NOTICE} */\nwindow.StarboardLoreData={text};\n"
 
 
-def atlas(data: dict, script: str) -> str:
+def atlas(data: dict, script: str, door: bool = False) -> str:
     """星图试用页：面板的页面，添上一条说明、一行出处，和接到浏览器里那份设定库的一层。"""
     html = PANEL.read_text(encoding="utf-8")
     bar, _, foot = BAR.read_text(encoding="utf-8").partition("<!-- 以下放在页面最下面 -->")
     if not foot:
         raise SystemExit(f"{BAR.name} 里要有一行「<!-- 以下放在页面最下面 -->」，把上下两段分开")
     bar = re.sub(r"<!--.*?-->", "", bar, flags=re.S)  # 这个文件开头的说明不带进成品
-    for old, new in TRIAL:
-        if html.count(old) != 1:
-            raise SystemExit(f"{PANEL.name} 里应该正好有一处 {old!r}")
-        html = html.replace(old, new.replace("{bar}", bar.strip()).replace("{foot}", foot.strip()))
+    fresh = [(old, new.replace("{bar}", bar.strip()).replace("{foot}", foot.strip())) for old, new in TRIAL]
+    html = _add(html, PANEL.name, *fresh)
+    if door:
+        html = _door(html, PANEL.name, "../site/")
     stats = lore_stats(data)
     fill = {
         "site": SITE_URL,
@@ -201,7 +246,25 @@ def atlas(data: dict, script: str) -> str:
         # 数据换了，地址也跟着换，访客不会拿着旧的数据配新的页面
         "stamp": hashlib.sha256(script.encode("utf-8")).hexdigest()[:10],
     }
-    return _local(bundler().bundle(PANEL, text=html, fill=fill, links=LINKS), "atlas.html")
+    return slim(_local(bundler().bundle(PANEL, text=html, fill=fill, links=LINKS), "atlas.html"))
+
+
+def read_guide(path: Path | None) -> str:
+    """朝露公馆说明书的成品。没给、没有这个文件或者是空的（发布时没取到），都当没有。"""
+    text = path.read_text(encoding="utf-8").strip() if path and path.is_file() else ""
+    if path and not text:
+        print(f"没拿到说明书（{path}），这次的官网不带朝露公馆")
+    return text
+
+
+def dew(guide: str) -> str:
+    """朝露公馆的说明书。正文是 rp 分支打好的成品，原样用；这里只在最上面添一条，写明这是哪、怎么装、怎么回官网。"""
+    bar = re.sub(r"<!--.*?-->", "", DEW_BAR.read_text(encoding="utf-8"), flags=re.S)
+    icons = (
+        '<link rel="icon" type="image/svg+xml" href="../assets/brand/icon.svg">\n'
+        '<link rel="icon" type="image/png" sizes="32x32" href="../assets/brand/favicon.png">\n'
+    )
+    return slim(_add(guide, "说明书", ("</head>", f"{icons}</head>"), ("<body>", f"<body>\n{bar.strip()}")))
 
 
 def pictures(*pages: str) -> list[str]:
@@ -213,24 +276,29 @@ def pictures(*pages: str) -> list[str]:
     return sorted(found)
 
 
-def site() -> dict[str, str]:
-    """要写出去的三个文件：名字，和它的内容。"""
+def site(guide: str = "") -> dict[str, str]:
+    """要写出去的文件：名字，和它的内容。guide 是朝露公馆说明书的成品，没给就没有这一页，也没有去那里的暗门。"""
     data = lore_data()
     script = lore_script(data)
-    return {"index.html": home(lore_stats(data)), "atlas.html": atlas(data, script), "lore-data.js": script}
+    door = bool(guide)
+    files = {"index.html": home(lore_stats(data), door), "atlas.html": atlas(data, script, door), "lore-data.js": script}
+    if door:
+        files[DEW] = dew(guide)
+    return files
 
 
-def build(out: Path = OUT) -> dict[str, int]:
+def build(out: Path = OUT, guide: str = "") -> dict[str, int]:
     """生成整个官网。返回每个文件有多大，图一并算上。"""
     out = Path(out).resolve()
     if out == ROOT or ROOT.is_relative_to(out):
         raise SystemExit(f"不能生成到 {out}：会把仓库清掉")
-    files = site()
+    files = site(guide)
     if out.exists():
         shutil.rmtree(out)  # 上回留下的全清掉，免得改了名的旧文件还跟着发布出去
     out.mkdir(parents=True)
     sizes = {}
     for name, text in files.items():
+        (out / name).parent.mkdir(exist_ok=True)
         (out / name).write_text(text, encoding="utf-8", newline="\n")
         sizes[name] = (out / name).stat().st_size
     for name in pictures(files["index.html"], files["atlas.html"]):
@@ -244,9 +312,13 @@ def build(out: Path = OUT) -> dict[str, int]:
 
 
 if __name__ == "__main__":
-    target = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT
-    made = build(target)
-    for name in ("index.html", "atlas.html", "lore-data.js"):
-        print(f"已生成 {target / name}（{made[name]:,} 字节）")
+    parser = argparse.ArgumentParser(description="把官网生成到一个文件夹里")
+    parser.add_argument("target", nargs="?", type=Path, default=OUT, help="生成到哪，默认 _site/")
+    parser.add_argument("--guide", type=Path, help="朝露公馆说明书的成品。没有这个文件或者是空的，就当没给")
+    args = parser.parse_args()
+    made = build(args.target, read_guide(args.guide))
+    for name, size in made.items():
+        if not name.startswith("assets/"):
+            print(f"已生成 {args.target / name}（{size:,} 字节）")
     art = [size for name, size in made.items() if name.startswith("assets/")]
     print(f"图 {len(art)} 张，共 {sum(art):,} 字节")

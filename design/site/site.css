@@ -43,6 +43,8 @@ a.st-tag:hover{transform:rotate(var(--r,1.2deg)) translateY(-2px)}
 .st-app .st-meta{margin-top:34px;max-width:38em;color:#F3F5FB;font-size:13.5px;line-height:1.8}
 .st-app .st-meta b{color:#fff}
 .st-app .st-meta span{white-space:nowrap}
+.st-app .st-meta a{border-bottom:1.5px dotted currentColor;padding-bottom:1px}
+.st-app .st-meta a:hover{border-bottom-style:solid}
 
 .st-app .st-demo{position:relative;padding-bottom:6px}
 .st-app .st-demo-sheet{position:relative;z-index:1;padding:15px 15px 13px;background:var(--sb-surface);box-shadow:5px 6px 0 var(--pp-desk-shadow);transform:rotate(1.1deg)}

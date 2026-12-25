@@ -7,9 +7,9 @@
 **住在《卡拉彼丘》玩家群里的星绘。**<br>
 闲聊只说一两句，问到卡丘先翻设定库，正经问题认真答。没人叫她的时候，多半只是听着。
 
-插件 ID `astrbot_plugin_xiaohui_core` · 当前版本 **v0.5.5** · 支持 AstrBot 4.29.4 和 4.30.x · [AGPL-3.0-or-later](LICENSE)
+插件 ID `astrbot_plugin_xiaohui_core` · 当前版本 **v0.6.3** · 支持 AstrBot 4.29.4 和 4.30.x · [AGPL-3.0-or-later](LICENSE)
 
-[装进你的群](#装进你的群) · [安装与使用](docs/usage.md) · [术语表](docs/glossary.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) · [全部文档](#文档)
+[官网](https://sa1koro.github.io/Starboard/) · [下载](https://github.com/Sa1koro/Starboard/releases/latest) · [装进你的群](#装进你的群) · [安装与使用](docs/usage.md) · [术语表](docs/glossary.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) · [全部文档](#文档)
 
 </div>
 
@@ -40,15 +40,15 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 比怎么答更难的是**什么时候开口**。打开察言观色（没被点名时，也判断要不要接话）以后：
 
 - 有人发截图、发新闻，或者问了个没带问号的问题，她先等一等，给别人留时间。
-- 她答完的 90 秒内，同一个人接着追问、纠正或者夸她，不用再 @，最多连着两轮。
-- 别人先接了话，或者话题变了，她原本想说的那句就撤掉。
+- 她发出回复后，默认 90 秒内可以免 @ 接着聊两轮。几个话题穿插着聊也能回到原话。开启模型判断后，其他群友也能自然加入。
+- 有人引用那句话先答了，或者问的人自己说「算了」，她原本想说的那句就撤掉。中间插进别的话题不要紧，她会引用原话再接。
 - 群里只剩贴纸、笑声和空转发，她不凑热闹。有人叫她安静，她就真的安静一阵。
 
 ## <img src="docs/assets/art/sticker-board.png" width="44" align="absmiddle" alt="">星空板
 
 在设定里，星空板是星绘记病例用的那块旧平板，左边的屏幕已经坏了。在这里它是小绘的运行面板，从 AstrBot 后台的「扩展功能 → 星空板」打开。
 
-<img src="docs/assets/panel/home-paper.png" width="100%" alt="星空板的首页「星庇所」。一个群这次听到 172 句、想接话 7 次、起草 3 次、主动开口 2 次。下面是一句话正走到哪一环、她现在的各项设置，和这一天每小时的消息量。">
+<img src="docs/assets/panel/home-paper.png" width="100%" alt="星空板的首页「星庇所」。一个群这次听到 195 句、想接话 11 次、起草 7 次、主动开口 3 次。下面是一句话正走到哪一环、她现在的各项设置，和这一天每小时的消息量。">
 
 **小绘又没接话？** 翻回那句话看一眼。开了[群聊审阅](docs/usage.md#群聊审阅)的群，她听到的每一句都留着一条「弦能回路」，也就是这句话的去向：想没想接，判断怎么说，起草了没有，最后发没发出去，每一环用了多久、花了多少 Token。
 
@@ -77,6 +77,8 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 </tr>
 </table>
 
+**还没装，想先翻翻？** [官网](https://sa1koro.github.io/Starboard/)上有一页[星图试用](https://sa1koro.github.io/Starboard/atlas.html)，打开就是这块面板。星图读的是真的设定库，翻条目、查别名、[试一句话](https://sa1koro.github.io/Starboard/atlas.html?tab=probe)都能用，查询就在你的浏览器里做。另外三页放的是编的示例，群和群友都不存在。
+
 审阅默认是关的，要一个群一个群地开。没开的群，面板上只有次数，没有原话。开之前先跟群友说清楚存什么、谁能看、存多久。
 
 看久了可以换一套房间外观（界面主题）：纸片、大厅、平板。手机上也能用。
@@ -94,20 +96,20 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 不想开后台，在群里发 `/xh_status`（或者 `/星空板`）也行。回的是一份纯文本读数，叫「星绘弦序列」，手机上一屏看完：
 
 ```text
-✦ 星绘弦序列 · v0.5.5
+✦ 星绘弦序列 · v0.6.3
 弦序列稳定，运行 13 小时 0 分
 
 【本次观测】
-听到 172 条，想接话 7 次
-点名 4 次，续聊 1 次
-主动开口 2 次
+听到 195 条，想接话 11 次
+点名 8 次，续聊 5 次
+主动开口 3 次
 
 【模式】自动
-闲聊 4 / 卡丘 1 / 认真 1
+闲聊 11 / 卡丘 1 / 认真 1
 
 【记忆】
 卡丘设定 2,307 条
-群友 8 人，黑话 3 条
+群友 5 人，黑话 3 条
 摘要 5 段
 
 详细读数：/xh_status 详细
@@ -128,12 +130,12 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 
 需要 AstrBot 4.29.4 或更高版本、一个接好的消息平台，和你自己的聊天模型。建议先在人少的测试群里跑通。
 
-1. **打包。** 在仓库根目录运行 `python tools/package_plugin.py`，生成 `dist/astrbot_plugin_xiaohui_core-v0.5.5.zip`。只用 Python 标准库，设定库已经在包里。
-2. **上传。** 在 AstrBot 插件管理里上传这个 ZIP。从旧版本升级时插件 ID 不变，升级前先备份运行数据目录和配置。
+1. **下载。** 到 [Releases](https://github.com/Sa1koro/Starboard/releases/latest) 下载 `astrbot_plugin_xiaohui_core-v0.6.3.zip`，不用解压。设定库已经在包里，也不用另装依赖。
+2. **安装。** 在 AstrBot 的插件管理里选「从文件安装」，上传这个 ZIP。从旧版本升级也是这一步，插件 ID 不变，升级前先备份运行数据目录和配置。
 3. **导入人格。** 打开 [persona.json](persona.json)，在 AstrBot 人格管理里新建或更新星绘人格，`begin_dialogs` 保持为空，再给目标群选好人格和聊天模型。
 4. **验收。** 在群里发 `/xh_status`，确认「卡丘设定」一行是 `2,307 条`。再各试一句闲聊、一句卡丘技能问题和一句技术提问，然后再发一次 `/xh_status`，看「模式」一栏三个计数的变化。
 
-刚装好时，她只在被 @ 的时候回话。想要免 @ 续聊和主动搭话，按[群聊参与设置](docs/usage.md#群聊参与设置)打开察言观色并填好白名单。只有主动起草需要另外指定 `chime_provider_id`。
+刚装好时，她只在被 @ 的时候回话。想要免 @ 续聊和主动搭话，按[群聊参与设置](docs/usage.md#群聊参与设置)打开察言观色并填好白名单。后台按用途分成十组，详见[插件配置参考](docs/usage.md#插件配置参考)。只有主动起草需要另外指定 `chime_provider_id`。
 
 **数据与费用提醒：** 群聊记忆（`enable_group_memory`）默认开启，会在插件运行数据目录里记下群消息、图注和群友印象，并按阈值调用摘要模型。打开框架的被动识图也会产生模型调用。部署到群里之前，请确认群成员知情，并按预算选好主模型、摘要模型和识图模型。见[数据、费用与清理](docs/usage.md#数据费用与清理)和[后台配置核查清单](docs/token-budget.md#后台配置核查清单)。
 
@@ -143,7 +145,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 | `/xh_mode 闲聊`、`卡丘`、`认真`、`自动` | 管理员临时锁定一种模式，或者恢复自动 |
 | `/xh_digest` | 看本群最近的话题摘要和群友印象 |
 
-其余的配置、升级和排错，都在[安装与使用](docs/usage.md)里。
+其余的配置、升级和排错，还有[从链接装、自己打包这些装法](docs/usage.md#别的装法)，都在[安装与使用](docs/usage.md)里。
 
 ## <img src="docs/assets/art/sticker-star.png" width="44" align="absmiddle" alt="">为什么做这个
 
@@ -161,14 +163,14 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 
 仓库原来叫 `Strinova_wiki`，只用来抓 BWIKI。小绘成了主体以后改名 **Starboard**：既是星绘那块旧平板「星空板」，也是英语里船的右舷，这个词原本的意思是「掌舵的那一侧」。游戏里玩家的身份正好叫「引航者」。完整的考据和落选的名字在[命名与设定彩蛋](docs/brand.md)。
 
-星空板上还空着四格：**生涯**（战绩）、**沙盘推演**（战术板）、**联邦快报**（视频省流）、**屋顶**（评论区冲浪）。在那之前，眼下先把门面、官网和文档收拾好，下一版做显影分级，把看图的花费降下来。先后顺序和每一项的前提见[路线图](docs/roadmap.md)。
+星空板上还空着四格：**生涯**（战绩）、**沙盘推演**（战术板）、**联邦快报**（视频省流）、**屋顶**（评论区冲浪）。在那之前，先把官网和文档收拾好，再教她认人：群友发来卡丘角色的图，她得说得出是谁。先后顺序和每一项的前提见[路线图](docs/roadmap.md)。
 
 ## 文档
 
 | 你是 | 先看 |
 |---|---|
-| 路过，想知道这是什么 | 这一页 · [命名与设定彩蛋](docs/brand.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) |
-| 要把小绘装进自己的群 | [安装与使用](docs/usage.md) · [省 token 与后台核查](docs/token-budget.md) · [术语表](docs/glossary.md) |
+| 路过，想知道这是什么 | 这一页 · [官网](https://sa1koro.github.io/Starboard/) · [命名与设定彩蛋](docs/brand.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) |
+| 要把小绘装进自己的群 | [下载](https://github.com/Sa1koro/Starboard/releases/latest) · [安装与使用](docs/usage.md) · [省 token 与后台核查](docs/token-budget.md) · [术语表](docs/glossary.md) |
 | 要改代码或者改文档 | [参与开发](CONTRIBUTING.md) · [架构设计](docs/architecture.md) · [设计系统](design/system/README.md) · [文档怎么写](docs/writing.md) · [Wiki 维护](wiki/README.md) |
 | 要做测评、选模型 | [测评档案](docs/evaluations/README.md) · [测评方法与回归验收](docs/evaluation.md) · [同题盲评](docs/compare-replies.md) · [群日报设置](docs/evaluations/daily-settings.md) · [长期角色扮演实践](docs/roleplay-research.md) |
 

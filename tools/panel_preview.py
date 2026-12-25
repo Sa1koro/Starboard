@@ -34,15 +34,25 @@ from urllib.parse import parse_qs, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from xiaohui.chime import PendingChime  # noqa: E402
+from xiaohui.followup import ReplyWindow, select_window  # noqa: E402
 from xiaohui.lore_db import StrinovaLoreDB  # noqa: E402
 from xiaohui.memory import GroupMemoryStore  # noqa: E402
-from xiaohui.observatory import PLUGIN, STAGE, Observatory  # noqa: E402
+from xiaohui.observatory import PLUGIN, REASON, STAGE, Observatory  # noqa: E402
 from xiaohui.panel import Panel  # noqa: E402
+from xiaohui.planner import ANGLES  # noqa: E402
 from xiaohui.review_hooks import Journal  # noqa: E402
+from xiaohui.social import LAUGH, compact, topic  # noqa: E402
 from xiaohui.trace import KEY, mark  # noqa: E402
 
 BRIDGE_URL = "/api/plugin/page/bridge-sdk.js"
+# The names the providers report, and the longer ids the host files them under.
 MAIN, LITE = "claude-sonnet-5-5", "claude-haiku-5-5"
+MAIN_ID, LITE_ID, RELAY_ID = f"anthropic/{MAIN}", f"anthropic/{LITE}", f"relay/shared-pool/anthropic/{LITE}"
+WINDOW, TURNS = 90, 3  # Seconds, and lines of hers, an exchange stays open for.
+OVERTAKEN = ("superseded", "withdrawn")  # The group moved on while she waited or wrote.
+# Stretches of the evening, in seconds ago, that are written out line by line: no random chatter in them.
+TOLD_IN_FULL = ((5990, 5550), (5300, 5140), (4320, 4150), (3080, 3000))
 HOME = "aiocqhttp:GroupMessage:900000288"  # reviewed: records, impressions, digests
 SIDE = "aiocqhttp:GroupMessage:900000071"  # not reviewed: counters only
 MEMBERS = {
@@ -288,6 +298,8 @@ class Evening:
         self.journal = plugin.journal
         self.metrics = plugin.metrics
         self.waiting = {}
+        self.windows = []  # Exchanges still open, as participation.py keeps them.
+        self.turn = 0
 
     def count(self, age, umo, stage, reason=""):
         """Metrics.record stamps the present. Move what it just wrote back to when it happened."""
@@ -303,8 +315,38 @@ class Evening:
     async def tick(self, age, umo, stage, reason=""):
         self.count(age, umo, stage, reason)
 
+    def goes_on(self, age, who, text):
+        """What participation.py notes on a line that goes on from something she said.
+
+        The plugin's own rules pick the exchange, so the evening cannot show what they would not do.
+        """
+        before, intent = select_window(self.windows, who, text, -age, WINDOW, review=True, turn=self.turn)
+        if intent not in ("continue", "review"):
+            raise ValueError(f"xiaohui/followup.py does not take this for a follow-up: {text}")
+        return {
+            "_xh_previous": before,
+            "_xh_join": not before.includes(who),
+            "_xh_gap": max(0, self.turn - before.turn - 1),
+            "_xh_review": intent == "review",
+        }
+
+    def answered(self, age, who, text, reply, review_id, before=None):
+        """Her line reached the group. The exchange stays open for whoever is in it."""
+        self.windows = [w for w in self.windows if w is not before]
+        left = before.remaining - 1 if before else TURNS
+        if left:
+            self.windows.append(ReplyWindow(
+                who, "", -age, left, reply.rstrip("。！…~～ ").endswith(("?", "？", "吗", "呢", "么", "嘛")),
+                topic(text) or topic(reply), reply=reply, question_text=text, turn=self.turn, review_id=review_id,
+                members=(before.members | {before.sender} if before else frozenset()) | {who},
+            ))
+
     async def hear(self, age, who, text, decision, umo=HOME, caption="", image=False, **extra):
         name = "八十八区开黑群" if umo == HOME else ""
+        if umo == HOME and not LAUGH.fullmatch(compact(text)):
+            self.turn += 1
+        if getattr(decision, "action", "") == "followup":
+            extra.update(self.goes_on(age, who, text))
         event = Message(umo, name, who, text, age, _xh_decision=decision, **extra)
         self.count(age, umo, "observed")
         if image:
@@ -345,47 +387,69 @@ class Evening:
             mark(event, "planner", 2100 if fault else 420, tokens=cost, fault=fault)
 
     @staticmethod
+    def gate(event, news, draft, whole, named):
+        """The object she drafts behind, in the state participation.py leaves it.
+
+        news: messages that came in since the one she wants to answer. whole: she got to the
+        end of the draft. named: the provider said which model it was.
+        """
+        gate = event.extra["_xh_gate"] = PendingChime(NS(mid="", captions=()), "")
+        gate.distance, gate.draft, gate.complete, gate.model = news, draft, whole, LITE if named else ""
+        return gate
+
+    @staticmethod
     def ago(event, key, seconds):
         """The evening runs in an instant. Give one step the seconds it would have taken."""
         event.extra[key] = event.extra.get(key, time.monotonic()) - seconds
 
-    async def drops(self, age, key, why, draft=""):
+    async def drops(self, age, key, why, angle="", draft="", *, news=0, whole=True, named=True, recheck=None):
         """The wait ended without a message: not worth it, overtaken, failed, or too similar."""
         event = self.waiting.pop(key)
-        self.waited(event, age, why != "superseded", "额度用完" if why == "planner_error" else "")
-        if why == "superseded":
-            event.extra["_xh_gate"] = NS(is_set=lambda: True)
+        gate = self.gate(event, news, draft, whole, named)
+        self.waited(event, age, bool(draft) or why not in OVERTAKEN, "额度用完" if why == "planner_error" else "")
+        if why in OVERTAKEN:
+            gate.reason = why
+            gate.set()
             self.count(age, HOME, "cancelled", why)
         else:
-            self.count(age, HOME, "planner", "" if why in ("pass", "echo") else why)
+            self.count(age, HOME, "planner", "" if draft or why == "pass" else why)
             event.extra["_xh_review_skip"] = why
             self.count(age, HOME, "repeat" if why == "echo" else "skipped", why)
         if draft:
             self.count(age, HOME, "requests")
-            self.drafted(event, "回答问题", draft)
-            mark(event, "requests", 1300, tokens=980)
+            self.drafted(event, ANGLES[angle], draft)
+            late = why == "timeout"
+            mark(event, "requests", 28000 if late else 1300, tokens=980 if whole else 0, fault="超时" if late else "")
+        if recheck:
+            mark(event, "recheck", **recheck)
         await self.journal.optional(event, "")
 
-    async def chimes(self, age, key, angle, text):
+    async def chimes(self, age, key, angle, text, *, news=0, named=True, recheck=None):
         """She joined in on her own."""
         event = self.waiting.pop(key)
+        self.gate(event, news, text, True, named)
+        if news:  # Others spoke in between, so she quotes the line she is answering.
+            event.extra["_xh_quote_target"] = "quoted"
         for stage in ("planner", "requests", "posted"):
             self.count(age, HOME, stage)
-        self.drafted(event, angle)
+        self.drafted(event, ANGLES[angle])
         self.waited(event, age)
         mark(event, "requests", 1150, tokens=3060 + len(text))
+        if recheck:
+            mark(event, "recheck", **recheck)
         await self.journal.optional(event, text)
         self.ago(event, "_xh_ready", 0.24)
-        self.journal.sent(event, "chime", text)
+        review_id = self.journal.sent(event, "chime", text)
+        self.answered(age, event.who, event.text, text, review_id)
         self.plugin.reply_usage[HOME].update(input_other=930, input_cached=2130, output=len(text))
 
     async def called(
         self, age, who, text, reply, mode="casual", action="direct", search=None, lore=(),
-        usage=(1180, 5200, 60), **picture,
+        usage=(1180, 5200, 60), named=True, **picture,
     ):
-        """Someone called her, or kept talking to her: the ordinary reply path."""
+        """Someone called her, or went on from something she said: the ordinary reply path."""
         follow = action == "followup"
-        extra = {"_xh_previous": object()} if follow else {}
+        extra = {}
         if lore:
             extra.update(_xh_lore_seen=lore, _xh_evidence="预注入")
         if search:
@@ -396,6 +460,9 @@ class Evening:
         event = await self.hear(age, who, text, NS(action=action, reason="", delay=0), **extra, **picture)
         self.count(age, HOME, "followups" if follow else "direct")
         self.metrics.mode(HOME, mode)
+        if event.extra.get("_xh_review"):  # Not plain from the words alone, so the planner was asked.
+            self.count(age, HOME, "planner")
+            mark(event, "planner", 430, tokens=226 + len(text), note="接着聊")
         if search:
             mark(event, "search", 2600)
         if "vision" in event.extra.get(KEY, {}):
@@ -407,20 +474,60 @@ class Evening:
         if reply is None:  # The model has not answered yet.
             return
         tokens = NS(input_other=usage[0], input_cached=usage[1], output=usage[2])
-        answer = NS(is_chunk=False, raw_completion=NS(model=MAIN), usage=tokens, completion_text=reply)
+        said = NS(model=MAIN if named else "")
+        answer = NS(is_chunk=False, raw_completion=said, usage=tokens, completion_text=reply)
         self.ago(event, "_xh_asked", 1.2 + len(reply) / 40)
         await self.journal.response(event, answer)
         self.ago(event, "_xh_ready", 0.31)
-        self.journal.sent(event, "followup" if follow else "direct", reply)
+        review_id = self.journal.sent(event, "followup" if follow else "direct", reply)
         self.plugin.reply_usage[HOME].update(input_other=usage[0], input_cached=usage[1], output=usage[2])
+        if action != "hush_reply":
+            self.answered(age, who, text, reply, review_id, event.extra.get("_xh_previous"))
 
     async def unsure(self, age, who, text):
         """It looked like a follow-up, so the planner was asked, and it was not one."""
-        event = await self.hear(age, who, text, NS(action="followup", reason="", delay=0), _xh_previous=object())
+        event = await self.hear(age, who, text, NS(action="followup", reason="", delay=0))
         self.count(age, HOME, "planner")
         mark(event, "planner", 380, tokens=214)
-        self.count(age, HOME, "skipped", "pass")
-        await self.journal.write(event, kind="silent", stage="旁听", reason="未接续上轮")
+        self.count(age, HOME, "skipped", "followup_pass")
+        await self.journal.write(event, kind="silent", stage="旁听", reason=REASON["followup_pass"])
+
+    async def through(self, age, provider):
+        """The host had another provider write what she says unasked."""
+        self.plugin.cfg["chime_provider_id"] = provider
+
+    async def relic(self, age, who, text, reply):
+        """A record an older version left behind: nothing on the exchange, the timings or the model's origin."""
+        if not self.journal.enabled:
+            return
+        self.journal.store.capture(HOME, HOME.rsplit(":", 1)[-1], "八十八区开黑群", {
+            "at": time.time() - age, "nickname": who, "text": text, "reply": reply, "draft": reply,
+            "kind": "followup", "stage": "已发送", "reason": "续聊", "mode": "casual", "model": MAIN_ID,
+            "decision": {"动作": "followup", "预注入片段数": 0, "输入未缓存": 1150, "输入缓存": 4980, "输出": 17},
+            "prompt_version": "v0.5.5 · a81e07c5d2f6",
+        })
+
+    async def digests(self, age, text, lines=(), notes=(), glossary=()):
+        """What was said since the last time, put away by the store's own digest step.
+
+        lines: said in that stretch as well. The store only learns slang and notes it finds in the batch.
+        """
+        memory = self.plugin.memory
+        for who, line in lines:
+            memory.record_message(HOME, MEMBERS[who], who, line)
+        batch = memory.fetch_unsummarized_batch(HOME, self.plugin.cfg["digest_batch_size"] + 15)
+        facts = [
+            {"sender_id": MEMBERS[who], "nickname": who, "kind": kind, "note": note}
+            for who, kind, note in notes
+        ]
+        memory.commit_digest(HOME, batch[-1]["id"], len(batch), text, facts, glossary=list(glossary))
+        with memory._connect() as db:  # commit_digest stamps the present.
+            db.execute(
+                "UPDATE group_digests SET created_at=created_at-? "
+                "WHERE id=(SELECT MAX(id) FROM group_digests WHERE umo=?)",
+                (age, HOME),
+            )
+        self.count(age, HOME, "digest_ok")
 
     async def summoned(self, age, who, text, reply):
         """Called without an @: a ready-made greeting, no model."""
@@ -439,7 +546,10 @@ class Evening:
         # A day of ordinary chatter she only listened to, thicker towards the evening.
         for _ in range(150):
             reason = rng.choice(("low_value", "low_value", "sticker", "other", "cooldown"))
-            at(rng.triangular(900, 20 * 3600, 2400), self.idle, rng.choice(names), rng.choice(SMALL_TALK), reason)
+            age = rng.triangular(900, 20 * 3600, 2400)
+            who, text = rng.choice(names), rng.choice(SMALL_TALK)
+            if not any(end <= age <= start for start, end in TOLD_IN_FULL):
+                at(age, self.idle, who, text, reason)
         for _ in range(37):
             at(rng.uniform(600, 9 * 3600), self.idle, "群友", "", rng.choice(("low_value", "sticker")), SIDE)
         at(5400, self.tick, SIDE, "direct")
@@ -451,7 +561,7 @@ class Evening:
         at(7 * 3600 - 45, self.drops, "season", "planner_error")
         at(
             6400, self.called, "夜猫子七号", "小绘，我们开语音了，你先安静半小时",
-            "好，我先不说话啦，半小时后见～", action="hush_reply",
+            "好，我先不说话啦，半小时后见～", action="hush_reply", named=False,
         )
         at(6300, self.idle, "夜猫子七号", "这把感觉能赢", "quiet")
         at(
@@ -460,21 +570,69 @@ class Evening:
             mode="assistant", usage=(2380, 5200, 74),
             search=("web_search_bing", "hit", "必应摘录：上周的版本公告提到，周末的双倍活动已经在上周日结束，没有提到这一周的新活动。"),
         )
+        # The same three words, "那我呢", and a different end each time. First three she wanted to
+        # answer unasked, through a relay that does not always say which model it used.
+        at(50 * 3600, self.relic, "白给大师", "那我呢", "你呀，先把昨天欠的那局还上～")
+        at(5990, self.through, RELAY_ID)
+        at(5960, self.idle, "阿橘", "晚上的车：我、白给、七号、咸鱼", "cooldown")
+        at(5932, self.wants, "seat", "今天也没上分", "那我呢", "game", 0.72, 30)
+        at(5911, self.idle, "白给大师", "又要被带飞了")
+        at(5900, self.idle, "阿橘", "晚上的车有你，第五个就是你", "cooldown")
+        at(
+            5899, self.drops, "seat", "resolved", "ask", "还有位子的话，问问阿橘能不能带上你？", news=2,
+            recheck=dict(ms=640, tokens=356, note="已有回答或前提改变"),
+        )
+        at(5648, self.idle, "拉面不要葱", "点奶茶，要的报名", "cooldown")
+        at(5635, self.idle, "阿橘", "我我我，三分糖")
+        at(5600, self.wants, "tea", "夜猫子七号", "那我呢", "unanswered", 0.7, 30)
+        at(5577, self.idle, "拉面不要葱", "奶茶半小时就到")
+        at(
+            5567, self.chimes, "tea", "help", "七号也算上，一共三杯～", news=1, named=False,
+            recheck=dict(ms=910, note="复核暂不可用，按本地结果处理", fault="被限流"),
+        )
+        at(5270, self.idle, "白给大师", "掉了两把，我先躺会儿", "cooldown")
+        at(5239, self.idle, "阿橘", "去吧，发车了叫你")
+        at(5195, self.wants, "nap", "今天也没上分", "那我呢", "care", 0.61, 30)
+        at(5170, self.idle, "不吃香菜", "食堂还有位子吗", "cooldown")
+        at(5164, self.idle, "今天也没上分", "算了", "wrap")
+        at(5163, self.drops, "nap", "withdrawn", "care", "你也先歇一会儿，下", news=1, whole=False, named=False)
+        at(4990, self.through, LITE_ID)
+        # Then two talks at once, a dream and tonight's dinner, with people joining either.
+        at(
+            4300, self.called, "夜猫子七号", "小绘，我昨晚做梦在考场里打排位，帮我推理一下",
+            "考场加排位……是有东西要交，又惦记着段位吧？",
+        )
+        at(4286, self.called, "拉面不要葱", "小绘，晚饭吃什么好", "今天降温，来碗热汤面吧，不放葱～")
+        at(4275, self.idle, "阿橘", "考场里打排位，笑不活了", "cooldown")
+        for age, who, text, reply in (
+            (4262, "夜猫子七号", "你怎么知道我做的梦", "你刚刚自己说的呀～我只是顺着往下猜。"),
+            (4248, "咸鱼翻身", "那我呢", "你也做梦啦？先讲讲梦见什么，我才好推。"),
+            (4234, "拉面不要葱", "汤面可以，再加个蛋", "两个蛋，安排上～"),
+            (4218, "不吃香菜", "我也要一碗，别放香菜", "你那碗不放香菜，我记着呢。"),
+            (4199, "夜猫子七号", "那我呢", "你那个呀，是怕交不上卷，又怕掉分～"),
+        ):
+            at(age, self.called, who, text, reply, action="followup")
+        at(4210, self.idle, "白给大师", "她还会解梦啊")
+        at(4192, self.idle, "路过的鸽子", "周六那局还差人吗", "cooldown")
+        at(4182, self.idle, "阿橘", "满了，我、白给、七号、咸鱼，还有拉面", "cooldown")
+        at(4173, self.unsure, "路过的鸽子", "那我呢")
         at(3400, self.wants, "lost", "今天也没上分", "又掉分了，今天不打了", "care", 0.63, 45)
-        at(3355, self.chimes, "lost", "安慰一句，不讲道理", "辛苦啦，今天先歇一歇。明天手感回来了再打～")
+        at(3355, self.chimes, "lost", "care", "辛苦啦，今天先歇一歇。明天手感回来了再打～")
+        at(3060, self.wants, "story", "路过的鸽子", "有没有人讲讲新赛季剧情", "unanswered", 0.69, 45)
+        at(3015, self.drops, "story", "timeout", "help", "新赛季的剧情我记得一些，先从", whole=False)
         at(2000, self.wants, "shield1", "咸鱼翻身", "有人知道星绘的盾是怎么算的吗", "unanswered", 0.74, 45)
         at(1990, self.drops, "shield1", "superseded")
         at(1860, self.called, "白给大师", "小绘在吗", "在呀～怎么啦？")
         at(
-            1830, self.called, "白给大师", "看看这把", "全场最佳诶！今天不白给了嘛～", action="followup",
+            1830, self.called, "白给大师", "小绘看看这把", "全场最佳诶！今天不白给了嘛～",
             caption="一张结算截图，支援位拿了全场最佳", image=True, usage=(1310, 5200, 52),
         )
         at(1780, self.unsure, "白给大师", "行吧，那我去倒杯水")
         at(1500, self.wants, "shield2", "咸鱼翻身", "星绘的盾到底是怎么算的啊，有人知道吗", "unanswered", 0.78, 45)
-        at(1455, self.chimes, "shield2", "回答问题", "守护星芒加的是临时护甲，一次 35 点，持续 10 秒，队友和自己都有～")
+        at(1455, self.chimes, "shield2", "help", "守护星芒加的是临时护甲，一次 35 点，持续 10 秒，队友和自己都有～")
         at(1350, self.idle, "阿橘", "原来是护甲，我一直以为是回血", "cooldown")
         at(1100, self.wants, "shield3", "咸鱼翻身", "所以星绘的盾到底怎么算", "unanswered", 0.66)
-        at(1070, self.drops, "shield3", "echo", "守护星芒加的是临时护甲，一次 35 点，持续 10 秒～")
+        at(1070, self.drops, "shield3", "echo", "help", "守护星芒加的是临时护甲，一次 35 点，持续 10 秒～")
         at(760, self.idle, "咸鱼翻身", "@白给大师 你昨天那把是怎么输的", "other")
         at(470, self.idle, "阿橘", "笑死，这把又是白给")
         at(
@@ -491,26 +649,11 @@ class Evening:
         at(25, self.called, "阿橘", "小绘，帮我看看这套配队行不行", None)
         at(8, self.wants, "tonight", "阿橘", "今晚排位有人吗，缺个支援", "game", 0.71)
 
-        for age, step, args, kw in sorted(plan, key=lambda item: -item[0]):
-            await step(age, *args, **kw)
-
-    def remember(self):
-        """Digests, impressions and group slang, all written by the store's own digest step."""
-        memory = self.plugin.memory
-
-        def digest(text, lines=(), notes=(), glossary=()):
-            for who, line in lines:
-                memory.record_message(HOME, MEMBERS[who], who, line)
-            batch = memory.fetch_unsummarized_batch(HOME)
-            facts = [
-                {"sender_id": MEMBERS[who], "nickname": who, "kind": kind, "note": note}
-                for who, kind, note in notes
-            ]
-            memory.commit_digest(HOME, batch[-1]["id"], len(batch), text, facts, glossary=list(glossary))
-
-        digest("上午群里在聊外卖和上班摸鱼，不吃香菜又因为香菜被调侃了一轮。拉面不要葱说周末才有空上线。")
-        digest("午休时间有人晒了昨晚的战绩。今天也没上分说自己连着输了几把，大家在安慰他。")
-        digest(
+        # Digests, impressions and group slang, after every thirty messages or so.
+        at(9.1 * 3600, self.digests, "上午群里在聊外卖和上班摸鱼，不吃香菜又因为香菜被调侃了一轮。拉面不要葱说周末才有空上线。")
+        at(5.1 * 3600, self.digests, "午休时间有人晒了昨晚的战绩。今天也没上分说自己连着输了几把，大家在安慰他。")
+        at(
+            1.7 * 3600, self.digests,
             "晚上在约排位，阿橘一直缺个支援位。夜猫子七号他们开了语音，让小绘先安静半小时。",
             [("阿橘", "上分车就是周末固定的五人队"), ("不吃香菜", "香菜警告，谁点的外卖"), ("白给大师", "今晚冲段位")],
             [
@@ -520,8 +663,9 @@ class Evening:
             ],
             [{"term": "上分车", "meaning": "周末固定的五人队"}, {"term": "香菜警告", "meaning": "有人点了带香菜的外卖"}],
         )
-        digest(
-            "白给大师晒了一张结算截图，支援位拿了全场最佳。咸鱼翻身问守护星芒怎么算，已经答过是临时护甲。",
+        at(
+            4170, self.digests,
+            "夜猫子七号说昨晚做梦在考场里打排位，小绘帮着推理。拉面不要葱和不吃香菜商量晚饭，都要了汤面。阿橘的车已经坐满。",
             [
                 ("阿橘", "九点上分车发车"),
                 ("白给大师", "我还是喜欢用星绘"),
@@ -536,17 +680,16 @@ class Evening:
             ],
             [{"term": "白给", "meaning": "开局就倒"}],
         )
-        digest(
-            "白给大师说了「这把稳了」，然后输了，群里刷了一排「稳了」。阿橘还在找今晚排位的支援位。",
+        at(
+            260, self.digests,
+            "白给大师晒了一张结算截图，支援位拿了全场最佳，接着说了句「这把稳了」就输了。咸鱼翻身问守护星芒怎么算，已经答过是临时护甲。",
             [("阿橘", "他一说这把稳了我就知道要输"), ("夜猫子七号", "这把稳了，然后就输了"), ("白给大师", "这把稳了")],
             [("白给大师", "joke", "说完这把稳了多半要输")],
             [{"term": "这把稳了", "meaning": "多半要输"}],
         )
-        # commit_digest stamps the present. Spread the digests over the day they describe.
-        with memory._connect() as db:
-            ids = [r["id"] for r in db.execute("SELECT id FROM group_digests WHERE umo=? ORDER BY id", (HOME,))]
-            for pk, age in zip(ids, (11.2 * 3600, 7.6 * 3600, 1.7 * 3600, 1500, 400)):
-                db.execute("UPDATE group_digests SET created_at=created_at-? WHERE id=?", (age, pk))
+
+        for age, step, args, kw in sorted(plan, key=lambda item: -item[0]):
+            await step(age, *args, **kw)
 
 
 def stage(folder: Path, review: bool):
@@ -561,21 +704,22 @@ def stage(folder: Path, review: bool):
         "review_groups": [HOME.rsplit(":", 1)[-1]],
         "reviewers": ["alice"],
         "enable_group_memory": True,
+        "digest_batch_size": 30,
         "smart_participation": True,
         "caption_only": True,
         "planner_mode": "llm",
-        "chime_provider_id": LITE,
+        "chime_provider_id": LITE_ID,
         "enable_anysearch": True,
         "search_sources": ["web_search_tavily", "web_search_bing", "web_search_anysearch"],
     }
     routes = {}
     settings = {
-        "provider_ltm_settings": {"image_caption_provider_id": LITE},
+        "provider_ltm_settings": {"image_caption_provider_id": LITE_ID},
         "provider_settings": {"web_search": True, "websearch_provider": "tavily"},
     }
 
     async def chat_provider(umo=None):
-        return MAIN
+        return MAIN_ID
 
     context = NS(
         get_config=lambda umo=None: settings,
@@ -594,9 +738,9 @@ def stage(folder: Path, review: bool):
         journal=Journal(context, folder, cfg, memory),
         social=NS(
             rooms={SIDE: NS(quiet_until=time.monotonic() + 1260)},
-            window_seconds=90,
-            window_turns=2,
-            planner=NS(mode="llm", ready=True, provider=LITE),
+            window_seconds=WINDOW,
+            window_turns=TURNS,
+            planner=NS(mode="llm", ready=True, provider=LITE_ID),
         ),
         mode_overrides={},
         search_resting={"web_search_tavily": (time.monotonic() + 1740, "quota")},
@@ -607,7 +751,6 @@ def stage(folder: Path, review: bool):
     )
     evening = Evening(plugin)
     asyncio.run(evening.play())
-    evening.remember()
     plugin.metrics.start -= 13 * 3600  # Counted since this morning.
     # The same registrations as main.py.
     if plugin.journal.enabled:

@@ -272,8 +272,14 @@ export function createReview({ element, time, number }) {
     const answer = element("div", null, "review-message answer");
     const heading = element("div", null, "review-line");
     const labels = new Set([kinds[row.kind], row.stage, modes[row.mode], row.reason]);
+    const unsent = row.kind === "silent" && ["已撤销", "未发出"].includes(row.stage);
+    if (unsent) {
+      labels.add(row.decision?.["起草状态"] || (row.draft && "草稿"));
+      const request = row.trace?.requests;
+      if (request) labels.add(request.tokens ? `已报告 ${number(request.tokens)} Token` : "用量未返回");
+    }
     heading.append(element("b", "小绘"), element("span", [...labels].filter(Boolean).join(" · "), "muted"));
-    answer.append(heading, element("p", row.reply || "没有发出回复", row.reply ? "" : "muted"));
+    answer.append(heading, element("p", row.reply || (unsent && row.draft) || "没有发出回复", row.reply ? "" : "muted"));
     $("exchange").replaceChildren(message, answer);
 
     const context = row.context ?? [];

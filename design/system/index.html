@@ -214,6 +214,8 @@ html:not([data-look="paper"]) .demo-paper-only{display:none}
           <div class="sb-talk">
             <div class="sb-msg"><b class="sb-msg-who sb-name">阿橘</b><p>今晚排位有人吗，缺个支援</p></div>
             <div class="sb-msg is-hers"><b class="sb-msg-who">小绘</b><p>缺支援的话算我一个呀，不过我只能在群里给你们加油～</p></div>
+            <div class="sb-msg"><b class="sb-msg-who sb-name">不吃香菜</b><p>那我呢</p><span class="sb-msg-note"><b>接着聊</b>新加入的群友，接她和别人聊的那一段，和她上一句隔了 2 条别的消息。</span></div>
+            <div class="sb-msg is-hers is-none"><b class="sb-msg-who">小绘 · 写完了，没有发出</b><p>也算你一个，奶茶记得少糖。</p><span class="sb-msg-note"><b>为什么</b>写好以后又核对了一遍：已经有人答过，或者前提变了</span><span class="sb-msg-note"><b>模型</b><span class="sb-id"><b>claude-haiku-5-5</b></span><span class="sb-state" data-state="on">供应商返回的名字</span></span></div>
           </div>
           <div class="sb-dialog" role="group" aria-label="确认框">
             <h3>删除这条记录？</h3>
@@ -297,6 +299,32 @@ html:not([data-look="paper"]) .demo-paper-only{display:none}
         </section>
       </div>
 
+      <div class="sb-cols is-even">
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>很长的名字</h2><i class="sb-en">Long names</i><span class="sb-sec-rule"></span></div>
+          <div class="sb-label"><span id="demo-pick-label">回复模型</span>
+            <button class="sb-select sb-pick" type="button" id="demo-pick" aria-haspopup="menu" aria-labelledby="demo-pick-label demo-pick"><span class="sb-id is-line"><i>relay/shared-pool/anthropic/</i><b><bdi>claude-haiku-5-5</bdi></b></span></button>
+          </div>
+          <dl class="sb-kv">
+            <div><dt>短的</dt><dd><span class="sb-state is-wrap" data-state="on"><span class="sb-id"><b>claude-sonnet-5-6</b></span></span></dd></div>
+            <div class="is-long"><dt>长的</dt><dd><span class="sb-state is-wrap" data-state="wait"><span class="sb-id"><i>relay/shared-pool/anthropic/</i><b>claude-haiku-5-5</b></span></span></dd></div>
+          </dl>
+          <p class="sb-note">模型名前面常常带着好几层提供商，认得出来的是末尾那一截。只能占一行的地方用 <code>sb-id is-line</code>，放不下先省前面。别的地方整串写出来，可以折行。</p>
+        </section>
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>写得下整串的菜单</h2><i class="sb-en">Wide menu</i><span class="sb-sec-rule"></span></div>
+          <div class="demo-shelf">
+            <div class="sb-menu is-list demo-static" role="menu" aria-label="回复模型（样品）">
+              <button type="button" role="menuitemradio" aria-checked="false">全部模型</button>
+              <button type="button" role="menuitemradio" aria-checked="false">未记录<small>她没开口的，和早先没记下的</small></button>
+              <button type="button" role="menuitemradio" aria-checked="false"><span class="sb-id"><b>claude-sonnet-5-6</b></span></button>
+              <button class="is-on" type="button" role="menuitemradio" aria-checked="true"><span class="sb-id"><i>relay/shared-pool/anthropic/</i><b>claude-haiku-5-5</b></span></button>
+              <p class="sb-menu-note">一字不差才算同一个。前缀不同的两个名字，也可能是同一个模型。</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
       <section class="sb-sec">
         <div class="sb-sec-head"><h2>清单和详情</h2><i class="sb-en">List and detail</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">锚定巡查那一页的骨架：筛选、清单、选中的那一条</span></div>
         <div class="sb-toolbar">
@@ -333,7 +361,7 @@ html:not([data-look="paper"]) .demo-paper-only{display:none}
               <div class="sb-msg"><b class="sb-msg-who sb-name">不吃香菜</b><span class="sb-msg-quote"><span class="sb-name">咸鱼翻身</span>：星绘的盾到底怎么算</span><p>小绘，这张图里的盾是多少</p><span class="sb-msg-seen">影像所见：一张技能说明截图，写着临时护甲 35 点</span></div>
               <div class="sb-msg is-hers"><b class="sb-msg-who">小绘</b><p>图里写的是 35 点临时护甲，能撑 10 秒哦～</p></div>
             </div>
-            <ol class="sb-flow">
+            <ol class="sb-flow is-told">
               <li><details><summary class="sb-flow-head"><b>听到</b><span class="sb-flow-sum">收到一句话</span><span class="sb-flow-meta">20:51:33</span></summary><div class="sb-flow-body"><dl class="sb-kv"><div><dt>时间</dt><dd>12-24 20:51:33</dd></div></dl></div></details></li>
               <li><details open><summary class="sb-flow-head"><b>显影</b><span class="sb-flow-sum">看了一张图</span><span class="sb-flow-meta">1.3 s</span></summary><div class="sb-flow-body"><dl class="sb-kv"><div><dt>识图模型</dt><dd>claude-haiku-5-5</dd></div><div class="is-long"><dt>影像所见</dt><dd>一张技能说明截图，写着临时护甲 35 点</dd></div></dl></div></details></li>
               <li><details><summary class="sb-flow-head"><b>起草</b><span class="sb-flow-sum">写好了</span><span class="sb-flow-meta">1.8 s · 7.1K 弦能</span></summary><div class="sb-flow-body"><dl class="sb-kv"><div><dt>回答口吻</dt><dd>卡丘</dd></div><div><dt>模型</dt><dd>claude-sonnet-5-5</dd></div></dl></div></details></li>

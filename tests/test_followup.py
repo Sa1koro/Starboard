@@ -1,11 +1,24 @@
 import unittest
 
-from xiaohui.followup import ReplyWindow
+from xiaohui.followup import ReplyWindow, select_window, shared_words
 
 
 class FollowupTests(unittest.TestCase):
     def setUp(self):
         self.window = ReplyWindow("Alice", "test", 10, 2, False, "")
+
+    def test_repeated_join_uses_participants_and_recency_instead_of_filler(self):
+        dream = ReplyWindow("Alice", "test", 10, 2, False, "", question_text="那我呢？", reply="你也做梦了呀。")
+        dinner = ReplyWindow("Bob", "test", 15, 2, True, "吃喝", question_text="晚饭吃啥", reply="吃碗面吗？")
+
+        def choose(sender, text):
+            return select_window([dream, dinner], sender, text, 20, 90, review=True, turn=3)[0]
+
+        self.assertFalse(shared_words("那我呢？", "那我呢"))
+        self.assertIs(choose("Bob", "那我呢"), dinner)
+        self.assertIs(choose("Alice", "那我呢"), dream)
+        self.assertIs(choose("Cathy", "那我呢？"), dinner)
+        self.assertIs(choose("Bob", "你怎么知道我做的梦"), dream)
 
     def test_implicit_reply_despite_an_unrelated_picture(self):
         self.assertEqual(self.window.classify("Bob", "", 35, 90, media=True), "ignore")
@@ -73,3 +86,15 @@ class FollowupTests(unittest.TestCase):
         )
         self.window.remaining = 0
         self.assertEqual(self.window.classify("Alice", "你刚才说什么", 12, 90), "stop")
+
+    def test_short_prompts_and_answers_have_different_boundaries(self):
+        for text in ("继续", "还有吗", "细说", "？", "啥意思"):
+            self.assertEqual(self.window.classify("Alice", text, 20, 90), "continue")
+            other = ReplyWindow("Alice", "test", 10, 2, False, "")
+            self.assertIn(other.classify("Bob", text, 20, 90), ("ignore", "stop"))
+        self.assertEqual(self.window.classify("Alice", "好", 20, 90), "stop")
+        self.window.asked = True
+        for text in ("行", "要", "对", "好", "嗯", "都行"):
+            self.assertEqual(self.window.classify("Alice", text, 20, 90), "continue")
+        for text in ("谢谢", "不用了", "晚安", "我下了", "大家上号吗"):
+            self.assertEqual(self.window.classify("Alice", text, 20, 90, allow_review=True), "stop")

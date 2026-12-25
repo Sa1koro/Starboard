@@ -2,13 +2,16 @@
 
 import importlib
 import sys
+import tempfile
 import unittest
 from collections import Counter
 from dataclasses import replace
+from pathlib import Path
 from types import ModuleType
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
 
+from xiaohui.memory import GroupMemoryStore
 from xiaohui.pictures import group_caption
 from xiaohui.planner import ANGLES
 from xiaohui.retrieval import decide, prepare_search
@@ -330,6 +333,138 @@ class DraftTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(event.get_extra("_xh_review_draft"), "SKIP")
         self.assertEqual(event.get_extra("_xh_review_skip"), "skip")
 
+    async def test_image_keeps_previous_words_and_clarification_in_one_draft(self):
+        self.social.initiative = .95
+        self.social.planner.mode = "llm"
+        self.social.planner.provider = "judge"
+        first = self.receive("赢了请奶茶", mid="bet")
+        self.now += 3
+        photo = self.receive("", self.comp.Image(), mid="result")
+        self.social.observe_image(photo, "游戏结算截图，比分13比12，显示胜利")
+        self.assertEqual(photo.get_extra("_xh_decision").reason, "attached")
+        self.now += 20
+        self.receive("其实这是对面发的", mid="clarify")
+        self.context.llm_generate.side_effect = [
+            NS(completion_text='{"action":"care","related":[1],"situation":"对面赢了","view":"opponent"}'),
+            NS(completion_text="就差一分呀……可惜了。"),
+            NS(completion_text="send"),
+        ]
+        self.assertTrue(await self.draft(first))
+        self.assertEqual(self.context.llm_generate.await_count, 3)
+        for call in self.context.llm_generate.await_args_list:
+            prompt = call.kwargs["prompt"]
+            self.assertIn("赢了请奶茶", prompt)
+            self.assertIn("13比12", prompt)
+            self.assertIn("其实这是对面发的", prompt)
+        self.assertIn("对手一方", first.get_extra("_xh_review_prompt"))
+        self.assertEqual(first.get_extra("_xh_quote_target"), "result")
+        self.assertEqual(len(self.social.rooms["练习群"].attempts), 1)
+
+    async def test_image_context_uses_only_relevant_public_and_same_room_evidence(self):
+        self.social.initiative = .95
+        self.social.planner.mode = "llm"
+        self.social.planner.provider = "judge"
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        store = self.social.memory = GroupMemoryStore(Path(directory) / "memory.sqlite3")
+        for room, sender, fact in (
+            ("练习群", "甲", "换了显卡"),
+            ("练习群", "乙", "显卡烧了"),
+            ("别的群", "甲", "借了显卡"),
+        ):
+            store.record_message(room, sender, "姓名", fact)
+            batch = store.fetch_unsummarized_batch(room)
+            store.commit_digest(
+                room, batch[-1]["id"], 1, "前天测了显卡。明年想去旅游。",
+                [{"sender_id": sender, "nickname": "姓名", "note": note} for note in (fact, "喜欢橙子")],
+            )
+        self.receive("不该看到的私人话", self.comp.At(qq="乙"), mid="direct")
+        self.now += 2
+        self.receive("显卡换过了", mid="gpu")
+        self.now += 3
+        self.receive("准备上车", sender="乙", mid="other")
+        image = self.receive("", self.comp.Image(), mid="pic")
+        self.social.observe_image(image, "显卡占用截图，内存百分之九十八")
+        self.context.llm_generate.side_effect = [
+            NS(completion_text='{"action":"react","related":[1],"situation":"正在排查显存"}'),
+            NS(completion_text="好险，显卡差点就背锅了。"),
+            NS(completion_text="send"),
+        ]
+        self.assertTrue(await self.draft(image))
+        prompt = image.get_extra("_xh_review_prompt")
+        self.assertEqual(image.get_extra("_xh_picture_reason"), "正在排查显存")
+        self.assertNotIn("正在排查显存", prompt)
+        for value in ("换了显卡", "前天测了显卡", "显卡换过了"):
+            self.assertIn(value, prompt)
+        for value in ("显卡烧了", "借了显卡", "喜欢橙子", "旅游", "私人话", "准备上车", "姓名"):
+            self.assertNotIn(value, prompt)
+
+    async def test_clarification_during_picture_judgment_overrides_the_guess(self):
+        self.social.initiative = .95
+        self.social.planner.mode = "llm"
+        self.social.planner.provider = "judge"
+        photo = self.receive("", self.comp.Image(), mid="image")
+        self.social.observe_image(photo, "截图上显示胜利")
+
+        async def generate(**kw):
+            if kw["chat_provider_id"] != "judge":
+                self.assertIn("这个是对手的", kw["prompt"])
+                self.assertNotIn("群友赢了", kw["prompt"])
+                return NS(completion_text="好可惜，差这么一点。")
+            if "草稿" in kw["prompt"]:
+                return NS(completion_text="send")
+            self.receive("这个是对手的", mid="fix")
+            return NS(completion_text='{"action":"react","related":[],"situation":"群友赢了"}')
+
+        self.context.llm_generate.side_effect = generate
+        self.assertTrue(await self.draft(photo))
+        self.assertEqual(self.context.llm_generate.await_count, 3)
+
+    async def test_late_caption_joins_the_authors_following_question(self):
+        image = self.receive("", self.comp.Image(), mid="game")
+        self.now += 2
+        question = self.receive("这张是对手视角，你们看出来了吗？", mid="hint")
+        gate = question.get_extra("_xh_gate")
+        self.assertTrue(gate.caption_pending)
+        self.social.observe_image(image, "游戏结算显示胜利")
+        self.assertFalse(gate.caption_pending)
+        self.assertTrue(await self.draft(question))
+        prompt = question.get_extra("_xh_review_prompt")
+        self.assertIn("游戏结算显示胜利", prompt)
+        self.assertIn("这张是对手视角", prompt)
+        self.assertEqual(question.get_extra("_xh_quote_target"), "game")
+        self.context.llm_generate.assert_awaited_once()
+
+    async def test_serial_photos_keep_chat_order_when_captions_arrive_backwards(self):
+        self.social.initiative = .95
+        before = self.receive("", self.comp.Image(), mid="before")
+        self.now += 2
+        after = self.receive("第二根网线", self.comp.Image(), mid="after")
+        self.social.observe_image(after, "上传96兆")
+        self.social.observe_image(before, "上传20兆")
+        self.assertEqual(before.get_extra("_xh_decision").reason, "attached")
+        self.assertTrue(await self.draft(after))
+        prompt = after.get_extra("_xh_review_prompt")
+        self.assertLess(prompt.index("上传20兆"), prompt.index("上传96兆"))
+        self.assertEqual(prompt.count("上传96兆"), 1)
+        self.context.llm_generate.assert_awaited_once()
+
+    async def test_picture_review_rejects_reversed_result_and_keeps_draft(self):
+        self.social.initiative = .95
+        self.social.planner.mode = "llm"
+        self.social.planner.provider = "judge"
+        self.receive("这是对手视角", mid="view")
+        event = self.receive("", self.comp.Image(), mid="screen")
+        self.social.observe_image(event, "结算截图显示胜利")
+        self.context.llm_generate.side_effect = [
+            NS(completion_text='{"action":"care","related":[1],"view":"opponent"}'),
+            NS(completion_text="恭喜你赢啦！"),
+            NS(completion_text="pass"),
+        ]
+        self.assertFalse(await self.draft(event))
+        self.assertEqual(event.get_extra("_xh_review_skip"), "picture_pass")
+        self.assertEqual(event.get_extra("_xh_review_draft"), "恭喜你赢啦！")
+        self.assertIn("这是对手视角", self.context.llm_generate.await_args.kwargs["prompt"])
+
     async def test_bare_photo_is_not_an_urgent_cry_for_help(self):
         event = self.receive("", self.comp.Image())
         self.social.observe_image(event, "截图里的人说好累，怎么办？")
@@ -381,7 +516,7 @@ class DraftTests(unittest.IsolatedAsyncioTestCase):
                 event.get_extra("_xh_review_system"), kwargs["system_prompt"]
             )
             self.assertEqual(event.get_extra("_xh_review_angle"), ANGLES["help"])
-            self.receive("坐地铁到东门吧", sender="乙")
+            self.receive("小绘先别说话", wake=True, sender="乙")
             return NS(completion_text="先看下末班车几点呀。")
 
         self.context.llm_generate.side_effect = generate

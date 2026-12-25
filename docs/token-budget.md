@@ -85,6 +85,8 @@ python tools/audit_token_budget.py
 | 主动搭话 | 插件 `chime_provider_id` | 不主动起草 |
 | 判断要不要开口 | 插件 `planner_provider_id` | 默认的 `local` 模式不需要模型 |
 
+启用判断模型以后，含糊的续聊、主动搭话和草稿发出前的复核都会问它，一次主动搭话最多问两次。每群每小时合计最多 `planner_hourly_limit` 次，默认 `12`。
+
 贵的模型只用来写小绘说的话，摘要、图注、压缩和判断都可以换成便宜的。顺便核对主模型的 ID：2026 年 12 月 15 日起，`gemini-4-argon` 会自动转到 `gemini-4-carbon`，按 Carbon 计费。
 
 ### 5. 工具

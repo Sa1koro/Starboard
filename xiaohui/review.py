@@ -72,6 +72,46 @@ def _row(row):
     return value
 
 
+def activity_page(db, key, body, *, split=False):
+    """Filter before pagination. The caller has checked reviewer and room access."""
+    size = _int(body.get("size", 20), 1, 100)
+    page = _int(body.get("page", 1), 1, 100000)
+    query = _field(body, "q", 100)
+    status = body.get("status", "all")
+    kind = body.get("kind", "all")
+    kinds = ("near", "idle") if split else ("all", "chime", "direct", "followup", "silent")
+    if not isinstance(status, str) or status not in _STATUS or kind not in kinds:
+        raise ValueError("筛选项无效")
+    where = " FROM activities WHERE room=?" + _STATUS[status]
+    params = [key]
+    if split:
+        where += " AND kind='silent' AND stage" + ("!=?" if kind == "near" else "=?")
+        params.append("旁听")
+    elif kind != "all":
+        where += " AND kind=?"
+        params.append(kind)
+    for column in ("model", "mode"):
+        value = body.get(column)
+        if value is None:
+            continue
+        if not isinstance(value, str) or len(value) > 120:
+            raise ValueError("筛选项无效")
+        where += f" AND {column}=?"
+        params.append(value)
+    if query:
+        where += (
+            " AND instr(lower(nickname||' '||text||' '||caption||' '||reply"
+            "||' '||note||' '||preferred),lower(?))"
+        )
+        params.append(query)
+    total = db.execute("SELECT COUNT(*)" + where, params).fetchone()[0]
+    rows = db.execute(
+        "SELECT " + _FIELDS + where + " ORDER BY at DESC,id DESC LIMIT ? OFFSET ?",
+        (*params, size, (page - 1) * size),
+    )
+    return {"total": total, "items": [_row(row) for row in rows]}
+
+
 class ReviewStore:
     """One activity per inbound event. Human changes use optimistic concurrency."""
 
@@ -170,6 +210,9 @@ class ReviewStore:
                     ("evidence", 2400),
                 )
             }
+            # Reference the selected record so deletion and expiry also remove its quote.
+            if state.get("previous_id"):
+                details["previous_id"] = state["previous_id"]
             details["vision_model"] = scrub_name(state.get("vision_model"))
             details["prompt_version"] = scrub_name(state.get("prompt_version"), 96)
             details["trace"] = tidy(state.get("trace"))
@@ -275,36 +318,13 @@ class ReviewStore:
         room = db.execute("SELECT * FROM rooms WHERE id=?", (key,)).fetchone()
         if not room or not self.allows(room["umo"], room["gid"]):
             raise ValueError("群聊不可用")
-        if action in ("list", "profiles"):
+        if action == "list":
+            return activity_page(db, key, body)
+        if action == "profiles":
             size = _int(body.get("size", 20), 1, 50)
             offset = (_int(body.get("page", 1), 1, 100000) - 1) * size
             query = _field(body, "q", 100)
-            if action == "profiles":
-                return self._profiles(room["umo"], query, size, offset)
-            status, kind = body.get("status", "all"), body.get("kind", "all")
-            if (
-                type(status) is not str
-                or status not in _STATUS
-                or kind not in ("all", "chime", "direct", "followup", "silent")
-            ):
-                raise ValueError("筛选项无效")
-            where = " FROM activities WHERE room=?" + _STATUS[status]
-            params = [key]
-            if kind != "all":
-                where += " AND kind=?"
-                params.append(kind)
-            if query:
-                where += " AND instr(lower(nickname||' '||text||' '||caption||' '||reply||' '||note||' '||preferred),lower(?))"
-                params.append(query)
-            total = db.execute("SELECT COUNT(*)" + where, params).fetchone()[0]
-            rows = db.execute(
-                "SELECT "
-                + _FIELDS
-                + where
-                + " ORDER BY at DESC,id DESC LIMIT ? OFFSET ?",
-                (*params, size, offset),
-            )
-            return {"total": total, "items": [_row(r) for r in rows]}
+            return self._profiles(room["umo"], query, size, offset)
         if action == "summary":
             # Separate unrated decisions from genuine one-star ratings.
             rows = db.execute(
@@ -329,6 +349,14 @@ class ReviewStore:
         if action == "detail":
             item = _row(row)
             item.update(json.loads(item.pop("detail")))
+            previous_id = item.pop("previous_id", None)
+            if previous_id:
+                previous = db.execute(
+                    "SELECT nickname,text,reply FROM activities WHERE room=? AND id=? AND reply!=''",
+                    (key, previous_id),
+                ).fetchone()
+                if previous:
+                    item["previous"] = dict(previous)
             cols = "SELECT id,at,nickname,text,reply FROM activities WHERE room=?"
             cursor = (key, row["at"], pk)
             before = db.execute(

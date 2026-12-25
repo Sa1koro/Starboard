@@ -1,4 +1,4 @@
-"""Speaker-bound continuity. Hard boundaries first, short-lived affinity second."""
+"""Short-lived exchanges anchored to replies that actually reached the group."""
 
 from __future__ import annotations
 
@@ -25,6 +25,28 @@ CHANGE = (
     "有没有人",
 )
 CONTINUE = (
+    "继续",
+    "继续呢",
+    "细说",
+    "展开",
+    "然后",
+    "还有吗",
+    "还有嘛",
+    "再来一个",
+    "再说说",
+    "咋说",
+    "咋了",
+    "啥意思",
+    "什么意思",
+    "是吗",
+    "是嘛",
+    "怎么了",
+    "哪一个",
+    "哪个",
+    "哪个呀",
+    "怎么做",
+    "怎么弄",
+    "还有别的吗",
     "然后呢",
     "接着呢",
     "还有呢",
@@ -109,6 +131,22 @@ ANSWER = (
     "想让你",
 )
 SHORT_ANSWER = (
+    "好",
+    "好的",
+    "行",
+    "嗯",
+    "嗯嗯",
+    "对",
+    "是的",
+    "没",
+    "要",
+    "想",
+    "不要",
+    "不想要",
+    "都行",
+    "不行",
+    "都好",
+    "不对",
     "好呀",
     "好啊",
     "可以",
@@ -288,6 +326,24 @@ class ReplyWindow:
     asked: bool
     subject: str
     noise: int = 0
+    chime: str = ""
+    reply: str = ""
+    question_text: str = ""
+    members: frozenset[str] = frozenset()
+    turn: int = 0
+    review_id: int | None = None
+
+    def includes(self, sender):
+        return sender == self.sender or sender in self.members
+
+    def context(self, sender):
+        if sender == self.sender:
+            return f"这位群友上一轮说：{self.question_text}\n小绘对他说：{self.reply}"
+        who = "同一话题的另一位群友" if self.includes(sender) else "刚加入话题的新群友"
+        return (
+            f"上一轮群友说：{self.question_text}\n小绘当时回答：{self.reply}"
+            f"\n现在说话的是{who}。"
+        )
 
     def classify(
         self,
@@ -320,10 +376,14 @@ class ReplyWindow:
         if (
             directed_elsewhere
             or media
-            or not s
             or len(text) > 160
             or text.startswith(("/", "！", "!"))
         ):
+            return "stop"
+        age = now - self.opened
+        if not s:
+            if not self.noise and age <= 30 and re.fullmatch(r"[？?]{1,3}", text.strip()):
+                return "continue"
             return "stop"
         if (
             HUSH.search(s)
@@ -331,6 +391,9 @@ class ReplyWindow:
             and contains(s, ("你", "小绘", "星绘", "机器人"))
         ):
             return "quiet"
+        answering = self.asked and not self.noise and age <= 60
+        if answering and s in SHORT_ANSWER:
+            return "continue"
         if (
             LAUGH.fullmatch(s)
             or WRAP.search(s)
@@ -364,18 +427,62 @@ class ReplyWindow:
             return "stop"
         if s in CONTINUE or s.rstrip("呀啊嘛啦哦") in CONTINUE:
             return "continue" if not self.noise else "stop"
-        score = connection(
-            text,
-            self.subject,
-            self.asked and not self.noise and now - self.opened <= 60,
-        )
+        score = connection(text, self.subject, answering)
         if score >= 0.65:
             return "continue"
-        if (
-            allow_review
-            and not self.noise
-            and score >= 0.32
-            and now - self.opened <= 55
+        # Short answers may contain no shared words ("原味的" after "吃哪种？").
+        # Let the configured planner see both sides before deciding.
+        if allow_review and not self.noise and (
+            score >= 0.32
+            or (age <= 60 and (answering or question(text) or 2 <= len(s) <= 28))
         ):
             return "review"
         return "stop"
+
+
+_JOIN = re.compile(r"^(?:那|所以|那么)?(?:我呢|我呐|我哪|我也|我的呢|换我呢|你觉得我|你看我|你说我|你刚才|你刚刚|你说的|你怎么|小绘|星绘)")
+_RETURN = re.compile(r"^(?:对了|话说|说起来)[，, ]*(?=你刚|你之前|你说的)")
+
+
+def shared_words(text, anchor):
+    """Match concrete details, including repeated short words like FP8."""
+    def terms(raw):
+        # Chinese attributes often insert 的 into a repeated detail (做梦 / 做的梦).
+        raw = compact(raw).lower().replace("的", "")
+        return set(re.findall(r"[a-z]+[a-z0-9]+", raw)) | set(
+            re.findall(r"(?=([\u4e00-\u9fff]{2}))", raw)
+        )
+
+    common = {"什么", "你说", "你觉", "觉得", "怎么", "刚才", "那我", "我呢", "这个", "那个"}
+    return (terms(text) & terms(anchor)) - common
+
+
+def select_window(windows, sender, text, now, seconds, *, review, turn):
+    """Prefer a matching detail, then an existing participant, then recency."""
+    msg = _RETURN.sub("", text)
+    plain = compact(msg)
+    choices = []
+    for previous in reversed(windows):
+        member = previous.includes(sender)
+        age = now - previous.opened
+        gap = turn - previous.turn - 1
+        overlap = shared_words(msg, previous.reply + " " + previous.question_text)
+        if not member:
+            if age > 60 or gap > 6 or not review:
+                continue
+            if not (_JOIN.match(plain) or (overlap and "你" in plain and question(msg))):
+                continue
+        # Classify against the chosen participant, leaving the original anchor intact.
+        intent = previous.classify(previous.sender, msg, now, seconds, allow_review=review)
+        if intent == "quiet" and member:
+            return previous, intent
+        if intent not in ("continue", "review"):
+            continue
+        if not member or (review and gap > 0 and not overlap and plain not in SHORT_ANSWER):
+            intent = "review"
+        score = (bool(overlap), member, len(overlap), previous.opened)
+        choices.append((score, previous, intent))
+    if not choices:
+        return None, "stop"
+    _, previous, intent = max(choices, key=lambda row: row[0])
+    return previous, intent
