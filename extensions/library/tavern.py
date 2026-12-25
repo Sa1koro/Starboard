@@ -11,9 +11,9 @@ from pathlib import Path
 from astrbot.api import logger
 
 from ...xiaohui.compat import session_allows
-from .novels import NovelIndex
 from ...xiaohui.observatory import PLUGIN
 from ...xiaohui.prompt import visible_text
+from .novels import NovelIndex
 
 TAG = "【酒馆】"
 _COMMAND = re.compile(r"^/(?:rp|酒馆)(?:\s|$)")
@@ -53,13 +53,23 @@ class Tavern:
         self._index: NovelIndex | None = None
         self._loading = asyncio.Lock()
 
+    def _load_library(self) -> NovelIndex:
+        folder = (self.cfg.get("tavern_novel_dir") or "").strip() or "卡丘小说"
+        # AstrBot stores selected file fields relative to the plugin data directory.
+        uploads = []
+        parent = (self.data_dir / "files" / "tavern" / "tavern_files").resolve()
+        for name in self.cfg.get("tavern_files") or []:
+            if not isinstance(name, str):
+                continue
+            path = self.data_dir / name
+            if path.suffix.lower() == ".txt" and path.resolve().parent == parent:
+                uploads.append(path)
+        return NovelIndex.from_directory(self.data_dir / folder, uploads)
+
     async def library(self) -> NovelIndex:
         async with self._loading:
             if self._index is None:
-                folder = (self.cfg.get("tavern_novel_dir") or "").strip() or "卡丘小说"
-                self._index = await asyncio.to_thread(
-                    NovelIndex.from_directory, self.data_dir / folder
-                )
+                self._index = await asyncio.to_thread(self._load_library)
             return self._index
 
     def _stop(self, key):

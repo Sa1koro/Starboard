@@ -210,6 +210,23 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         await self.app.remember_speech(e)
         return req
 
+    async def test_library_reads_only_selected_uploads_alongside_local_books(self):
+        folder = self.app.data_dir / "files" / "tavern" / "tavern_files"
+        folder.mkdir(parents=True)
+        local = self.app.data_dir / "卡丘小说"
+        local.mkdir()
+        for path, title in (
+            (folder / "a.txt", "已选小说"), (folder / "b.txt", "已移除的小说"),
+            (folder.parent / "other.txt", "其他目录"), (local / "c.txt", "本地小说"),
+        ):
+            path.write_text(title + "，星绘合上了书，站在星庇所门口看着天边升起的月亮，转身朝我挥了挥手。", encoding="utf8")
+        self.app.cfg["tavern_files"] = [
+            "files/tavern/tavern_files/a.txt", "files/tavern/tavern_files/../other.txt",
+        ]
+        index = await self.app.tavern.library()
+        self.assertEqual(index.books, 2)
+        self.assertEqual({p.split("，")[0] for p in index.passages}, {"已选小说", "本地小说"})
+
     async def test_library_page_access_and_local_preview(self):
         books = self.app.data_dir / "卡丘小说"
         books.mkdir()

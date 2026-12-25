@@ -19,6 +19,13 @@
         "default": "",
         "hint": "填写 AstrBot 能读取的目录，留空使用插件运行数据目录下的「卡丘小说」。读取 TXT 文件，更新后重载插件。"
       },
+      "tavern_files": {
+        "description": "上传小说 TXT",
+        "type": "file",
+        "file_types": ["txt"],
+        "default": [],
+        "hint": "可以直接从电脑上传小说。保存后，选中的 TXT 与上方目录一起建索引，相同片段只收录一次。"
+      },
       "tavern_readers": {
         "description": "允许查看禁书库的后台账号",
         "type": "list",

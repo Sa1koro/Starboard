@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 _BREAK = re.compile(r"^[—=*＊_#-]{3,}|^第[一二三四五六七八九十百\d]+[章节幕]")
@@ -58,10 +58,10 @@ class NovelIndex:
         self.dialogue: set[int] = set()
 
     @classmethod
-    def from_directory(cls, folder: Path) -> NovelIndex:
+    def from_directory(cls, folder: Path, uploads: Iterable[Path] = ()) -> NovelIndex:
         index = cls()
         seen = set()
-        for path in sorted(folder.glob("*.txt")):
+        for path in sorted(set(folder.glob("*.txt")).union(uploads)):
             if not path.is_file() or path.is_symlink():
                 continue
             try:
