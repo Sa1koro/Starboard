@@ -9,7 +9,7 @@
 
 **RP 特别版** · 插件 ID `astrbot_plugin_xiaohui_core` · 当前版本 **v0.6.3** · 支持 AstrBot 4.29.4 和 4.30.x · [AGPL-3.0-or-later](LICENSE)
 
-[装进你的群](#装进你的群) · [安装与使用](docs/usage.md) · [术语表](docs/glossary.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) · [全部文档](#文档)
+[官网](https://sa1koro.github.io/Starboard/) · [下载](https://github.com/Sa1koro/Starboard/releases/latest) · [装进你的群](#装进你的群) · [安装与使用](docs/usage.md) · [术语表](docs/glossary.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) · [全部文档](#文档)
 
 </div>
 
@@ -41,7 +41,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 
 - 有人发截图、发新闻，或者问了个没带问号的问题，她先等一等，给别人留时间。
 - 她发出回复后，默认 90 秒内可以免 @ 接着聊两轮。几个话题穿插着聊也能回到原话。开启模型判断后，其他群友也能自然加入。
-- 别人先接了话，或者话题变了，她原本想说的那句就撤掉。
+- 有人引用那句话先答了，或者问的人自己说「算了」，她原本想说的那句就撤掉。中间插进别的话题不要紧，她会引用原话再接。
 - 群里只剩贴纸、笑声和空转发，她不凑热闹。有人叫她安静，她就真的安静一阵。
 
 ## <img src="docs/assets/art/sticker-board.png" width="44" align="absmiddle" alt="">星空板
@@ -76,6 +76,8 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 <td valign="top"><b>试一句话</b> · 星图里的一栏<br>写一句群里的话，看设定库认出了哪些名字、会把哪几段带给她。只查库，不调模型。</td>
 </tr>
 </table>
+
+**还没装，想先翻翻？** [官网](https://sa1koro.github.io/Starboard/)上有一页[星图试用](https://sa1koro.github.io/Starboard/atlas.html)，打开就是这块面板。星图读的是真的设定库，翻条目、查别名、[试一句话](https://sa1koro.github.io/Starboard/atlas.html?tab=probe)都能用，查询就在你的浏览器里做。另外三页放的是编的示例，群和群友都不存在。
 
 审阅默认是关的，要一个群一个群地开。没开的群，面板上只有次数，没有原话。开之前先跟群友说清楚存什么、谁能看、存多久。
 
@@ -128,8 +130,15 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 
 需要 AstrBot 4.29.4 或更高版本、一个接好的消息平台，和你自己的聊天模型。建议先在人少的测试群里跑通。
 
-1. **打包。** 在仓库根目录运行 `python tools/package_plugin.py`，生成 `dist/astrbot_plugin_xiaohui_core-v0.6.3-rp.zip`。只用 Python 标准库，设定库已经在包里。
-2. **上传。** 在 AstrBot 插件管理里上传这个 ZIP。从旧版本升级时插件 ID 不变，升级前先备份运行数据目录和配置。
+1. **打包。** RP 版不发 Release，[那里](https://github.com/Sa1koro/Starboard/releases/latest)只有正式版。把 `rp` 分支拉下来，在仓库根目录运行打包工具，生成 `dist/astrbot_plugin_xiaohui_core-v0.6.3-rp.zip`。只用 Python 标准库，设定库已经在包里。
+
+   ```sh
+   git clone -b rp https://github.com/Sa1koro/Starboard.git
+   cd Starboard
+   python tools/package_plugin.py
+   ```
+
+2. **安装。** 在 AstrBot 的插件管理里选「从文件安装」，上传这个 ZIP。从旧版本升级、从正式版换过来也是这一步，插件 ID 不变，动手前先备份运行数据目录和配置。装好以后别点插件卡片上的「更新」，那会换回正式版，原因见[以后升级](docs/usage.md#以后升级)。
 3. **导入人格。** 打开 [persona.json](persona.json)，在 AstrBot 人格管理里新建或更新星绘人格，`begin_dialogs` 保持为空，再给目标群选好人格和聊天模型。
 4. **验收。** 在群里发 `/xh_status`，确认「卡丘设定」一行是 `2,307 条`。再各试一句闲聊、一句卡丘技能问题和一句技术提问，然后再发一次 `/xh_status`，看「模式」一栏三个计数的变化。
 
@@ -144,7 +153,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 | `/xh_digest` | 看本群最近的话题摘要和群友印象 |
 | `/酒馆`、`/rp` | `/酒馆 共演 场景` 邀请群友一起接戏，`/酒馆 开始 场景` 单人开场，玩法见[酒馆说明书](docs/tavern.md)。可接入[本地同人小说库](docs/usage.md#酒馆-rp-和魔法禁书目录) |
 
-其余的配置、升级和排错，都在[安装与使用](docs/usage.md)里。
+其余的配置、升级和排错，还有[从链接装、自己打包这些装法](docs/usage.md#别的装法)，都在[安装与使用](docs/usage.md)里。
 
 ## <img src="docs/assets/art/sticker-star.png" width="44" align="absmiddle" alt="">为什么做这个
 
@@ -162,14 +171,14 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 
 仓库原来叫 `Strinova_wiki`，只用来抓 BWIKI。小绘成了主体以后改名 **Starboard**：既是星绘那块旧平板「星空板」，也是英语里船的右舷，这个词原本的意思是「掌舵的那一侧」。游戏里玩家的身份正好叫「引航者」。完整的考据和落选的名字在[命名与设定彩蛋](docs/brand.md)。
 
-星空板上还空着四格：**生涯**（战绩）、**沙盘推演**（战术板）、**联邦快报**（视频省流）、**屋顶**（评论区冲浪）。在那之前，眼下先把门面、官网和文档收拾好，下一版做显影分级，把看图的花费降下来。先后顺序和每一项的前提见[路线图](docs/roadmap.md)。
+星空板上还空着四格：**生涯**（战绩）、**沙盘推演**（战术板）、**联邦快报**（视频省流）、**屋顶**（评论区冲浪）。在那之前，先把官网和文档收拾好，再教她认人：群友发来卡丘角色的图，她得说得出是谁。先后顺序和每一项的前提见[路线图](docs/roadmap.md)。
 
 ## 文档
 
 | 你是 | 先看 |
 |---|---|
-| 路过，想知道这是什么 | 这一页 · [命名与设定彩蛋](docs/brand.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) |
-| 要把小绘装进自己的群 | [安装与使用](docs/usage.md) · [省 token 与后台核查](docs/token-budget.md) · [术语表](docs/glossary.md) |
+| 路过，想知道这是什么 | 这一页 · [官网](https://sa1koro.github.io/Starboard/) · [命名与设定彩蛋](docs/brand.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) |
+| 要把小绘装进自己的群 | [下载](https://github.com/Sa1koro/Starboard/releases/latest) · [安装与使用](docs/usage.md) · [省 token 与后台核查](docs/token-budget.md) · [术语表](docs/glossary.md) |
 | 要改代码或者改文档 | [参与开发](CONTRIBUTING.md) · [架构设计](docs/architecture.md) · [设计系统](design/system/README.md) · [文档怎么写](docs/writing.md) · [Wiki 维护](wiki/README.md) |
 | 要做测评、选模型 | [测评档案](docs/evaluations/README.md) · [测评方法与回归验收](docs/evaluation.md) · [同题盲评](docs/compare-replies.md) · [群日报设置](docs/evaluations/daily-settings.md) · [长期角色扮演实践](docs/roleplay-research.md) |
 

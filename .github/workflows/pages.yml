@@ -36,8 +36,14 @@ jobs:
         run: python design/system/bundle.py --check
       - name: 官网的检查，星图在浏览器里和插件里查出来的要一样
         run: python -m unittest discover -s tests -p "test_site*.py"
+      # 说明书的成品在 rp 分支上。取不到就不带这一页，官网照常发布
+      - name: 从 rp 分支取朝露公馆的说明书
+        continue-on-error: true
+        run: |
+          git fetch --depth 1 origin rp
+          git show FETCH_HEAD:extensions/library/guide.html > guide.html
       - name: 生成官网
-        run: python tools/site_build.py
+        run: python tools/site_build.py --guide guide.html
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

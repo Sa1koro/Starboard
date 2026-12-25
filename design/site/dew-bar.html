@@ -1,0 +1,17 @@
+<!-- 朝露公馆说明书在官网上（dew/index.html）比原件多出来的一条，放在页面最上面。
+     说明书本身在 rp 分支的 design/tavern/，这里不改它的正文。tools/site_build.py 把这一条添进去。 -->
+<style>
+.dew-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:9px clamp(16px,4vw,40px);background:var(--sb-ink);color:var(--sb-surface);font:13.5px/1.7 var(--sb-font);-webkit-text-size-adjust:100%}
+.dew-bar p{flex:1 1 24em;min-width:0;margin:0;text-wrap:pretty}
+.dew-bar a{color:inherit;text-decoration:none;border-bottom:1.5px dotted currentColor;padding-bottom:1px}
+.dew-bar a:hover{border-bottom-style:solid}
+.dew-bar a:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.dew-bar b{flex:none;padding:0 11px 0 10px;background:#9CCDEB;color:#22242A;font-size:12.5px;letter-spacing:.08em;line-height:23px;clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%)}
+.dew-bar .dew-back{flex:none;font-weight:700}
+.dew-bar .dew-back::before{content:"← "}
+</style>
+<aside class="dew-bar" aria-label="关于这一页">
+  <b>门没锁</b>
+  <p>你找到了朝露公馆。这一间不在正式版里，只住在 <a href="https://github.com/Sa1koro/Starboard/tree/rp">rp 分支</a>：想让小绘在你的群里接戏，要<a href="https://github.com/Sa1koro/Starboard/blob/rp/docs/usage.md#第一次安装">自己切过去打包</a>，再给她接一个本地聊天模型。</p>
+  <a class="dew-back" href="../index.html">回官网</a>
+</aside>

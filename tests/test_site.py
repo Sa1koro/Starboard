@@ -3,12 +3,14 @@
 themselves, into a temporary folder.
 
 Here: what the built pages point at, what they say about their pictures and about the lore library, what
-must not get into them, and that the workflow checks the site before it publishes it.
+must not get into them, that the README sends people to the address the site is built for, that the hidden
+page is there only together with the ways to it, and that the workflow checks the site before it publishes it.
 That the star atlas answers the same in the browser as in the plugin is tests/test_site_lore.py."""
 
 import gzip
 import hashlib
 import importlib.util
+import io
 import json
 import re
 import shutil
@@ -16,7 +18,7 @@ import sqlite3
 import struct
 import tempfile
 import unittest
-from contextlib import closing
+from contextlib import closing, redirect_stdout
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -26,6 +28,7 @@ HOME = ROOT / "design" / "site" / "index.html"
 PANEL = ROOT / "design" / "pages" / "index.html"
 WORKFLOW = ROOT / ".github" / "workflows" / "pages.yml"
 REPO = "https://github.com/Sa1koro/Starboard"
+LATEST = REPO + "/releases/latest"
 WIKI = "https://wiki.biligame.com/klbq/"
 LICENCE = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
 PAGES = ("index.html", "atlas.html")
@@ -118,6 +121,8 @@ class Site(unittest.TestCase):
                 for attr in REFERENCES
                 if attrs.get(attr) and not re.match(r"[a-z]+:|#", attrs[attr])
             ]
+        # The tabs of the star atlas that a link may ask for by name: the trial page's own list.
+        cls.tabs = re.search(r"tab=\(([\w|]+)\)", read(HOME.parent / "atlas.js"))[1].split("|")
         # The library's own counts, asked of the file itself and not of the code under test.
         with closing(sqlite3.connect(cls.site.LORE_DB)) as db:
             cls.chunks = db.execute("SELECT COUNT(*) FROM lore_chunks").fetchone()[0]
@@ -257,13 +262,43 @@ class Site(unittest.TestCase):
         deep = [href for href in links if href.startswith("atlas.html?")]
         self.assertTrue(deep)
         # A link may ask for a tab of the star atlas by name; the trial page must know the name, and the panel must have the tab.
-        known = re.search(r"tab=\(([\w|]+)\)", read(HOME.parent / "atlas.js"))[1].split("|")
         for href in deep:
-            self.assertIn(re.fullmatch(r"atlas\.html\?tab=(\w+)", href)[1], known)
+            self.assertIn(re.fullmatch(r"atlas\.html\?tab=(\w+)", href)[1], self.tabs)
         tabs = re.search(r'data-tabs="atlas">(.*?)</div>', read(PANEL), re.S)[1]
-        for name in known:
+        for name in self.tabs:
             self.assertIn(f'data-tab="{name}"', tabs)
         self.assertIn("index.html", [a.get("href") for a in self.page["atlas.html"].of("a")])
+
+    def test_readme_sends_people_to_the_site(self):
+        site = self.site.SITE_URL
+        host = urlsplit(site).netloc
+        readme = read(ROOT / "README.md")
+
+        def addresses(text):
+            # Links to the site's own host, and to any GitHub Pages host: an old or misspelt address must not slip by.
+            hosts = [(href, urlsplit(href).netloc) for href in re.findall(r"https://[^\s)\"'<>]+", text)]
+            return [href for href, at in hosts if at == host or at.endswith(".github.io")]
+
+        # On the first screen, above the first section.
+        self.assertIn(site, addresses(readme.split("\n## ")[0]))
+        for href in addresses(readme):
+            with self.subTest(href):
+                # One address, the one the pages are built for, and only pages that the build makes.
+                self.assertTrue(href.startswith(site), f"the site is at {site}")
+                page = urlsplit(href[len(site):])
+                self.assertIn(page.path or "index.html", PAGES)
+                if page.query:
+                    self.assertEqual(page.path, "atlas.html")
+                    self.assertIn(page.query, [f"tab={name}" for name in self.tabs])
+
+    def test_the_package_is_fetched_from_the_newest_release(self):
+        # The address names no version: between a merge and its release, one that did would lead nowhere.
+        step = re.search(r'<ol class="st-steps">(.*?)</li>', self.markup["index.html"], re.S)[1]
+        self.assertIn(f'href="{LATEST}"', step)
+        for name in ("README.md", "docs/usage.md"):
+            step = re.search(r"^1\. .*$", read(ROOT / name), re.M)[0]
+            self.assertIn(f"({LATEST})", step, name)
+            self.assertIn("「从文件安装」", read(ROOT / name), name)
 
     def test_trial_is_the_panel_with_the_real_library_behind_the_star_atlas(self):
         html, markup, page = self.html["atlas.html"], self.markup["atlas.html"], self.page["atlas.html"]
@@ -307,6 +342,8 @@ class Site(unittest.TestCase):
         self.assertGreater(len(outside["index.html"]), 15)
         self.assertEqual(sorted(outside["atlas.html"]), sorted([WIKI, LICENCE, REPO]))
         for href in outside["index.html"]:
+            if href == LATEST:
+                continue
             url = urlsplit(href)
             with self.subTest(href):
                 self.assertEqual(url.scheme, "https")
@@ -375,6 +412,11 @@ class Site(unittest.TestCase):
         self.assertLess(len(data), 4 * 1024 * 1024)
         self.assertLess(len(gzip.compress(data, 6)), 1400 * 1024)
 
+    def test_no_manual_no_hidden_page_and_no_way_to_it(self):
+        for name in PAGES:
+            self.assertNotIn("st-dew", self.html[name])
+            self.assertNotIn("dew/", self.html[name])
+
     def test_workflow_checks_the_site_before_it_publishes(self):
         text = read(WORKFLOW)
         steps = [
@@ -388,6 +430,11 @@ class Site(unittest.TestCase):
             )
         ]
         self.assertEqual(steps, sorted(steps), "check, build, hand over, publish, in that order")
+        # The hidden page comes from another branch. Without it the rest of the site is still published.
+        fetch = text[text.index("朝露公馆"):text.index("python tools/site_build.py")]
+        self.assertIn("\n        continue-on-error: true\n", fetch)
+        file = re.search(r"git show FETCH_HEAD:extensions/library/guide\.html > (\S+)\n", fetch)[1]
+        self.assertIn(f"python tools/site_build.py --guide {file}\n", text)
         self.assertRegex(text, rf"path: {self.site.OUT.name}\n")
         # A pull request gets the checks and the build, and stops there.
         self.assertRegex(text, r"\n  pull_request:")
@@ -398,6 +445,71 @@ class Site(unittest.TestCase):
         self.assertRegex(text, r"\npermissions:\n  contents: read\n")
         self.assertEqual(re.findall(r"^\s+([\w-]+): write$", text, re.M), ["pages", "id-token"])
         self.assertLess(text.index("\n  deploy:"), text.index("pages: write"))
+
+
+class HiddenPage(unittest.TestCase):
+    """The manual of the role-play edition, kept on the branch rp and published at dew/. The home page does not say so."""
+
+    GUIDE = (
+        '<!DOCTYPE html>\n<html lang="zh-CN" data-look="paper">\n<head>\n<meta charset="utf-8">\n'
+        '<meta name="robots" content="noindex, nofollow">\n<title>说明书</title>\n<style>\n/* 说明 */\n.guide{\n  color:red;\n}\n</style>\n</head>\n'
+        '<body>\n<div class="sb-app guide"><h1>说明书</h1></div>\n</body>\n</html>\n'
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        cls.site = builder()
+        folder = Path(tempfile.mkdtemp(prefix="starboard-dew-"))
+        cls.addClassCleanup(shutil.rmtree, folder, ignore_errors=True)
+        cls.out = folder / "site"
+        cls.sizes = cls.site.build(cls.out, cls.GUIDE)
+        cls.html = {name: read(cls.out / name) for name in (*PAGES, cls.site.DEW)}
+        cls.page = {name: Tags(html) for name, html in cls.html.items()}
+
+    def test_manual_is_published_as_it_is_under_one_line_about_where_you_are(self):
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["assets", "atlas.html", "dew", "index.html", "lore-data.js"])
+        html, page = self.html[self.site.DEW], self.page[self.site.DEW]
+        self.assertIn('<div class="sb-app guide"><h1>说明书</h1></div>', html)
+        self.assertLess(html.index('<aside class="dew-bar"'), html.index("<h1>"))
+        self.assertIn("noindex", next(m["content"] for m in page.of("meta") if m.get("name") == "robots"))
+        links = [a["href"] for a in page.of("a")]
+        self.assertIn(REPO + "/tree/rp", links)
+        folder = (self.out / self.site.DEW).parent
+        near = [a["href"] for tag in ("a", "link") for a in page.of(tag) if not re.match(r"[a-z]+:|#", a["href"])]
+        self.assertEqual(near, ["../index.html", "../assets/brand/icon.svg", "../assets/brand/favicon.png"])
+        for href in near:
+            self.assertTrue((folder / href).resolve().is_file(), href)
+
+    def test_ways_in_are_hidden_and_lead_to_the_manual(self):
+        script, sheet = read(HOME.parent / "dew.js"), read(HOME.parent / "dew.css")
+        self.assertEqual(re.search(r'DOOR = "([\w/]+)"', script)[1] + "index.html", self.site.DEW)
+        for name in PAGES:
+            with self.subTest(name):
+                self.assertIn(f"<script>\n{self.site.slim(f'<script>{chr(10)}{script.strip()}{chr(10)}</script>')[9:-10]}\n</script>", self.html[name])
+                # No link to it, and no word of it, until somebody finds the way.
+                self.assertFalse([a for a in self.page[name].of("a") if "dew" in (a.get("href") or "")])
+                self.assertNotIn("朝露公馆", re.sub(r"<(script|style)>.*?</\1>", "", self.html[name], flags=re.S))
+        self.assertLess(self.sizes["index.html"], 250 * 1024)
+        self.assertLess(self.sizes["atlas.html"], 480 * 1024)
+        # The moon on the home page is one of the ways, the name in a passage of the library is the other.
+        self.assertRegex(read(HOME), r'<i class="sb-sticker" data-s="moon"')
+        self.assertIn('el("p.pg-text", { text: c.text })', read(PANEL.parent / "pages.js"))
+        for cls in ("is-setting", "is-dew", "st-dew"):
+            self.assertIn(cls, script)
+            self.assertIn(f".{cls}", sheet)
+        with closing(sqlite3.connect(self.site.LORE_DB)) as db:
+            name = re.search(r'NAME = "(.+?)"', script)[1]
+            self.assertGreater(db.execute("SELECT COUNT(*) FROM lore_chunks WHERE content LIKE ?", (f"%{name}%",)).fetchone()[0], 0)
+
+    def test_a_manual_that_was_not_fetched_leaves_the_site_as_it_was(self):
+        self.assertEqual(sorted(self.site.site("")), sorted([*PAGES, "lore-data.js"]))
+        empty, full = self.out.parent / "empty.html", self.out.parent / "full.html"
+        empty.write_text("\n", encoding="utf-8")
+        full.write_text(self.GUIDE, encoding="utf-8")
+        with redirect_stdout(io.StringIO()) as said:
+            self.assertEqual([self.site.read_guide(p) for p in (None, empty, self.out.parent / "none.html")], ["", "", ""])
+        self.assertEqual(said.getvalue().count("没拿到说明书"), 2)
+        self.assertEqual(self.site.read_guide(full), self.GUIDE.strip())
 
 
 if __name__ == "__main__":

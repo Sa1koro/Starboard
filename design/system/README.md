@@ -54,6 +54,7 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | `atlas.css` | 这两段的样式 |
 | `atlas.js` | 把四个页面的脚本接到浏览器里的设定库上：问星图的交给 `lore.js`，另外三页交给 `demo-data.js` |
 | `lore.js` | 星图的检索，照 `xiaohui/lore_db.py` 和 `xiaohui/panel.py` 抄成 JavaScript，在访客的浏览器里查 |
+| `dew.js`、`dew.css`、`dew-bar.html` | 官网藏着的那一页：怎么进去，和它最上面的一条，见[官网](#官网) |
 
 `design/tavern/`：酒馆说明书，只有 RP 特别版有。
 
@@ -397,17 +398,60 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | --- | --- | --- | --- |
 | `panel` | `boot` `look` `shade` | `xiaohui/panel.py` | 总览、选了哪套外观、关没关灯：登录后台就行 |
 | `panel` | `counts` `records` `summary` `names` `drafts` `draft` | `xiaohui/panel.py` | 同 `review` |
+| `panel` | `extension`，另带 `page` | 随包扩展自己的 `module.py` | 扩展自己定，见[扩展页](#扩展页) |
 | `lore` | `overview` `entries` `entry` `aliases` `probe` | `xiaohui/panel.py` | 登录后台就行，内容都是随插件发布的设定库 |
 | `review` | `groups` `list` `summary` `detail` `save` `delete` `export` | `xiaohui/review.py` | `reviewers` 里的账号，`review_groups` 里的群 |
 | `memory` | `members` `digests` `glossary` `forget` | `xiaohui/panel.py` | 同 `review`。没打开记录时这个接口不存在 |
 
 返回的形状看 `demo-data.js` 的开头。后端现在还给不出的东西见[最后一节](#后端现在还给不出的)。
 
+**查记录**有两个请求，查的是同一批，差别只在 `kind`：`review` 的 `list` 取 `all`、`direct`、`followup`、`chime`、`silent`，`panel` 的 `records` 把 `silent` 再分成 `near`（想接没接）和 `idle`（旁听）。别的参数一样，都是先筛选再分页：
+
+| 参数 | 写什么 |
+| --- | --- |
+| `group` | 分所的编号，就是总览里那间分所的 `room` |
+| `status` | `all`、`pending`、`reviewed`、`approved` |
+| `q` | 搜索词，最多 100 字。昵称、原话、图注、回复、备注、期望回复里都找 |
+| `model`、`mode` | 和记录里的值一模一样才算。不带就是不限，空串是当时没记下的那些。页面菜单里的「未记录」是 `__none`，发出去以前换成空串 |
+| `page`、`size` | 页码从 1 起，一页 1 到 100 条。不带 `size` 是 20，页面自己默认要 30 |
+
+返回 `total`（一共筛出多少条）和 `items`（这一页的）。`detail` 里的字段可能缺，旧记录尤其多，缺哪样就不画哪一行。`previous` 是她接的那一轮原话，那一轮被删除或过期以后就没有了。
+
 换页和钉住某一条记录由脚本自己记着，地址里的 `#` 只是跟着改。面板把页面关在沙盒里，不能指望浏览器自己去跳 `#`。
+
+## 扩展页
+
+随包扩展可以在四页后面再添一页。普通安装包里没有扩展，后端那一半的约定见[架构设计](../../docs/architecture.md#随包扩展)。
+
+`extensions/<id>/page.js` 只做一件事，登记画这一页的函数：
+
+```js
+(function () {
+  var pages = window.StarboardPages = window.StarboardPages || {};
+  pages.example = function (ui) {                 // example 就是扩展的 <id>
+    return ui.request({ query: "烟花" }).then(function (res) {
+      ui.fill(ui.root, ui.el("section.sb-sec", null, ui.el("p", { text: res.text })));
+    });
+  };
+}());
+```
+
+| 拿到的 | 是什么 |
+| --- | --- |
+| `root` | 这一页的容器，一块 `pg-panel`。导航和页面顶上的提示条由面板摆好 |
+| `el(写法, 属性, 孩子)` | 建一个元素。`"div.a.b"` 是标签加类名；属性里 `text` 写文字，`on` 接事件；孩子可以是元素、文字，或者它们的数组 |
+| `fill(元素, 孩子)` | 清空再填 |
+| `request(内容)` | 去问后端的 `Extension.panel`，自动带上 `action` 和 `page`。成功给出整个回话。不成功就抛错，`message` 是后端写的那句说明 |
+
+- **什么时候出现**：总览的 `pages` 里有它，它的 `page.js` 又登记过，导航上才多一格，名字和小字是 `manifest.json` 的 `title`、`subtitle`。收回权限以后，下一次读总览时它就消失，正在看的人回到星庇所。
+- **什么时候画**：点开这一页、换分所、按刷新键，各调一次。页面自己刷新的时候不重画它。函数返回 Promise 的话，没有成功时页面顶上的提示条会说。
+- **样式**：只用 `sb-` 和 `pg-` 的零件，三套外观和关灯就都跟着走。这一页默认包着 `is-calm`。
+- 所有扩展的脚本都嵌在同一个文件里，各自包一层函数，不往外漏变量。里面不能出现 `</script`，打包时会拦下来。
+- 静态稿和官网的试用页里没有扩展页。
 
 ## 哪里用哪一套
 
-- 面板：三套都给，用户在「房间外观」里自己选，默认纸片。选了哪套由后端按后台账号记着（插件页面在沙盒里，存不了浏览器本地）。总览读回来才知道选的是哪套，所以刚打开的一瞬间总是纸片。单独打开的静态稿记在浏览器里。
+- 面板：三套都给，用户在「房间外观」里自己选，默认纸片。选了哪套由后端按后台账号记着（插件页面在沙盒里，存不了浏览器本地）。总览读回来才知道选的是哪套，在那之前一块幕布盖着页面（`data-wait`），不会先闪一下纸片。单独打开的静态稿记在浏览器里。
 - 仓库文档、官网、wiki：只用纸片，不给切换。
 
 ## 加一个零件或一页时要查的
@@ -457,13 +501,20 @@ python tools/site_build.py
 和面板那三个文件比，有几处不同：
 
 - 图不合进页面。源文件里写 `../../docs/assets/…`，这样直接打开源文件也看得到图；生成时换成 `assets/…`。
-- 有几个空是生成时填的，源文件里写成两层花括号：`version` 读 `metadata.yaml`，`site` 是 `site_build.py` 里的 `SITE_URL`（官网换了地方就改它），`chunks` 和 `notes` 是从设定库里数出来的段数和星绘笔记条数。这几个数不要手写在页面里。
+- 有几个空是生成时填的，源文件里写成两层花括号：`version` 读 `metadata.yaml`，`site` 是 `site_build.py` 里的 `SITE_URL`，`chunks` 和 `notes` 是从设定库里数出来的段数和星绘笔记条数。这几个数不要手写在页面里。
+- 官网的地址一共写在三处：`site_build.py` 的 `SITE_URL`，[项目首页](../../README.md)里的官网链接，GitHub 仓库页右边的 Website 一栏。官网换了地方，三处一起改。前两处对不上时 `tests/test_site.py` 会报，第三处测试查不到，要自己记得。
 - 样式和脚本去掉了注释和缩进，访客少下载两成。脚本里只删独占整行的注释，跟在代码后面的还在。
 - 首页上带框的图都是链接，指向它自己显示的那个文件。有脚本时点一下在页面里放大，滚轮缩放，再点一下收回去（`site.js` 的第 4 段）；没有脚本时照常打开图片。新加的图照这个写法。
 
 星图试用页不是另画的，就是 `design/pages/index.html` 那四个页面，由 `site_build.py` 添上三样东西：页面上方的一条说明和最下面的出处（`atlas-bar.html`），浏览器里的检索（`lore.js`），和把页面接到这份检索上的一层（`atlas.js`）。星图那一页读真的设定库，另外三页还是 `demo-data.js` 里编的示例。它不连任何后端，访客查了什么只留在他自己的浏览器里。
 
 `lore.js` 是 `xiaohui/lore_db.py` 和 `xiaohui/panel.py` 里星图那部分的 JavaScript 抄本：认名字、排片段、列条目、找连着的条目、别名表、试一句话。线索词、别名的先后、默认的段数和字数都不写在它里面，由 `site_build.py` 从 Python 那边取出来放进数据文件，它只照着算。后端的检索改了，这个文件要跟着改：`tests/test_site_lore.py` 拿两百多句话和全部条目在两边各查一遍，结果要一模一样，对不上就不会发布。这个测试要用 Node，本机没有就跳过，在 GitHub 上一定会跑。
+
+官网还藏着一页，发布在 `dew/`，是 `rp` 分支的说明书。成品是那条分支上的 `extensions/library/guide.html`。`pages.yml` 生成官网之前先把它取来，用 `--guide` 交给 `site_build.py`；取不到就不带这一页，别的照常发布。首页和文档里都不写它在哪。要改怎么进去，看 `dew.js` 开头的说明，这里不剧透。没带说明书的时候，进去的办法也不会放进页面。本地想看，给它说明书的路径：
+
+```
+python tools/site_build.py --guide 说明书.html
+```
 
 设定库改编自 BWIKI，不适用 AGPL，见 [NOTICE.md](../../NOTICE.md)。数据文件开头和试用页底部都带着署名和许可链接，改页面时不要拿掉。
 
