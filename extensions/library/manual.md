@@ -9,6 +9,8 @@
 ## 第一句发什么
 
 ```mermaid
+%% 默认一行最宽 120 像素。屏幕缩放不是整数倍时，GitHub 会把更长的字截掉，所以放宽。
+%%{init: {"flowchart": {"wrappingWidth": 360}}}%%
 flowchart TD
     start{"想和谁一起玩？"}
     start -->|和群友一起| room{"群里已经开了共演吗？"}
