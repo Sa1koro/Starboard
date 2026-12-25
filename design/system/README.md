@@ -389,17 +389,60 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | --- | --- | --- | --- |
 | `panel` | `boot` `look` `shade` | `xiaohui/panel.py` | 总览、选了哪套外观、关没关灯：登录后台就行 |
 | `panel` | `counts` `records` `summary` `names` `drafts` `draft` | `xiaohui/panel.py` | 同 `review` |
+| `panel` | `extension`，另带 `page` | 随包扩展自己的 `module.py` | 扩展自己定，见[扩展页](#扩展页) |
 | `lore` | `overview` `entries` `entry` `aliases` `probe` | `xiaohui/panel.py` | 登录后台就行，内容都是随插件发布的设定库 |
 | `review` | `groups` `list` `summary` `detail` `save` `delete` `export` | `xiaohui/review.py` | `reviewers` 里的账号，`review_groups` 里的群 |
 | `memory` | `members` `digests` `glossary` `forget` | `xiaohui/panel.py` | 同 `review`。没打开记录时这个接口不存在 |
 
 返回的形状看 `demo-data.js` 的开头。后端现在还给不出的东西见[最后一节](#后端现在还给不出的)。
 
+**查记录**有两个请求，查的是同一批，差别只在 `kind`：`review` 的 `list` 取 `all`、`direct`、`followup`、`chime`、`silent`，`panel` 的 `records` 把 `silent` 再分成 `near`（想接没接）和 `idle`（旁听）。别的参数一样，都是先筛选再分页：
+
+| 参数 | 写什么 |
+| --- | --- |
+| `group` | 分所的编号，就是总览里那间分所的 `room` |
+| `status` | `all`、`pending`、`reviewed`、`approved` |
+| `q` | 搜索词，最多 100 字。昵称、原话、图注、回复、备注、期望回复里都找 |
+| `model`、`mode` | 和记录里的值一模一样才算。不带就是不限，空串是当时没记下的那些。页面菜单里的「未记录」是 `__none`，发出去以前换成空串 |
+| `page`、`size` | 页码从 1 起，一页 1 到 100 条。不带 `size` 是 20，页面自己默认要 30 |
+
+返回 `total`（一共筛出多少条）和 `items`（这一页的）。`detail` 里的字段可能缺，旧记录尤其多，缺哪样就不画哪一行。`previous` 是她接的那一轮原话，那一轮被删除或过期以后就没有了。
+
 换页和钉住某一条记录由脚本自己记着，地址里的 `#` 只是跟着改。面板把页面关在沙盒里，不能指望浏览器自己去跳 `#`。
+
+## 扩展页
+
+随包扩展可以在四页后面再添一页。普通安装包里没有扩展，后端那一半的约定见[架构设计](../../docs/architecture.md#随包扩展)。
+
+`extensions/<id>/page.js` 只做一件事，登记画这一页的函数：
+
+```js
+(function () {
+  var pages = window.StarboardPages = window.StarboardPages || {};
+  pages.example = function (ui) {                 // example 就是扩展的 <id>
+    return ui.request({ query: "烟花" }).then(function (res) {
+      ui.fill(ui.root, ui.el("section.sb-sec", null, ui.el("p", { text: res.text })));
+    });
+  };
+}());
+```
+
+| 拿到的 | 是什么 |
+| --- | --- |
+| `root` | 这一页的容器，一块 `pg-panel`。导航和页面顶上的提示条由面板摆好 |
+| `el(写法, 属性, 孩子)` | 建一个元素。`"div.a.b"` 是标签加类名；属性里 `text` 写文字，`on` 接事件；孩子可以是元素、文字，或者它们的数组 |
+| `fill(元素, 孩子)` | 清空再填 |
+| `request(内容)` | 去问后端的 `Extension.panel`，自动带上 `action` 和 `page`。成功给出整个回话。不成功就抛错，`message` 是后端写的那句说明 |
+
+- **什么时候出现**：总览的 `pages` 里有它，它的 `page.js` 又登记过，导航上才多一格，名字和小字是 `manifest.json` 的 `title`、`subtitle`。收回权限以后，下一次读总览时它就消失，正在看的人回到星庇所。
+- **什么时候画**：点开这一页、换分所、按刷新键，各调一次。页面自己刷新的时候不重画它。函数返回 Promise 的话，没有成功时页面顶上的提示条会说。
+- **样式**：只用 `sb-` 和 `pg-` 的零件，三套外观和关灯就都跟着走。这一页默认包着 `is-calm`。
+- 所有扩展的脚本都嵌在同一个文件里，各自包一层函数，不往外漏变量。里面不能出现 `</script`，打包时会拦下来。
+- 静态稿和官网的试用页里没有扩展页。
 
 ## 哪里用哪一套
 
-- 面板：三套都给，用户在「房间外观」里自己选，默认纸片。选了哪套由后端按后台账号记着（插件页面在沙盒里，存不了浏览器本地）。总览读回来才知道选的是哪套，所以刚打开的一瞬间总是纸片。单独打开的静态稿记在浏览器里。
+- 面板：三套都给，用户在「房间外观」里自己选，默认纸片。选了哪套由后端按后台账号记着（插件页面在沙盒里，存不了浏览器本地）。总览读回来才知道选的是哪套，在那之前一块幕布盖着页面（`data-wait`），不会先闪一下纸片。单独打开的静态稿记在浏览器里。
 - 仓库文档、官网、wiki：只用纸片，不给切换。
 
 ## 加一个零件或一页时要查的
