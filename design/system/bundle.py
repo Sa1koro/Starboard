@@ -6,7 +6,7 @@
     design/system/index.html  ->  design/design-system.html    设计系统展示页
     design/pages/index.html   ->  design/starboard-pages.html  四个页面的静态稿，带编的示例数据
     design/pages/index.html   ->  views/starboard/index.html   AstrBot 里的星空板面板，读真实后端
-    design/tavern/index.html  ->  extensions/library/guide.html  朝露公馆说明书，禁书库和离线分享用同一份
+    extensions/library/guide/index.html  ->  extensions/library/guide.html  朝露公馆说明书，只有 RP 版有
 
 静态稿和面板是同一份页面，只差一个脚本：静态稿带 demo-data.js，面板带 live.js。
 面板那一份会跟着插件发布，所以改了 design/ 里的东西要重新生成，测试会检查它是不是最新的。
@@ -25,10 +25,11 @@ import sys
 from pathlib import Path
 
 DESIGN = Path(__file__).resolve().parent.parent
+MANOR = DESIGN.parent / "extensions" / "library"
 PAGES = {
     DESIGN / "system" / "index.html": DESIGN / "design-system.html",
     DESIGN / "pages" / "index.html": DESIGN / "starboard-pages.html",
-    DESIGN / "tavern" / "index.html": DESIGN.parent / "extensions" / "library" / "guide.html",
+    MANOR / "guide" / "index.html": MANOR / "guide.html",
 }
 # 插件面板：和静态稿是同一份页面，把示例数据换成接后端的那一层
 VIEW = DESIGN.parent / "views" / "starboard" / "index.html"
@@ -38,8 +39,8 @@ NOTE = "<!-- 这个文件由 design/system/bundle.py 生成，不要手改。要
 
 def _read(page: Path, ref: str) -> str:
     path = (page.parent / ref).resolve()
-    # 只内嵌 design/ 里面的文件
-    if DESIGN not in path.parents:
+    # 只内嵌 design/ 里面的文件，和页面自己旁边的
+    if DESIGN not in path.parents and path.parent != page.parent:
         raise SystemExit(f"{page.name} 引用了 design/ 以外的文件：{ref}")
     text = path.read_text(encoding="utf-8").strip()
     # 内嵌以后，前两个结束标签会把代码从中间截断。第三个是给 AstrBot 留的：

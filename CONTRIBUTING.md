@@ -20,7 +20,6 @@
 | 星空板界面 | `design/system/`、`design/pages/` | `python design/system/bundle.py` 重新生成面板，再用 `tools/panel_preview.py` 看一遍，见[设计系统说明](design/system/README.md#改完以后)。界面变了就用 `tools/panel_shots.py` 重拍[文档配图](docs/assets/README.md) |
 | 标志和图标 | `design/logo/index.html` | `python tools/logo_export.py` 导出 `logo.png`、侧栏图标和贴纸，再跑 `design/system/bundle.py`。用法见[命名与设定彩蛋](docs/brand.md)，文件清单见[配图素材](docs/assets/README.md) |
 | 官网 | `design/site/` | `python tools/site_build.py` 生成到 `_site/`（这个文件夹不进仓库），打开里面的 `index.html`，宽屏和手机宽度各看一遍。合并进 `main` 以后由 GitHub Actions 重新生成并发布，见[设计系统说明](design/system/README.md#官网)。零件用[设计系统](design/system/README.md)里现成的，文字按[文档怎么写](docs/writing.md)里「活泼」那一档 |
-| 朝露公馆和禁书库（RP 特别版） | `extensions/library/`、`design/tavern/`、`docs/tavern.md` | `tests/test_novels.py`，和 `tests/test_plugin_replay.py` 里名字带 `tavern`、`ensemble`、`library` 的几条。说明书有网页和文字两份，规则变了两份都要改，网页那份改完跑 `python design/system/bundle.py`，推到 `rp` 以后官网上的那一页跟着更新 |
 | 打包 | `tools/package_plugin.py` | 新增运行文件时同步维护 `FILES`，解压到空目录验证 |
 
 ### 分支

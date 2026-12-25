@@ -27,8 +27,7 @@ class ReleaseTests(unittest.TestCase):
                 self.saved = True
 
         cfg = Config()
-        with tempfile.TemporaryDirectory() as temp, zipfile.ZipFile(build(Path(temp))) as archive:
-            cfg.schema = json.loads(archive.read(f"{PLUGIN_ID}/_conf_schema.json"))
+        cfg.schema = json.loads((ROOT / "_conf_schema.json").read_text("utf8"))
         for key, spec in cfg.schema.items():
             if spec["type"] == "object":
                 cfg[key] = {name: item["default"] for name, item in spec["items"].items()}
@@ -37,12 +36,8 @@ class ReleaseTests(unittest.TestCase):
                 cfg[key] = spec["default"]
         old = dict(initiative=95, followup_seconds=180, review_groups=["one"],
                    chime_provider_id="separate", chime_hourly_limit=0, enable_review=True)
-        old.update(tavern_provider_id="local/rp", tavern_novel_dir="my-library")
         cfg.update(old)
         flat = settings(cfg)
-        self.assertEqual(cfg["tavern"]["tavern_provider_id"], "local/rp")
-        self.assertEqual(cfg["tavern"]["tavern_novel_dir"], "my-library")
-        self.assertEqual(cfg["tavern"]["tavern_readers"], [])
         self.assertTrue(cfg.saved)
         self.assertEqual(settings(cfg), flat)
         self.assertTrue(flat["grouped_settings"])
@@ -230,7 +225,7 @@ class ConsistencyTests(unittest.TestCase):
         home, guide = self.read("README.md"), self.read("docs/usage.md")
         self.assertIn(f"当前版本 **{version}**", home)
         for text in (home, guide):
-            packages = set(re.findall(rf"{PLUGIN_ID}-(v[\d.]+)-rp\.zip", text))
+            packages = set(re.findall(rf"{PLUGIN_ID}-(v[\d.]+)\.zip", text))
             self.assertEqual(packages, {version})
         released = re.search(r"^## (v\d+\.\d+\.\d+)", self.read("CHANGELOG.md"), re.M)[1]
         self.assertEqual(released, version)
@@ -245,15 +240,6 @@ class ConsistencyTests(unittest.TestCase):
             text = self.read(name)
             for word in self.RETIRED:
                 self.assertNotIn(word, text, f"{name} 用了旧叫法「{word}」，见 docs/glossary.md")
-
-    def test_a_changed_manual_has_the_site_published_again(self):
-        manual, site = (self.read(f".github/workflows/{name}.yml") for name in ("manual", "pages"))
-        self.assertIn("branches: [rp]", manual)
-        guide = re.search(r"paths: \[(.+)\]", manual)[1]
-        self.assertTrue((ROOT / guide).is_file())
-        self.assertIn(f"FETCH_HEAD:{guide} ", site)
-        self.assertIn("gh workflow run pages.yml --ref main ", manual)
-        self.assertIn("\n  workflow_dispatch:\n", site)
 
     def test_guide_repeats_the_settings_form(self):
         """docs/usage.md lists every setting under the title and hint the form shows."""
