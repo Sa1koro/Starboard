@@ -10,10 +10,10 @@ from pathlib import Path
 
 from astrbot.api import logger
 
-from .compat import session_allows
+from ...xiaohui.compat import session_allows
 from .novels import NovelIndex
-from .observatory import PLUGIN
-from .prompt import visible_text
+from ...xiaohui.observatory import PLUGIN
+from ...xiaohui.prompt import visible_text
 
 TAG = "【酒馆】"
 _COMMAND = re.compile(r"^/(?:rp|酒馆)(?:\s|$)")
@@ -103,7 +103,7 @@ class Tavern:
 
     async def handle(self, event, text: str, *, command: bool):
         """Send directly, then stop propagation even on a failed or cancelled request."""
-        event.set_extra("_xh_tavern", True)
+        event.set_extra("_xh_extension", "library")
         event.should_call_llm(True)
         try:
             key = (event.unified_msg_origin, str(event.get_sender_id() or ""))

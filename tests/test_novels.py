@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from xiaohui.novels import NovelIndex
+from extensions.library.novels import NovelIndex
 
 
 class NovelIndexTests(unittest.TestCase):

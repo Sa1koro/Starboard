@@ -19,6 +19,7 @@ from astrbot.api.star import Context, Star, StarTools
 
 from .xiaohui.capabilities import Capabilities, Subject, shared_content
 from .xiaohui.compat import adapt_temporary_parts, session_allows
+from .xiaohui.extensions import load_extensions
 from .xiaohui.lore_db import StrinovaLoreDB
 from .xiaohui.memory import (
     DIGEST_SYSTEM_PROMPT,
@@ -29,7 +30,7 @@ from .xiaohui.memory import (
     compact_image_blocks,
     strip_historical_group_reminders_from_contexts,
 )
-from .xiaohui.observatory import PLUGIN, VERSION, Observatory, search_available
+from .xiaohui.observatory import PLUGIN, REASON, VERSION, Observatory, search_available
 from .xiaohui.panel import Panel
 from .xiaohui.participation import Participation
 from .xiaohui.passive import PassivePreviews
@@ -56,8 +57,8 @@ from .xiaohui.router import (
     classify_intent,
     sanitize_casual_reply,
 )
+from .xiaohui.settings import settings
 from .xiaohui.status import DETAIL_WORDS, Reading, Source, render
-from .xiaohui.tavern import Tavern
 from .xiaohui.trace import elapsed, mark
 from .xiaohui.vision import VisionBridge
 
@@ -128,7 +129,7 @@ def _mark_part_temp(part: Any) -> Any:
 class XiaohuiCorePlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig | None = None) -> None:
         super().__init__(context)
-        self.cfg = dict(config) if config else {}
+        self.cfg = settings(config)
         self.data_dir = Path(StarTools.get_data_dir("astrbot_plugin_xiaohui_core"))
         self.data_dir.mkdir(parents=True, exist_ok=True)
 
@@ -142,7 +143,6 @@ class XiaohuiCorePlugin(Star):
         self.journal = Journal(context, self.data_dir, self.cfg, self.memory)
         self.capabilities = Capabilities()
         self.social = Participation(context, self.cfg, self.metrics, self._glossary)
-        self.tavern = Tavern(context, self.cfg, self.data_dir)
         self.mode_overrides: dict[str, str] = {}
         self.mode_counts: dict[str, int] = {
             MODE_CASUAL: 0,
@@ -164,6 +164,8 @@ class XiaohuiCorePlugin(Star):
         self._prune_handle = None
         self._bg_tasks: set[asyncio.Task] = set()
 
+        self.extensions = load_extensions(self)
+        self.tavern = self.extensions["library"][1] if "library" in self.extensions else None
         if callable(getattr(context, "register_web_api", None)):
             context.register_web_api(
                 f"/{PLUGIN}/observatory",
@@ -210,27 +212,39 @@ class XiaohuiCorePlugin(Star):
     @filter.command("酒馆", alias={"rp"}, priority=maxsize + 1)
     async def cmd_tavern(self, event: AstrMessageEvent) -> None:
         """和星绘接戏。/酒馆 开始 场景、/rp 台词、/酒馆 重开、/酒馆 退出"""
+        event.set_extra("_xh_extension", "library")
+        if not self.tavern:
+            event.stop_event()
+            await event.send(event.plain_result("请安装打包后的 RP 版，以加载酒馆和禁书库。"))
+            return
         parts = (event.message_str or "").strip().split(maxsplit=1)
         await self.tavern.handle(event, parts[1] if len(parts) > 1 else "", command=True)
 
     @filter.event_message_type(
-        filter.EventMessageType.GROUP_MESSAGE | filter.EventMessageType.PRIVATE_MESSAGE,
+        filter.EventMessageType.GROUP_MESSAGE | getattr(filter.EventMessageType, "PRIVATE_MESSAGE", 0),
         priority=maxsize,
     )
     async def read_room(self, event: AstrMessageEvent) -> None:
         quote = _extract_quoted_text(event)
-        if await self.tavern.intercept(event, quote, getattr(_quoted(event), "id", None)):
-            return
+        for name, (_, extension) in self.extensions.items():
+            # An extension can send a reply before its intercept coroutine returns.
+            event.set_extra("_xh_extension", name)
+            if await extension.intercept(event, quote, getattr(_quoted(event), "id", None)):
+                event.stop_event()
+                return
+            event.set_extra("_xh_extension", None)
         if not event.get_group_id():
             return
-        # Cancel an older candidate even when this message still needs slow image captioning.
         event.set_extra("_xh_received", time.monotonic())
         self.social.begin(event, quote)
+        await self.social.prepare_reply(event)
 
     @filter.event_message_type(
         filter.EventMessageType.GROUP_MESSAGE, priority=maxsize - 1
     )
     async def prepare_passive_image(self, event: AstrMessageEvent) -> None:
+        if event.get_extra("_xh_extension", None):
+            return
         if self._get("vision_normalize_passive", True) and self._get(
             "caption_only", False
         ):
@@ -248,24 +262,34 @@ class XiaohuiCorePlugin(Star):
 
     @filter.event_message_type(filter.EventMessageType.GROUP_MESSAGE, priority=-10000)
     async def maybe_join(self, event: AstrMessageEvent):
+        if event.get_extra("_xh_extension", None):
+            return
         if event.get_extra("_xh_previous", None):
             try:
                 request = await self.social.request_followup(event)
                 if request is None:
-                    await self.journal.write(event, kind="silent", stage="旁听", reason="未接续上轮")
+                    reason = event.get_extra("_xh_followup_skip", "")
+                    await self.journal.write(
+                        event, kind="silent", stage="旁听",
+                        reason=REASON.get(reason, "未接续上轮"),
+                    )
                 else:
-                    logger.info("[XiaohuiCore] Same-speaker follow-up accepted")
+                    logger.info("[XiaohuiCore] Follow-up accepted")
                     yield request
                     # Native streaming clears the final result on generator return.
                     self._remember_finished_stream(event)
             finally:
                 self.social.finish_followup(event)
             return
-        text = await self.social.reply(event)
-        await self.journal.optional(event, text)
+        text = await self.social.reply(event, review=self.journal.optional)
         if text:
             event.set_extra("_xh_optional_text", text)
-            yield event.plain_result(text)
+            mid = event.get_extra("_xh_quote_target", "")
+            platform = self.context.get_config(umo=event.unified_msg_origin).get("platform_settings", {})
+            if mid and not platform.get("reply_with_quote") and hasattr(event, "chain_result"):
+                yield event.chain_result([Comp.Reply(id=mid), Comp.Plain(text=text)])
+            else:
+                yield event.plain_result(text)
 
     @filter.after_message_sent()
     async def remember_speech(self, event: AstrMessageEvent) -> None:
@@ -280,7 +304,7 @@ class XiaohuiCorePlugin(Star):
         return False
 
     def _remember(self, event, *, streaming):
-        if event.get_extra("_xh_tavern", False):
+        if event.get_extra("_xh_extension", None):
             return
         result = event.get_result()
         if not event.get_group_id() or not result or not getattr(result, "chain", None):
@@ -321,14 +345,12 @@ class XiaohuiCorePlugin(Star):
                 self.social.delivered(event, text)
             else:
                 self.metrics.record(umo, "posted", decision.action)
-                self.social.sent(umo, text)
-        else:
-            self.social.cancel(umo, "answered")
+                self.social.delivered(event, text, chime=True)
 
     @filter.event_message_type(filter.EventMessageType.GROUP_MESSAGE, priority=999990)
     async def observe_group_message(self, event: AstrMessageEvent) -> None:
         """Passively record group messages and schedule non-blocking rolling topic digests."""
-        if event.get_extra("_xh_tavern", False):
+        if event.get_extra("_xh_extension", None):
             return
         if str(event.get_sender_id()) == str(event.get_self_id()):
             return
@@ -522,13 +544,21 @@ class XiaohuiCorePlugin(Star):
         self, event: AstrMessageEvent, req: ProviderRequest
     ) -> None:
         """Apply 3-tier group context compaction, lore pre-retrieval, and 3-mode dynamic routing."""
-        if event.get_extra("_xh_tavern", False):
+        if event.get_extra("_xh_extension", None):
             return
         umo = event.unified_msg_origin
         user_text = (req.prompt or event.message_str or "").strip()
         quoted_text = _extract_quoted_text(event)
         is_group = bool(event.get_group_id())
-        continuing = event.get_extra("_xh_previous", None) is not None
+        previous = event.get_extra("_xh_previous", None)
+        continuing = previous is not None
+        if continuing and hasattr(previous, "context"):
+            anchor = previous.context(str(event.get_sender_id()))
+            req.extra_user_content_parts.append({
+                "type": "text",
+                "text": f"【正在续聊的那一段，仅作背景】{anchor} 请回应当前发言人。",
+                "_no_save": True,
+            })
         is_proactive = (
             is_group
             and not continuing
@@ -539,7 +569,6 @@ class XiaohuiCorePlugin(Star):
             event.set_extra(
                 "_xh_dialog_cid", getattr(getattr(req, "conversation", None), "cid", "")
             )
-            self.social.cancel(umo)
         picture = await self.vision.attach(event, req, user_text) if is_group else None
         if self.pictures.items and self._prune_handle is None:
             self._prune_pictures()
@@ -749,7 +778,7 @@ class XiaohuiCorePlugin(Star):
     @filter.on_llm_response()
     async def on_llm_response(self, event: AstrMessageEvent, resp: LLMResponse) -> None:
         """Sanitize casual replies before persistence so history never accumulates stage-direction slop."""
-        if event.get_extra("_xh_tavern", False):
+        if event.get_extra("_xh_extension", None):
             return
         mode = event.get_extra("_xiaohui_turn_mode", None)
         usage = getattr(resp, "usage", None)
@@ -930,7 +959,8 @@ class XiaohuiCorePlugin(Star):
 
     async def terminate(self) -> None:
         self.social.close()
-        await self.tavern.close()
+        for _, extension in self.extensions.values():
+            await extension.close()
         if self._prune_handle:
             self._prune_handle.cancel()
         self.pictures.items.clear()

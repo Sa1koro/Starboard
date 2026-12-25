@@ -1,21 +1,98 @@
+import importlib
 import json
+import sys
 import re
+import shutil
 import sqlite3
 import tempfile
 import unittest
 import zipfile
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
-from tools.package_plugin import DATABASE, PLUGIN_ID, build
+from tools.package_plugin import DATABASE, FILES, PLUGIN_ID, build
 from wiki.scripts.build_clean_kb import WIKI_ROOT, build_all
 from xiaohui.memory import GroupMemoryStore
 from xiaohui.observatory import VERSION
+from xiaohui.settings import settings
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_old_settings_survive_grouping_and_can_be_reset(self):
+        class Config(dict):
+            def save_config(self):
+                self.saved = True
+
+        cfg = Config()
+        with tempfile.TemporaryDirectory() as temp, zipfile.ZipFile(build(Path(temp))) as archive:
+            cfg.schema = json.loads(archive.read(f"{PLUGIN_ID}/_conf_schema.json"))
+        for key, spec in cfg.schema.items():
+            if spec["type"] == "object":
+                cfg[key] = {name: item["default"] for name, item in spec["items"].items()}
+                self.assertTrue(all(item.get("hint") for item in spec["items"].values()))
+            else:
+                cfg[key] = spec["default"]
+        old = dict(initiative=95, followup_seconds=180, review_groups=["one"],
+                   chime_provider_id="separate", chime_hourly_limit=0, enable_review=True)
+        old.update(tavern_provider_id="local/rp", tavern_novel_dir="my-library")
+        cfg.update(old)
+        flat = settings(cfg)
+        self.assertEqual(cfg["tavern"]["tavern_provider_id"], "local/rp")
+        self.assertEqual(cfg["tavern"]["tavern_novel_dir"], "my-library")
+        self.assertEqual(cfg["tavern"]["tavern_readers"], [])
+        self.assertTrue(cfg.saved)
+        self.assertEqual(settings(cfg), flat)
+        self.assertTrue(flat["grouped_settings"])
+        self.assertEqual(settings({"extras": {"initiative": 1}, "initiative": 95})["initiative"], 95)
+        self.assertEqual(cfg["chime"]["initiative"], 95)
+        self.assertEqual(cfg["review"]["review_groups"], ["one"])
+        self.assertTrue(all(flat[name] == value for name, value in old.items()))
+        cfg["chime"]["initiative"] = 60
+        cfg["review"]["enable_review"] = False
+        self.assertEqual(settings(cfg)["initiative"], 60)
+        self.assertFalse(cfg["enable_review"])
+        self.assertEqual(settings(old), old)
+
+    def test_bundled_extension_registration_and_allowlist(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(sys.modules):
+            dest = Path(temp)
+            root = dest / PLUGIN_ID
+            for name in FILES:
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, target)
+            folder = root / "extensions" / "extra"
+            folder.mkdir(parents=True)
+            manifest = folder / "manifest.json"
+            meta = {"title": "测试页", "subtitle": "Extra", "python": ["helper.py"]}
+            manifest.write_text(json.dumps(meta), encoding="utf8")
+            (folder / "config.json").write_text('{"extra_flag":{"type":"bool","default":false}}', "utf8")
+            (folder / "module.py").write_text("from .helper import Extension", "utf8")
+            (folder / "helper.py").write_text("class Extension:\n    def __init__(self, plugin): self.plugin = plugin\n", "utf8")
+            (folder / "page.js").write_text("window.StarboardPages = {extra: function () {}}", "utf8")
+            (folder / "local.json").write_text("[]", "utf8")
+            with zipfile.ZipFile(build(dest / "custom", root)) as archive:
+                self.assertNotIn(f"{PLUGIN_ID}/extensions/extra/local.json", archive.namelist())
+                self.assertIn("extra_flag", json.loads(archive.read(f"{PLUGIN_ID}/_conf_schema.json")))
+                self.assertIn(b"StarboardPages = {extra", archive.read(f"{PLUGIN_ID}/views/starboard/index.html"))
+                archive.extractall(dest / "installed")
+            installed = dest / "installed" / PLUGIN_ID
+            installed.rename(installed.with_name("example_package"))
+            with patch.object(sys, "path", [str(installed.parent), *sys.path]):
+                loader = importlib.import_module("example_package.xiaohui.extensions")
+                page, module = loader.load_extensions(self)["extra"]
+                self.assertEqual(page["title"], "测试页")
+                self.assertIs(module.plugin, self)
+                (installed.parent / "example_package/extensions/index.json").write_text("[]", "utf8")
+                self.assertEqual(loader.load_extensions(self), {})
+            for invalid in ["../main.py", "local.json"]:
+                manifest.write_text(json.dumps({**meta, "python": [invalid]}), "utf8")
+                with self.assertRaises(ValueError):
+                    build(dest / "invalid", root)
+
     def test_rebuild_matches_bundled_database(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
@@ -76,6 +153,7 @@ class ReleaseTests(unittest.TestCase):
             dest = Path(temp)
             archive = build(dest)
             with zipfile.ZipFile(archive) as z:
+                self.assertEqual(z.read(f"{PLUGIN_ID}/logo.png"), (ROOT / "logo.png").read_bytes())
                 names = {p.removeprefix(PLUGIN_ID + "/") for p in z.namelist()}
                 self.assertTrue(
                     {
@@ -152,7 +230,7 @@ class ConsistencyTests(unittest.TestCase):
         home, guide = self.read("README.md"), self.read("docs/usage.md")
         self.assertIn(f"当前版本 **{version}**", home)
         for text in (home, guide):
-            packages = set(re.findall(rf"{PLUGIN_ID}-(v[\d.]+)\.zip", text))
+            packages = set(re.findall(rf"{PLUGIN_ID}-(v[\d.]+)-rp\.zip", text))
             self.assertEqual(packages, {version})
         released = re.search(r"^## (v\d+\.\d+\.\d+)", self.read("CHANGELOG.md"), re.M)[1]
         self.assertEqual(released, version)

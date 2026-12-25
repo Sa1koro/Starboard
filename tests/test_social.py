@@ -291,7 +291,7 @@ class EventTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_screenshot_replay(self):
         self.open_dialogue()
-        self.social.windows["A"].opened -= 26
+        self.social.windows["A"][-1].opened -= 26
         self.social.rooms["A"].last_bot -= 26
         e = FakeEvent("")
         e.get_sender_id = lambda: "other"
@@ -379,7 +379,7 @@ class EventTests(unittest.IsolatedAsyncioTestCase):
         from dataclasses import replace
 
         async def generate(**kwargs):
-            self.start("我也下班了")
+            self.start("小绘先别说话")
             return SimpleNamespace(completion_text="晚安")
 
         self.context.llm_generate.side_effect = generate

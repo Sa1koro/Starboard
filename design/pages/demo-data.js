@@ -292,8 +292,13 @@
   });
 
   var STREAM_FROM = 4107;                             // 这个编号往后的记录是连着的
-  var TOTAL = { all: 1846, chime: 61, direct: 173, followup: 58, silent: 1554, near: 47, idle: 1507 };
-  var STATUS_TOTAL = { all: 1846, pending: 1802, reviewed: 44, approved: 9 };
+  var TOTAL = { all: RECORDS.length, chime: 0, direct: 0, followup: 0, silent: 0, near: 0, idle: 0 };
+  var STATUS_TOTAL = { all: RECORDS.length, pending: 0, reviewed: 0, approved: 0 };
+  RECORDS.forEach(function (r) {
+    TOTAL[r.kind] += 1;
+    if (r.kind === "silent") TOTAL[isNear(r) ? "near" : "idle"] += 1;
+    tally(r, 1);
+  });
 
   function isNear(r) { return r.kind === "silent" && r.stage !== "旁听"; }   // 想接没接：没开口，但不是一听就放过的
   function statusOf(r) {
@@ -575,11 +580,13 @@
   function memberId(m) { return tag(ROOM + m.nickname) + tag(m.nickname + ROOM); }
   function factId(f) { return tag(f.note) + tag("note" + f.note); }
 
-  // 记录列表：按状态和搜索筛，新的在前。示例里只编了三十来条，没筛的时候总数报的是一个像样的群该有的数
+  // 记录列表：按状态和搜索筛，新的在前。总数按实际可翻阅的条目计算
   function matching(body, keep) {
     var status = body.status || "all", q = String(body.q || "").trim().toLowerCase();
     var rows = RECORDS.filter(function (x) {
       if (!keep(x)) return false;
+      if (body.model != null && (x.model || "") !== body.model) return false;
+      if (body.mode != null && (x.mode || "") !== body.mode) return false;
       if (status === "reviewed" ? statusOf(x) === "pending" : status !== "all" && statusOf(x) !== status) return false;
       return !q || [x.nickname, x.text, x.caption, x.reply, x.note, x.preferred].some(function (t) { return has(t, q); });
     }).sort(function (x, y) { return y.at - x.at || y.id - x.id; });
@@ -622,13 +629,13 @@
       return done({ kept: true });
     }
     if (a === "counts") {
-      return done({ counts: clone(TOTAL), spoke: TOTAL.chime + TOTAL.direct + TOTAL.followup,
+      return done({ counts: clone(TOTAL), models: Array.from(new Set(RECORDS.map(function (x) { return x.model; }).filter(Boolean))).sort(), spoke: TOTAL.chime + TOTAL.direct + TOTAL.followup,
                     reviewed: STATUS_TOTAL.reviewed, approved: STATUS_TOTAL.approved, pending: STATUS_TOTAL.pending });
     }
     if (a === "records") {                            // 「没开口」的两半：想接没接、旁听
       if (body.kind !== "near" && body.kind !== "idle") return fail("筛选项无效");
       m = matching(body, function (x) { return x.kind === "silent" && isNear(x) === (body.kind === "near"); });
-      return done({ total: !m.q && m.status === "all" ? TOTAL[body.kind] : m.rows.length, items: paged(m.rows, body, 20).map(brief) });
+      return done({ total: m.rows.length, items: paged(m.rows, body, 20).map(brief) });
     }
     if (a === "summary") return done({ items: clone(SPLIT) });
     return fail("操作无效");
@@ -663,7 +670,7 @@
       var kind = body.kind || "all";
       if (["all", "chime", "direct", "followup", "silent"].indexOf(kind) < 0) return fail("筛选项无效");
       m = matching(body, function (x) { return kind === "all" || x.kind === kind; });
-      return done({ total: m.q ? m.rows.length : m.status === "all" ? TOTAL[kind] : kind === "all" ? STATUS_TOTAL[m.status] : m.rows.length,
+      return done({ total: m.rows.length,
                     items: paged(m.rows, body, 20).map(brief) });
     }
     if (a === "summary") return done({ items: SUMMARY });

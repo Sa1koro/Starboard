@@ -89,3 +89,28 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
 @media (max-width:560px){
   .sb-table td.pg-wrap{min-width:7em}
 }
+
+/* 锚定巡查 */
+.sb-toolbar .pg-model { flex: 1.5 1 220px; }
+.pg-model select { width: 100%; text-overflow: ellipsis; }
+.pg-page-controls, .pg-page-controls label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--sb-ink2);
+  font-size: 13px;
+}
+.pg-page-controls { justify-content: space-between; }
+.pg-page-controls .sb-select { width: auto; min-height: 32px; padding-block: 3px; }
+.pg-page-controls .sb-pager { gap: 6px; }
+.pg-page-controls .sb-input {
+  width: 5.5em;
+  min-height: 32px;
+  text-align: center;
+  padding: 3px 4px;
+  appearance: textfield;
+}
+.pg-page-controls input::-webkit-inner-spin-button { appearance: none; }
+.pg-page-controls .sb-pager .pg-go { width: auto; padding: 0 8px; font-size: 13px; }
+.pg-page-controls button:disabled { opacity: .4; }

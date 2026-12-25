@@ -13,7 +13,7 @@ from .retrieval import source_label
 from .review import ReviewStore
 from .status import RESTING
 from .trace import KEY as _TRACE
-from .trace import cost, elapsed, mark
+from .trace import cost, elapsed, mark, reported_model
 
 log = logging.getLogger(__name__)
 _KEY = "_starboard_review_row"
@@ -106,6 +106,10 @@ class Journal:
                 "参与意愿": self.cfg.get("initiative", 60),
                 "判断方式": self.cfg.get("planner_mode", "local"),
             }
+            if follow:
+                details["接话关系"] = "新群友加入" if event.get_extra("_xh_join", False) else "原话题参与者"
+                details["间隔消息"] = event.get_extra("_xh_gap", 0)
+                details["续聊依据"] = "模型复核" if event.get_extra("_xh_review", False) else "本地关联"
             if waiting:
                 details.update(
                     {
@@ -195,24 +199,45 @@ class Journal:
         if not (system or gate or text or getattr(decision, "delay", 0)):
             return
         angle = get("_xh_review_angle", "")
+        if gate:
+            row["decision"]["起草期间新消息"] = gate.distance
+            if get("_xh_quote_target", ""):
+                row["decision"]["回复方式"] = "引用原消息"
         if angle:
             row["decision"]["接话方向"] = angle
         if system:
             row["prompt_version"] = _fingerprint(system)
-            row["model"] = self.cfg.get("chime_provider_id", "")
-            row["decision"]["模型依据"] = "搭话配置"
+            configured = self.cfg.get("chime_provider_id", "")
+            model = getattr(gate, "model", "")
+            row["model"] = model or configured
+            row["mode"] = "casual"
+            row["decision"]["模型依据"] = "供应商返回" if model else "搭话配置"
+            if model and model != configured:
+                row["decision"]["配置模型"] = configured
             row["evidence"] = get("_xh_review_prompt", "")
+        cancelled = bool(gate and gate.is_set() and not text)
+        draft = get("_xh_review_draft", "") or text
         reason = get("_xh_review_skip", "")
+        if cancelled:
+            reason = getattr(gate, "reason", "") or "superseded"
+        if system and not text:
+            if not draft:
+                row["decision"]["起草状态"] = "未收到正文"
+            elif getattr(gate, "complete", True):
+                row["decision"]["起草状态"] = "完整草稿"
+            else:
+                row["decision"]["起草状态"] = "部分草稿"
+        elif cancelled:
+            row["decision"]["起草状态"] = "未开始起草"
         if reason:
             row["decision"]["未发原因"] = REASON.get(reason, reason)
-        cancelled = bool(gate and gate.is_set() and not text)
         if text:
             event.set_extra(_READY, time.monotonic())
         await self.write(
             event,
             stage="已起草" if text else "已撤销" if cancelled else "未发出",
-            reason=REASON.get(reason, "后续消息已到" if cancelled else row["reason"]),
-            draft=get("_xh_review_draft", "") or text,
+            reason=REASON.get(reason, row["reason"]),
+            draft=draft,
         )
 
     async def request(self, event, req, mode, caption, directive, search):
@@ -270,9 +295,10 @@ class Journal:
         row = event.get_extra(_KEY, None)
         if not row:
             return
-        raw = getattr(resp, "raw_completion", None)
-        model = getattr(raw, "model", None) or getattr(raw, "model_version", None)
-        if isinstance(model, str) and model:
+        model = reported_model(resp)
+        if model:
+            if row.get("model") and row["model"] != model:
+                row["decision"]["配置模型"] = row["model"]
             row["model"] = model
             row["decision"]["模型依据"] = "供应商返回"
         usage = getattr(resp, "usage", None)

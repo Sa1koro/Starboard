@@ -73,3 +73,15 @@ class FollowupTests(unittest.TestCase):
         )
         self.window.remaining = 0
         self.assertEqual(self.window.classify("Alice", "你刚才说什么", 12, 90), "stop")
+
+    def test_short_prompts_and_answers_have_different_boundaries(self):
+        for text in ("继续", "还有吗", "细说", "？", "啥意思"):
+            self.assertEqual(self.window.classify("Alice", text, 20, 90), "continue")
+            other = ReplyWindow("Alice", "test", 10, 2, False, "")
+            self.assertIn(other.classify("Bob", text, 20, 90), ("ignore", "stop"))
+        self.assertEqual(self.window.classify("Alice", "好", 20, 90), "stop")
+        self.window.asked = True
+        for text in ("行", "要", "对", "好", "嗯", "都行"):
+            self.assertEqual(self.window.classify("Alice", text, 20, 90), "continue")
+        for text in ("谢谢", "不用了", "晚安", "我下了", "大家上号吗"):
+            self.assertEqual(self.window.classify("Alice", text, 20, 90, allow_review=True), "stop")

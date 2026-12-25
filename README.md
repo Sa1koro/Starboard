@@ -7,7 +7,7 @@
 **住在《卡拉彼丘》玩家群里的星绘。**<br>
 闲聊只说一两句，问到卡丘先翻设定库，正经问题认真答。没人叫她的时候，多半只是听着。
 
-插件 ID `astrbot_plugin_xiaohui_core` · 当前版本 **v0.5.5** · 支持 AstrBot 4.29.4 和 4.30.x · [AGPL-3.0-or-later](LICENSE)
+**RP 特别版** · 插件 ID `astrbot_plugin_xiaohui_core` · 当前版本 **v0.6.0** · 支持 AstrBot 4.29.4 和 4.30.x · [AGPL-3.0-or-later](LICENSE)
 
 [装进你的群](#装进你的群) · [安装与使用](docs/usage.md) · [术语表](docs/glossary.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) · [全部文档](#文档)
 
@@ -40,7 +40,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 比怎么答更难的是**什么时候开口**。打开察言观色（没被点名时，也判断要不要接话）以后：
 
 - 有人发截图、发新闻，或者问了个没带问号的问题，她先等一等，给别人留时间。
-- 她答完的 90 秒内，同一个人接着追问、纠正或者夸她，不用再 @，最多连着两轮。
+- 她发出回复后，默认 90 秒内可以免 @ 接着聊两轮。几个话题穿插着聊也能回到原话。开启模型判断后，其他群友也能自然加入。
 - 别人先接了话，或者话题变了，她原本想说的那句就撤掉。
 - 群里只剩贴纸、笑声和空转发，她不凑热闹。有人叫她安静，她就真的安静一阵。
 
@@ -94,7 +94,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 不想开后台，在群里发 `/xh_status`（或者 `/星空板`）也行。回的是一份纯文本读数，叫「星绘弦序列」，手机上一屏看完：
 
 ```text
-✦ 星绘弦序列 · v0.5.5
+✦ 星绘弦序列 · v0.6.0
 弦序列稳定，运行 13 小时 0 分
 
 【本次观测】
@@ -128,12 +128,12 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 
 需要 AstrBot 4.29.4 或更高版本、一个接好的消息平台，和你自己的聊天模型。建议先在人少的测试群里跑通。
 
-1. **打包。** 在仓库根目录运行 `python tools/package_plugin.py`，生成 `dist/astrbot_plugin_xiaohui_core-v0.5.5.zip`。只用 Python 标准库，设定库已经在包里。
+1. **打包。** 在仓库根目录运行 `python tools/package_plugin.py`，生成 `dist/astrbot_plugin_xiaohui_core-v0.6.0-rp.zip`。只用 Python 标准库，设定库已经在包里。
 2. **上传。** 在 AstrBot 插件管理里上传这个 ZIP。从旧版本升级时插件 ID 不变，升级前先备份运行数据目录和配置。
 3. **导入人格。** 打开 [persona.json](persona.json)，在 AstrBot 人格管理里新建或更新星绘人格，`begin_dialogs` 保持为空，再给目标群选好人格和聊天模型。
 4. **验收。** 在群里发 `/xh_status`，确认「卡丘设定」一行是 `2,307 条`。再各试一句闲聊、一句卡丘技能问题和一句技术提问，然后再发一次 `/xh_status`，看「模式」一栏三个计数的变化。
 
-刚装好时，她只在被 @ 的时候回话。想要免 @ 续聊和主动搭话，按[群聊参与设置](docs/usage.md#群聊参与设置)打开察言观色并填好白名单。只有主动起草需要另外指定 `chime_provider_id`。
+刚装好时，她只在被 @ 的时候回话。想要免 @ 续聊和主动搭话，按[群聊参与设置](docs/usage.md#群聊参与设置)打开察言观色并填好白名单。后台提供十组通用设置和一组[酒馆与禁书库设置](docs/usage.md#酒馆-rp-和魔法禁书目录)，详见[插件配置参考](docs/usage.md#插件配置参考)。只有主动起草需要另外指定 `chime_provider_id`。
 
 **数据与费用提醒：** 群聊记忆（`enable_group_memory`）默认开启，会在插件运行数据目录里记下群消息、图注和群友印象，并按阈值调用摘要模型。打开框架的被动识图也会产生模型调用。部署到群里之前，请确认群成员知情，并按预算选好主模型、摘要模型和识图模型。见[数据、费用与清理](docs/usage.md#数据费用与清理)和[后台配置核查清单](docs/token-budget.md#后台配置核查清单)。
 

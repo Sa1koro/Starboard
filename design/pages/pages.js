@@ -12,14 +12,13 @@
   var dlg = document.getElementById("dialog");
   var roomBtn = document.getElementById("room");
   var reloadBtn = document.getElementById("reload");
-  var SIZE = 15;                                      // 一页几条记录
   var MEMBERS = 12;                                   // 一页几位引航者
   var LORE_SIZE = 30;                                 // 设定库一页几个条目
 
   var S = {
     boot: null, snap: null, at: 0, room: 0, page: "", sig: "",
     home: { list: "", route: "", live: false },
-    patrol: { tab: "records", kind: "all", status: "all", q: "", page: 1, id: 0, items: [], total: 0, flash: "", pages: 1, news: 0, sig: "", cmp: "", live: false, retell: null },
+    patrol: { tab: "records", kind: "all", status: "all", model: "", mode: "", size: 30, q: "", page: 1, id: 0, items: [], total: 0, flash: "", pages: 1, news: 0, sig: "", cmp: "", live: false, retell: null },
     chips: { tab: "members", q: "", sort: "recent", page: 1, who: "", dpage: 1, sig: "" },
     atlas: { tab: "entries", cat: "超弦体", q: "", page: 1, title: "星绘", tcat: "超弦体", aq: "", apage: 1, probe: "小绘，守护星芒冷却要多久", view: null }
   };
@@ -227,7 +226,7 @@
 
   /* ───────── 名字对照 ───────── */
 
-  var STAGE = { observed: "听到", views: "想接话", planner: "判断", requests: "起草", posted: "主动开口", direct: "点名", followups: "续聊", greetings: "问候",
+  var STAGE = { observed: "听到", views: "想接话", planner: "判断", requests: "起草", recheck: "复核", posted: "主动开口", direct: "点名", followups: "续聊", greetings: "问候",
                 cancelled: "撤销", skipped: "旁听", muted: "静默", repeat: "去重", vision: "显影", search: "天文望远镜", send: "发出", digest_ok: "意识海", digest_failed: "意识海" };
   // 总览里「最近的环节」带的是后端的中文名，对回上面的环节
   var HEARD = { "想接话": "views", "判断": "planner", "起草": "requests", "主动开口": "posted", "点名": "direct", "续聊": "followups", "问候": "greetings", "静默": "muted",
@@ -243,9 +242,11 @@
   var FACT = { base: "长期印象", fact: "事实", preference: "偏好", trend: "近况", joke: "群梗" };
   var MAJOR = ["vision", "views", "planner", "search", "requests"];   // 这几环的细节默认展开，别的点一下再看
   var JUDGE_FAULT = ["判断服务未配置", "判断失败", "格式无效", "超时", "无法解析结果"];
-  var WHY = { "内容不足": "这一句太短，没什么可接的", "在回复别人": "这一句是说给别人听的", "纯表情": "只有一个表情", "发言冷却": "她刚说过话，先歇一会儿",
+  var WHY = { "内容不足": "这句没有通过本地搭话判断", "在回复别人": "根据提及或引用关系，判断为在回群友", "纯表情": "只有一个表情", "发言冷却": "还没到下次主动搭话的时间",
+              "未进入主动搭话候选": "结合消息内容、近期群聊和查看频率，这句没进入候选", "简短附和": "这句像是简短附和", "话题收尾": "这段聊天已经收尾",
+              "技术话题不主动插话": "本地规则跳过了技术或装机话题", "提到名字但未触发对话": "提到了名字，没匹配到点名或续聊",
               "保持旁听": "判断下来不用接", "静默期": "有人让她安静，这段时间只听不说", "要求安静": "有人让她安静", "简短回应": "只是冲她笑了一下，不用回",
-              "主动次数上限": "这一小时主动开口的次数用完了", "判断次数上限": "这一小时判断的次数用完了", "未配置搭话模型": "没有配搭话模型，她没法主动开口",
+              "主动次数上限": "过去一小时主动起草已到上限，放弃和失败也计入", "判断次数上限": "判断次数已到上限", "未配置搭话模型": "没有配搭话模型，她没法主动开口",
               "搭话与主模型不一致": "搭话模型和这个会话的对话模型不是同一个，设置里又没有允许分开用", "会话或权限变化": "等的时候，这个会话不让她说话了",
               "后续消息已到": "群里已经有了新消息", "内容过于相似": "写出来的和刚说过的太像，没有发", "没有合适的接法": "写出来的话不合适，没有发",
               "未接续上轮": "不算接着刚才那段对话", "未取得图注": "图没有显出来，不知道画的是什么" };
@@ -285,7 +286,7 @@
     var live = nowOf(d), lost = lostOf(d), action = dec["动作"], out = dec["未发原因"] || "";
     var spent = (dec["输入未缓存"] || 0) + (dec["输入缓存"] || 0) + (dec["输出"] || 0);
     var judged = !!dec["判断方式"] && dec["判断方式"] !== "local";         // 用模型判断，才有「判断」这一环
-    var wrote = !!(d.model || dec["模型依据"]);                            // 交给过模型写
+    var wrote = !!(d.model || dec["模型依据"] || trace.requests || d.draft);
     var way = fact("判断方式", PLANNER[dec["判断方式"]] || dec["判断方式"]);
     function fact(k, v, long) { return v === "" || v == null || v === false ? null : { k: k, v: String(v), long: !!long }; }
     function step(key, st, note, sum, facts) {
@@ -298,21 +299,22 @@
     }
     function quiet(why, more) {                        // 没有开口，到这里为止
       var muted = why === "静默期" || why === "要求安静";
-      step(muted ? "muted" : "skipped", "done", why || "没有接", WHY[why] || "这一句不接", [fact("原因", why)].concat(more || []));
+      step(muted ? "muted" : "skipped", "done", why || "没有接", WHY[why] || why || "这一句不接", [fact("原因", why)].concat(more || []));
     }
     function verdict(sum, st, name, more) {            // 判断这一环：怎么判的、花了多少在 trace 里
       step("planner", st || "done", name, sum, [way, trace.planner && fact("她的意思", trace.planner.note)].concat(more || []));
     }
     function draft(bad) {
       var now = live === "requests", gone = lost === "requests";
-      var s = step("requests", bad ? "fault" : now ? "now" : gone ? "todo" : "done", bad || (now ? "进行中" : gone ? "没有下文" : MODE[d.mode] || "写好了"),
-        bad ? "没有写成：" + (trace.requests && trace.requests.fault || bad) : now ? "正在写" : gone ? LOST : "写好了", [
-          fact("回答口吻", MODE[d.mode]), fact("模型", d.model), fact("模型依据", dec["模型依据"]), fact("提示词版本", d.prompt_version),
+      var result = dec["起草状态"] || (d.stage === "已撤销" && !d.draft ? "没有留下正文" : "写好了");
+      var s = step("requests", bad ? "fault" : now ? "now" : gone ? "todo" : "done", bad || (now ? "进行中" : gone ? "没有下文" : MODE[d.mode] || result),
+        bad ? "没有写成，" + (trace.requests && trace.requests.fault || bad) : now ? "正在写" : gone ? LOST : result, [
+          fact("回答口吻", MODE[d.mode]), fact("起草期间新消息", dec["起草期间新消息"]), fact("回复方式", dec["回复方式"]), fact("模型", d.model), fact("模型依据", dec["模型依据"]), fact("配置模型", dec["配置模型"]), fact("提示词版本", d.prompt_version),
           !judged && fact("接话方向", dec["接话方向"], true),
           dec["预注入片段数"] != null && fact("带上的设定", dec["预注入片段数"] + " 段"), fact("取证路径", dec["取证路径"]),
           dec["设定工具请求"] != null && fact("又去翻了设定", dec["设定工具请求"] + " 次"),
           spent && fact("弦能", comma(spent) + "（新输入 " + comma(dec["输入未缓存"] || 0) + "，缓存命中 " + comma(dec["输入缓存"] || 0) + "，输出 " + comma(dec["输出"] || 0) + "）", true),
-          fact("给她的依据", d.evidence, true), !d.reply && fact("起草内容", d.draft, true)
+          fact("给她的依据", d.evidence, true), !d.reply && !showDraft(d) && fact("起草内容", d.draft, true)
         ]);
       if (spent) s.cost = kilo(spent) + " 弦能";
     }
@@ -337,7 +339,11 @@
       }
       if (stuck) return steps;
       if (!wrote) {                                   // 还没交给模型写就停了
-        if (cut) { step("cancelled", "done", d.reason, "还没轮到她开口，" + (WHY[d.reason] || d.reason) + "，这一句就不接了", [fact("原因", d.reason)]); return steps; }
+        if (cut) {
+          if (trace.planner) verdict(trace.planner.note || "判断后撤销", "done", "未起草");
+          step("cancelled", "done", d.reason, "起草前撤销", [fact("原因", d.reason)]);
+          return steps;
+        }
         var bad = JUDGE_FAULT.indexOf(out) >= 0, limit = out === "判断次数上限";
         if (judged && (bad || limit || out === "保持旁听")) {
           var what = trace.planner && trace.planner.fault || out;
@@ -352,10 +358,11 @@
       if (judged) verdict("判断下来值得接", "done", "值得接", [fact("接话方向", dec["接话方向"], true)]);
       var broke = !d.reply && (out === "超时" || out === "请求未完成") ? out : "";
       draft(broke);
+      if (trace.recheck) step("recheck", "done", "发送前复核", trace.recheck.note, [fact("后来消息", dec["起草期间新消息"])]);
       if (d.reply) step("posted", "done", "已发送", "发到群里了", [fact("状态", d.stage)]);
       else if (live === "posted") step("posted", "now", "正在发", "写好了，正在发出");
       else if (lost === "posted") step("posted", "todo", "没有下文", LOST);
-      else if (cut) step("cancelled", "done", d.reason, "写好了，但" + (WHY[d.reason] || d.reason) + "，就没有发", [fact("原因", d.reason)]);
+      else if (cut) step("cancelled", "done", d.reason, WHY[d.reason] || d.reason, [fact("原因", d.reason)]);
       else if (broke) step("skipped", "done", "没接", "没有写成，这一句按旁听处理", [fact("原因", out)]);
       else if (out === "内容过于相似") step("repeat", "done", "太像了", WHY[out], [fact("原因", out)]);
       else quiet(out || d.reason);
@@ -366,7 +373,7 @@
       var head = action === "summon" ? "greetings" : d.kind === "followup" ? "followups" : "direct";
       step(head, "done", action === "hush_reply" ? "要求安静" : head === "greetings" ? "喊了她一声" : MODE[d.mode] || "",
         head === "direct" ? "有人叫她" : head === "followups" ? "还在刚才那段对话里，不用再叫名字" : "没带 @ 喊了她一声",
-        [fact("动作", ACTION[action] || CUE[action] || action), fact("回答口吻", MODE[d.mode])]);
+        [fact("动作", ACTION[action] || CUE[action] || action), fact("回答口吻", MODE[d.mode]), fact("接话关系", dec["接话关系"]), fact("间隔消息", dec["间隔消息"]), fact("续聊依据", dec["续聊依据"])]);
       if (trace.planner) verdict("这一句说得含糊，判断下来是在接着跟她说", "done", "是接着聊");
       if (passedBy(d)) { quiet(d.reason); return steps; }
       if (d.search) {
@@ -381,7 +388,10 @@
     }
 
     if (trace.planner) {                               // 像是续聊，问过判断模型才决定不接
-      verdict(trace.planner.fault ? "判断没有做成：" + trace.planner.fault : "判断下来不是在接着跟她说", trace.planner.fault ? "fault" : "done", trace.planner.fault || "不是接着聊");
+      var fault = trace.planner.fault || (JUDGE_FAULT.indexOf(d.reason) >= 0 && d.reason);
+      if (fault) verdict("判断没有完成，" + fault, "fault", fault);
+      else if (trace.planner.note === "接着聊") verdict("判断模型同意续聊", "done", "接着聊");
+      else verdict(d.reason || "判断模型选择旁听", "done", "旁听");
     }
     quiet(d.reason, [fact("动作", ACTION[action] || CUE[action] || action)]);
     return steps;
@@ -397,7 +407,7 @@
   }
   function flowOf(steps) {
     return el("ol.sb-flow", null, steps.map(function (s) {
-      var head = [el("b", { text: s.name }), el("span.sb-flow-sum", { text: s.sum }), el("span.sb-flow-meta", { text: s.meta || [s.time, s.cost].filter(Boolean).join(" · ") })];
+      var head = [el("b", { text: s.name }), el("span.sb-flow-sum", null, say(s.sum)), el("span.sb-flow-meta", { text: s.meta || [s.time, s.cost].filter(Boolean).join(" · ") })];
       var li = "li" + (s.state === "done" ? "" : ".is-" + s.state);
       if (!s.facts.length) return el(li, null, el("div.sb-flow-head", null, head));
       return el(li, null, el("details", { open: s.open }, [el("summary.sb-flow-head", null, head), el("div.sb-flow-body", null, kv(s.facts))]));
@@ -478,7 +488,7 @@
   function setRoom(i) {
     if (i === S.room) return;
     S.room = i;
-    S.patrol.page = 1; S.patrol.id = 0; S.patrol.kind = "all"; S.patrol.status = "all"; S.patrol.q = "";
+    S.patrol.page = 1; S.patrol.id = 0; S.patrol.kind = "all"; S.patrol.status = "all"; S.patrol.q = ""; S.patrol.model = ""; S.patrol.mode = "";
     S.chips.page = 1; S.chips.who = ""; S.chips.q = ""; S.chips.dpage = 1;
     drawShell();
     setHash("#" + S.page);
@@ -487,6 +497,41 @@
 
   var RENDER = { home: renderHome, patrol: renderPatrol, chips: renderChips, atlas: renderAtlas };
   var TITLE = { home: "星庇所", patrol: "锚定巡查", chips: "记忆芯片", atlas: "星图" };
+  var mountedPages = [];
+  function extensionPages(pages) {
+    var entries = pages || [], renderers = window.StarboardPages || {};
+    if (JSON.stringify(entries) === JSON.stringify(mountedPages)) return;
+    mountedPages.forEach(function (page) {
+      if (!Object.prototype.hasOwnProperty.call(renderers, page.id)) return;
+      var section = pageOf(page.id), link = $('[data-nav="' + page.id + '"]');
+      if (section) section.remove();
+      if (link) link.remove();
+      delete RENDER[page.id];
+      delete TITLE[page.id];
+    });
+    mountedPages = [];
+    entries.forEach(function (page) {
+      var id = page.id;
+      if (!/^[a-z][a-z0-9_]{0,39}$/.test(id) || RENDER[id] || typeof renderers[id] !== "function") return;
+      var content = el("div.pg-panel");
+      var section = el("main.sb-main.is-calm", { "data-page": id, hidden: true }, [
+        $('[data-slot="oops"]', pageOf("home")).cloneNode(true), content
+      ]);
+      pageOf("home").parentNode.appendChild(section);
+      $(".sb-nav").appendChild(el("a", { href: "#" + id, "data-nav": id }, [
+        el("b", { text: page.title }), el("i", { text: page.subtitle })
+      ]));
+      TITLE[id] = page.title;
+      RENDER[id] = function () {
+        function request(body) {
+          return call("panel", Object.assign({}, body, { action: "extension", page: id }));
+        }
+        return renderers[id]({ root: content, el: el, fill: fill, request: request });
+      };
+      mountedPages.push(page);
+    });
+    if (S.page && !RENDER[S.page]) { S.page = "home"; setHash("#home"); }
+  }
   function pageOf(name) { return $('main[data-page="' + name + '"]'); }
   // 重画一页，或者其中一块。期间这一页标成「忙」（样式里过一会儿才变淡，回得快就不闪）；没读到的话，原因写在这一页最上面
   var busy = {}, epoch = 0;                           // epoch：有人动过页面的次数。自己刷新读回来时发现它变了，就不往上摆
@@ -548,7 +593,8 @@
     return redraw(name, null, moved);
   }
   function parse() {
-    var m = /^#(home|patrol|chips|atlas)(?:\/(\d+))?$/.exec(addr);
+    var m = /^#([a-z][a-z0-9_]*)(?:\/(\d+))?$/.exec(addr);
+    if (m && !Object.prototype.hasOwnProperty.call(RENDER, m[1])) m = null;
     return { page: m ? m[1] : "home", id: m && m[2] ? Number(m[2]) : 0 };
   }
   function route() {
@@ -762,6 +808,8 @@
     slot("patrol-keep").textContent = "留 " + S.boot.review.retention_days + " 天，到期自动清掉";
     tabs("patrol", p.tab);
     slot("patrol-status").value = p.status;
+    slot("patrol-mode").value = p.mode;
+    slot("patrol-size").value = p.size;
     slot("patrol-q").value = p.q;
     // 先要到这里的昵称和没保存的复盘（各问一次），列表一摆出来就认得人，也标得出哪几条没保存
     return Promise.all([names(), drafts()]).then(function () {
@@ -770,6 +818,16 @@
   }
   function tally(sum) {                               // 页首四个数，和筛选牌子上的个数
     var p = S.patrol, n = sum.counts;
+    var model = slot("patrol-model"), choices = sum.models || [];
+    if (p.model && p.model !== "__none" && choices.indexOf(p.model) < 0) choices = choices.concat(p.model);
+    var signature = JSON.stringify(choices);
+    if (model.dataset.choices !== signature) {
+      var items = [el("option", { value: "", text: "全部模型" }), el("option", { value: "__none", text: "未记录" })];
+      fill(model, items.concat(choices.map(function (id) { return el("option", { value: id, text: id }); })));
+      model.dataset.choices = signature;
+    }
+    model.value = p.model;
+    model.title = p.model && p.model !== "__none" ? p.model : "";
     stats(slot("patrol-stats"), [["记录", "Records", n.all], ["她开了口", "She spoke", sum.spoke], ["已复盘", "Reviewed", sum.reviewed], ["已批准", "Approved", sum.approved]]);
     chips(slot("patrol-kinds"), ["all", "chime", "direct", "followup", "near", "idle"].map(function (k) { return [k, KIND[k], n[k]]; }), p.kind, function (k) {
       p.kind = k; p.page = 1; unpin(); redraw("patrol", loadList);
@@ -777,10 +835,16 @@
   }
   function putList(res, all) {                        // 左边那一列：记录和翻页。焦点原来在哪一行，摆完还在那一行
     var p = S.patrol, list = slot("patrol-list"), at = list.contains(document.activeElement) ? document.activeElement.closest(".sb-row") : null;
-    p.items = res.items; p.total = res.total; p.pages = Math.max(1, Math.ceil(res.total / SIZE));
+    p.items = res.items; p.total = res.total; p.pages = Math.max(1, Math.ceil(res.total / p.size));
     if (res.items.length) listOf(list, res.items, res.total, p.id);
     else fill(list, emptyBox(p.page > 1 ? "这一页已经没有记录了" : all ? "没有符合条件的记录" : "还没有记录"));
-    pager(slot("patrol-pager"), "一页 " + SIZE + " 条，新的在前", p.page, p.pages, function (to) { p.page = to; unpin(); redraw("patrol", loadList); });
+    var pageInput = slot("patrol-page");
+    pageInput.max = p.pages;
+    if (document.activeElement !== pageInput) pageInput.value = p.page;
+    slot("patrol-total").textContent = "共 " + comma(p.total) + " 条";
+    slot("patrol-pages").textContent = "/ " + p.pages;
+    slot("patrol-prev").disabled = p.page <= 1;
+    slot("patrol-next").disabled = p.page >= p.pages;
     if (at) refocus(list, '.sb-row[data-id="' + at.getAttribute("data-id") + '"] .sb-row-hit');
   }
   // 列表顶上的那张小条：有新记录了。点一下才换上来，不自己往下挤。n 是几条，-1 是数不清
@@ -791,15 +855,23 @@
     box.hidden = !n;
     fill(box, n ? el("button.sb-news", { type: "button", "data-act": "news" }, [el("b", { text: n > 0 ? "有 " + n + " 条新记录" : "有新记录" }), el("small", { text: "点这里看" })]) : null);
   }
+  function queryRecords(p) {
+    var split = p.kind === "near" || p.kind === "idle";
+    var body = { action: split ? "records" : "list", group: roomId(), page: p.page, size: p.size, q: p.q.trim(), status: p.status, kind: p.kind };
+    ["model", "mode"].forEach(function (key) {
+      if (p[key]) body[key] = p[key] === "__none" ? "" : p[key];
+    });
+    return call(split ? "panel" : "review", body);
+  }
   function loadList() {
-    var p = S.patrol, mine = latest("list"), split = p.kind === "near" || p.kind === "idle";
+    var p = S.patrol, mine = latest("list");
     // 「没开口」的两半（想接没接、旁听）记录接口筛不出来，走面板自己的 records
     return Promise.all([
-      call(split ? "panel" : "review", { action: split ? "records" : "list", group: roomId(), page: p.page, size: SIZE, q: p.q.trim(), status: p.status, kind: p.kind }),
+      queryRecords(p),
       call("panel", { action: "counts", group: roomId() })
     ]).then(function (both) {
       if (!mine()) return null;
-      var res = both[0], sum = both[1], pages = Math.max(1, Math.ceil(res.total / SIZE));
+      var res = both[0], sum = both[1], pages = Math.max(1, Math.ceil(res.total / p.size));
       if (p.page > pages) { p.page = pages; return loadList(); }   // 删到这一页空了：退回最后一页
       learn(res.items.map(function (r) { return r.nickname; }));
       tally(sum);
@@ -913,6 +985,28 @@
       }))
     ]);
   }
+  function showDraft(d) {
+    return d.kind === "silent" && (d.stage === "已撤销" || d.stage === "未发出");
+  }
+  function reviewAnswer(d, live) {
+    var label = "小绘", body = d.reply;
+    if (!body && showDraft(d)) {
+      var trace = d.trace || {}, status = (d.decision || {})["起草状态"];
+      if (d.draft) {
+        label += " · " + (status || "草稿") + " · 未发送";
+        body = d.draft;
+      } else if (status === "未收到正文") {
+        body = "起草中断时还没收到正文。";
+      } else if (d.stage === "已撤销") {
+        body = trace.requests || d.model ? "这次起草没有留下正文。" : "起草前已撤销，未调用起草模型。";
+      }
+      if (trace.requests) label += trace.requests.tokens ? " · 已报告 " + comma(trace.requests.tokens) + " 弦能" : " · 用量未返回";
+    }
+    if (!body) body = live ? "还没有发出，这一句还在路上。" : lostOf(d) ? "这一句没有发出来，记录断在了半路。" : "这一句她没有开口。";
+    return el("div.sb-msg.is-hers" + (d.reply ? "" : ".is-none"), null, [
+      el("b.sb-msg-who", { text: label }), el("p", null, say(body))
+    ]);
+  }
   function drawDetail(d) {
     var p = S.patrol, box = slot("patrol-detail");
     learn([d.nickname].concat(d.context.map(function (c) { return c.nickname; })));
@@ -1010,7 +1104,7 @@
 
     fill(box, [
       el("div.sb-crumb", null, [
-        el("b", { text: i >= 0 ? "第 " + comma((p.page - 1) * SIZE + i + 1) + " 条" : "单独打开的一条" }),
+        el("b", { text: i >= 0 ? "第 " + comma((p.page - 1) * p.size + i + 1) + " 条" : "单独打开的一条" }),
         el("span", { text: i >= 0 ? "共 " + comma(p.total) + " 条" : "不在左边这一页里" }),
         el("time", { text: monthDay(d.at) + " " + clock(d.at, true) }),
         state(STATUS[st][0], STATUS[st][1]),
@@ -1026,10 +1120,7 @@
           el("p", null, say(d.text)),
           d.caption ? el("span.sb-msg-seen", null, ["影像所见：", say(d.caption)]) : null
         ]),
-        el("div.sb-msg.is-hers" + (d.reply ? "" : ".is-none"), null, [
-          el("b.sb-msg-who", { text: "小绘" }),
-          el("p", null, d.reply ? say(d.reply) : live ? "还没有发出，这一句还在路上。" : lostOf(d) ? "这一句没有发出来，记录断在了半路。" : "这一句她没有开口。")
-        ])
+        reviewAnswer(d, live)
       ])),
       sec("弦能回路", "Route", el("span.pg-inline", null, [el("span", { text: "一句话的去向" }), steps.length > 2 ? replayBtn : null]), [fig, flow]),
       sec("前后消息", "Around it", "往前最多六句，往后最多四句", el("ol.sb-thread", null, d.context.map(function (c) {
@@ -1418,7 +1509,9 @@
     slot(name).addEventListener("input", function () {
       var v = this.value;
       clearTimeout(timer);
-      timer = setTimeout(function () { apply(v); }, 200);
+      timer = setTimeout(function () {
+        if (slot(name).value === v) apply(v);
+      }, 200);
     });
   }
 
@@ -1454,6 +1547,36 @@
     if (!name) return;
     S[name].tab = b.getAttribute("data-tab");
     redraw(name);
+  });
+  function patrolPage(value) {
+    var p = S.patrol, page = Math.trunc(Number(value));
+    p.page = value && Number.isFinite(page) ? Math.max(1, page) : p.page;
+    slot("patrol-page").value = p.page;
+    unpin();
+    redraw("patrol", loadList);
+  }
+  slot("patrol-page").addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      patrolPage(this.value && Math.min(S.patrol.pages, Number(this.value)));
+    }
+    if (ev.key === "Escape") this.value = S.patrol.page;
+  });
+  slot("patrol-prev").addEventListener("click", function () { patrolPage(S.patrol.page - 1); });
+  slot("patrol-next").addEventListener("click", function () { patrolPage(S.patrol.page + 1); });
+  slot("patrol-go").addEventListener("click", function () { patrolPage(Math.min(S.patrol.pages, Number(slot("patrol-page").value))); });
+  ["mode", "model", "size"].forEach(function (key) {
+    slot("patrol-" + key).addEventListener("change", function () {
+      var p = S.patrol, first = (p.page - 1) * p.size;
+      p[key] = key === "size" ? Number(this.value) : this.value;
+      patrolPage(key === "size" ? Math.floor(first / p.size) + 1 : 1);
+    });
+  });
+  slot("patrol-reset").addEventListener("click", function () {
+    Object.assign(S.patrol, { page: 1, model: "", mode: "", status: "all", kind: "all", q: "" });
+    unpin();
+    redraw("patrol");
   });
   slot("patrol-status").addEventListener("change", function () { S.patrol.status = this.value; S.patrol.page = 1; unpin(); redraw("patrol"); });
   typed("patrol-q", function (v) { S.patrol.q = v; S.patrol.page = 1; unpin(); redraw("patrol", loadList); });
@@ -1518,6 +1641,7 @@
   }
   function take(res, was) {                           // 收下一份总览。was 是原来看的那间分所，还在就接着看它
     var i;
+    extensionPages(res.pages);
     S.boot = res; S.snap = res.snapshot; S.at = Date.now(); S.sig = bootSig(res);
     S.room = firstRoom();
     for (i = 0; was && i < res.rooms.length; i++) if (keyOf(res.rooms[i]) === was) S.room = i;
@@ -1573,7 +1697,7 @@
       var changed = bootSig(res) !== S.sig;
       if (!mine() || seen !== epoch) return null;      // 这期间有人自己点了刷新、换了页或者分所：以他的为准
       take(res, was);
-      if (keyOf(room()) !== was) { drawShell(); return show(S.page); }   // 原来看的那间分所不在了（多半是插件重启过）：整页照新的摆
+      if (keyOf(room()) !== was || S.page !== page) { drawShell(); return show(S.page); }   // 原来看的那间分所不在了（多半是插件重启过）：整页照新的摆
       if (changed) drawShell();
       return SOFT[page] ? SOFT[page](seen, changed) : null;
     }).then(function () { live.fails = 0; }, function () { live.fails += 1; }).then(function () {
@@ -1591,11 +1715,11 @@
     });
   }
   function softPatrol(seen) {
-    var p = S.patrol, on = !!roomId(), split = p.kind === "near" || p.kind === "idle";
+    var p = S.patrol, on = !!roomId();
     if (on === slot("patrol-on").hidden) return quietly("patrol", renderPatrol);   // 记录从看不了变成看得了，或者反过来：整页照新的摆
     if (!on) return null;
     return Promise.all([
-      call(split ? "panel" : "review", { action: split ? "records" : "list", group: roomId(), page: p.page, size: SIZE, q: p.q.trim(), status: p.status, kind: p.kind }),
+      queryRecords(p),
       call("panel", { action: "counts", group: roomId() })
     ]).then(function (both) {
       if (seen !== epoch) return null;

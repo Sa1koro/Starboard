@@ -162,15 +162,40 @@
                 <option value="approved">已批准</option>
               </select>
             </label>
-            <label class="sb-label is-grow">搜索<input class="sb-input" type="search" placeholder="搜昵称或一句话" data-slot="patrol-q"></label>
+            <label class="sb-label pg-model">回复模型
+              <select class="sb-select" data-slot="patrol-model"><option value="">全部模型</option></select>
+            </label>
+            <label class="sb-label">回答口吻
+              <select class="sb-select" data-slot="patrol-mode">
+                <option value="">全部口吻</option>
+                <option value="casual">闲聊</option>
+                <option value="lore">卡丘</option>
+                <option value="assistant">认真</option>
+                <option value="__none">未记录</option>
+              </select>
+            </label>
+            <label class="sb-label is-grow">搜索<input class="sb-input" type="search" placeholder="昵称、原话、图注或回复" data-slot="patrol-q"></label>
+            <button class="sb-btn is-sm" type="button" data-slot="patrol-reset"><span>清空筛选</span></button>
             <div class="sb-toolbar-end"><button class="sb-btn is-sm" type="button" data-act="export"><span>导出已批准</span></button></div>
           </div>
         </div>
         <div class="sb-split" style="--sb-split:41%">
           <div class="sb-split-side">
+            <div class="pg-page-controls">
+              <label>每页 <select class="sb-select" data-slot="patrol-size" aria-label="每页条数">
+                <option>15</option><option>30</option><option>50</option><option>100</option>
+              </select> 条</label>
+              <span data-slot="patrol-total" aria-live="polite"></span>
+              <div class="sb-pager" data-slot="patrol-pager">
+                <button type="button" aria-label="上一页" data-slot="patrol-prev">‹</button>
+                <input type="number" class="sb-input" aria-label="页码" data-slot="patrol-page" min="1" step="1" inputmode="numeric">
+                <span data-slot="patrol-pages"></span>
+                <button type="button" aria-label="下一页" data-slot="patrol-next">›</button>
+                <button type="button" class="pg-go" data-slot="patrol-go">跳转</button>
+              </div>
+            </div>
             <div class="sb-news-row" data-slot="patrol-news" aria-live="polite" hidden></div>
             <div class="sb-list" data-slot="patrol-list"></div>
-            <div class="sb-pager-row" data-slot="patrol-pager"></div>
           </div>
           <div class="sb-split-main" data-slot="patrol-detail"></div>
         </div>
@@ -291,6 +316,7 @@
 
 <script src="../system/starboard.js"></script>
 <script src="demo-data.js"></script>
+<!-- starboard-extensions -->
 <script src="pages.js"></script>
 </body>
 </html>

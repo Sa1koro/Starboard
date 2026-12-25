@@ -171,6 +171,7 @@ class PlannerTests(unittest.IsolatedAsyncioTestCase):
             self.ctx.llm_generate.await_args.kwargs["chat_provider_id"], "small"
         )
         self.assertEqual((await p.choose("group", "test")).reason, "planner_limit")
+        self.ctx.llm_generate.return_value = NS(completion_text="<think>pass</think>\nask")
         self.assertEqual((await p.choose("another", "test")).action, "ask")
         self.ctx.llm_generate.assert_awaited()
         self.assertEqual(self.metrics.group("group").counts["planner"], 1)

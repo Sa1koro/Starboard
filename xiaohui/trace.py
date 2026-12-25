@@ -11,7 +11,7 @@ import time
 
 KEY = "_xh_trace"
 # The counter keys of observatory.STAGE, plus "send": a called reply on its way out.
-STEPS = ("vision", "views", "planner", "search", "requests", "posted", "send")
+STEPS = ("vision", "views", "planner", "search", "requests", "recheck", "posted", "send")
 _CODE = r"(?:code|status|http)\D{0,12}"  # A bare number in the text proves nothing.
 _BLAME = (
     (
@@ -35,6 +35,16 @@ _BLAME = (
 def elapsed(began: float) -> int:
     """Milliseconds since a time.monotonic() reading."""
     return max(0, round((time.monotonic() - began) * 1000))
+
+
+def reported_model(response) -> str:
+    """The model returned by the provider, when AstrBot exposes it."""
+    raw = getattr(response, "raw_completion", None)
+    for key in ("model", "model_version"):
+        name = raw.get(key) if isinstance(raw, dict) else getattr(raw, key, None)
+        if isinstance(name, str) and name.strip():
+            return name.strip()
+    return ""
 
 
 def cost(response) -> int:
