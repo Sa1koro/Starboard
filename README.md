@@ -9,7 +9,7 @@
 
 插件 ID `astrbot_plugin_xiaohui_core` · 当前版本 **v0.6.3** · 支持 AstrBot 4.29.4 和 4.30.x · [AGPL-3.0-or-later](LICENSE)
 
-[装进你的群](#装进你的群) · [安装与使用](docs/usage.md) · [术语表](docs/glossary.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) · [全部文档](#文档)
+[官网](https://sa1koro.github.io/Starboard/) · [装进你的群](#装进你的群) · [安装与使用](docs/usage.md) · [术语表](docs/glossary.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) · [全部文档](#文档)
 
 </div>
 
@@ -76,6 +76,8 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 <td valign="top"><b>试一句话</b> · 星图里的一栏<br>写一句群里的话，看设定库认出了哪些名字、会把哪几段带给她。只查库，不调模型。</td>
 </tr>
 </table>
+
+**还没装，想先翻翻？** [官网](https://sa1koro.github.io/Starboard/)上有一页[星图试用](https://sa1koro.github.io/Starboard/atlas.html)，打开就是这块面板。星图读的是真的设定库，翻条目、查别名、[试一句话](https://sa1koro.github.io/Starboard/atlas.html?tab=probe)都能用，查询就在你的浏览器里做。另外三页放的是编的示例，群和群友都不存在。
 
 审阅默认是关的，要一个群一个群地开。没开的群，面板上只有次数，没有原话。开之前先跟群友说清楚存什么、谁能看、存多久。
 
@@ -167,7 +169,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 
 | 你是 | 先看 |
 |---|---|
-| 路过，想知道这是什么 | 这一页 · [命名与设定彩蛋](docs/brand.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) |
+| 路过，想知道这是什么 | 这一页 · [官网](https://sa1koro.github.io/Starboard/) · [命名与设定彩蛋](docs/brand.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) |
 | 要把小绘装进自己的群 | [安装与使用](docs/usage.md) · [省 token 与后台核查](docs/token-budget.md) · [术语表](docs/glossary.md) |
 | 要改代码或者改文档 | [参与开发](CONTRIBUTING.md) · [架构设计](docs/architecture.md) · [设计系统](design/system/README.md) · [文档怎么写](docs/writing.md) · [Wiki 维护](wiki/README.md) |
 | 要做测评、选模型 | [测评档案](docs/evaluations/README.md) · [测评方法与回归验收](docs/evaluation.md) · [同题盲评](docs/compare-replies.md) · [群日报设置](docs/evaluations/daily-settings.md) · [长期角色扮演实践](docs/roleplay-research.md) |
