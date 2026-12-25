@@ -27,6 +27,7 @@ HOME = ROOT / "design" / "site" / "index.html"
 PANEL = ROOT / "design" / "pages" / "index.html"
 WORKFLOW = ROOT / ".github" / "workflows" / "pages.yml"
 REPO = "https://github.com/Sa1koro/Starboard"
+LATEST = REPO + "/releases/latest"
 WIKI = "https://wiki.biligame.com/klbq/"
 LICENCE = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
 PAGES = ("index.html", "atlas.html")
@@ -289,6 +290,15 @@ class Site(unittest.TestCase):
                     self.assertEqual(page.path, "atlas.html")
                     self.assertIn(page.query, [f"tab={name}" for name in self.tabs])
 
+    def test_the_package_is_fetched_from_the_newest_release(self):
+        # The address names no version: between a merge and its release, one that did would lead nowhere.
+        step = re.search(r'<ol class="st-steps">(.*?)</li>', self.markup["index.html"], re.S)[1]
+        self.assertIn(f'href="{LATEST}"', step)
+        for name in ("README.md", "docs/usage.md"):
+            step = re.search(r"^1\. .*$", read(ROOT / name), re.M)[0]
+            self.assertIn(f"({LATEST})", step, name)
+            self.assertIn("「从文件安装」", read(ROOT / name), name)
+
     def test_trial_is_the_panel_with_the_real_library_behind_the_star_atlas(self):
         html, markup, page = self.html["atlas.html"], self.markup["atlas.html"], self.page["atlas.html"]
         self.assertEqual([b.get("class") for b in page.of("body")], ["st-trial"])
@@ -331,6 +341,8 @@ class Site(unittest.TestCase):
         self.assertGreater(len(outside["index.html"]), 15)
         self.assertEqual(sorted(outside["atlas.html"]), sorted([WIKI, LICENCE, REPO]))
         for href in outside["index.html"]:
+            if href == LATEST:
+                continue
             url = urlsplit(href)
             with self.subTest(href):
                 self.assertEqual(url.scheme, "https")

@@ -47,8 +47,23 @@ git diff --check
 
 1. 为问题准备不含真实账号的最小例子。规则测试固定时钟或随机数，工具测试模拟注册和权限条件。行为改动同时更新相关文档。
 2. 用 `git status --short`、`git diff --cached --stat` 和 `git diff --cached --check` 检查待提交内容。提交信息建议使用 `feat:`、`fix:`、`data:`、`build:` 或 `docs:` 表明主题。
-3. 如果要发布新版本，版本号只改 `metadata.yaml`，`/xh_status` 和星空板会自己读。再把 [更新日志](CHANGELOG.md) 顶部的「未发布」改成新版本号，更新首页和使用指南里的版本示例；`tests/test_release.py` 会检查这几处是否一致。官网上的版本号是生成时填的，合并进 `main` 以后会跟着重新发布。新写的界面文案和文档按 [术语表](docs/glossary.md) 用词，语气和配图按[文档怎么写](docs/writing.md)。运行测试和打包命令，检查 ZIP 内只有一个以插件 ID 命名的目录。`dist/` 留在本地，发布时可上传构建产物。
+3. 新写的界面文案和文档按 [术语表](docs/glossary.md) 用词，语气和配图按[文档怎么写](docs/writing.md)。
 4. 在单独的测试群验证实际适配器，检查点名、免 @、群图、静默和工具失败后的响应。涉及真实模型和搜索的测试需要事先确认提供商、费用以及可以发送的数据。
+
+### 发一个新版本
+
+正式版发在 [Releases](https://github.com/Sa1koro/Starboard/releases)，README 和官网的下载链接都指着最新的那一个。只有公共版发 Release。
+
+1. 版本号只改 `metadata.yaml`，`/xh_status` 和星空板会自己读。再把 [更新日志](CHANGELOG.md) 顶部的「未发布」改成新版本号，更新首页和使用指南里的版本示例；`tests/test_release.py` 会检查这几处是否一致。
+2. 用拉取请求合并进 `main`。官网会跟着重新发布，版本号和安装包的名字是生成时填的。
+3. 合并以后马上在 `main` 上打包，检查 ZIP 内只有一个以插件 ID 命名的目录，再发布。`dist/` 不进仓库。
+
+   ```sh
+   python tools/package_plugin.py
+   gh release create vX.Y.Z dist/astrbot_plugin_xiaohui_core-vX.Y.Z.zip --target main --title vX.Y.Z --notes-file 说明.md
+   ```
+
+4. 说明里先写怎么装、从旧版升级要留意什么，再写这一版改了什么。发完点一遍官网和 README 的下载链接。
 
 ## 许可
 
