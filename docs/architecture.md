@@ -9,6 +9,8 @@
 v0.5 的原则是：**没叫小绘，不代表没有接她的话；看到一个话头，也不代表一定要发言。** 我们参考了 [MaiBot 的群聊调度](https://github.com/Mai-with-u/MaiBot/blob/v1.4.11/src/maisaka/scenes/group/scheduling.py) 将查看、判断和回复分开，自己实现评分、消息关联和 AstrBot 接入。没有引入第二套机器人进程。
 
 ```mermaid
+%% 默认一行最宽 120 像素。屏幕缩放不是整数倍时，GitHub 会把更长的字截掉，所以放宽。
+%%{init: {"flowchart": {"wrappingWidth": 360}}}%%
 flowchart TD
     A["群消息"] --> B["按群观察说话人、引用、时间和新话题"]
     B --> C{"谁在和谁说话？"}
