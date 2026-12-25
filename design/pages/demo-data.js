@@ -10,7 +10,9 @@
      post("lore",   {action: overview | entries | entry | aliases | probe})      → xiaohui/panel.py
    一条记录的 trace 是每一环用了多久、花了多少弦能、出了什么事，形状见 xiaohui/trace.py。
 
-   地址后面加 ?slow=600，每个请求会晚 600 毫秒回来，用来看「正在读」和抢答时的样子。 */
+   地址后面加 ?slow=600，每个请求会晚 600 毫秒回来，用来看「正在读」和抢答时的样子。
+   加 ?many=240，后面再垫 240 条旧记录，用来试翻页和一口气往下审；两个可以一起用。
+   在锚定巡查里搜「那我呢」，同一句话的八种走法会排在一起：续聊、没接、复核拦下、复核没做成、只写了一半、旧记录。 */
 (function () {
   "use strict";
 
@@ -24,8 +26,10 @@
   var NOW = at("21:04:36");
   function later(days) { return NOW + days * 86400; }
 
+  // 供应商报上来的模型名，和设置里写的提供商 ID。同一个模型，后一种前面多了来源；下午搭话还走一层中转，前缀更长
   var MAIN = "claude-sonnet-5-5", LITE = "claude-haiku-5-5";
-  var PV = "v0.5.4 · 3f9c1a2b7d04", PV_OLD = "v0.5.3 · a81e07c5d2f6";
+  var MAIN_ID = "anthropic/" + MAIN, LITE_ID = "anthropic/" + LITE, RELAY_ID = "relay/shared-pool/anthropic/" + LITE;
+  var PV = "v0.6.0 · 3f9c1a2b7d04", PV_OLD = "v0.5.5 · a81e07c5d2f6";
   var ROOM = "3f9c1a2b7d04e5f6a7b8c9d0";               // 记录库里这间分所的编号：24 位十六进制，前五位会接在群名后面
 
   /* ───────── 1. 总览：post("panel", {action: "boot"}) ───────── */
@@ -90,16 +94,16 @@
       snapshot: SNAPSHOT,
       rooms: [
         { label: "群 1", tail: "288", name: "八十八区开黑群", room: ROOM, records: TOTAL.all, pending: STATUS_TOTAL.pending,
-          quiet_left: 0, override: "auto", digest_failures: 0, chat: MAIN, vision: LITE,
+          quiet_left: 0, override: "auto", digest_failures: 0, chat: MAIN_ID, vision: LITE_ID,
           memory: { messages: 3120, digests: DIGESTS.length, members: MEMBERS.length, glossary: GLOSSARY.filter(function (g) { return g.hits >= 2; }).length,
                     profiles: MEMBERS.filter(function (m) { return m.facts.length; }).length } },
         { label: "群 2", tail: "071", name: "", room: "", records: 0, pending: 0,
-          quiet_left: 0, override: "auto", digest_failures: 0, chat: MAIN, vision: LITE,
+          quiet_left: 0, override: "auto", digest_failures: 0, chat: MAIN_ID, vision: LITE_ID,
           memory: { messages: 37, digests: 0, members: 6, glossary: 0, profiles: 0 } }
       ],
-      window: { seconds: 90, turns: 2 },              // 续聊窗口
-      chime: LITE,                                    // 搭话模型。空着的话她不会主动开口
-      planner: { mode: "llm", ready: true, id: LITE },
+      window: { seconds: 90, turns: 3 },              // 续聊窗口。新加入的人接话也算一轮，两个人轮着聊得给够
+      chime: LITE_ID,                                 // 搭话模型。空着的话她不会主动开口
+      planner: { mode: "llm", ready: true, id: LITE_ID },
       sources: [                                      // 天文望远镜的来源，按试的先后。resting 是歇着的原因，left 是还要歇几秒
         { label: "Tavily", resting: "被限流", left: 1680 },
         { label: "必应", resting: "", left: 0 },
@@ -126,9 +130,10 @@
     var decision = { "动作": "listen" }, k;
     for (k in BASE) decision[k] = BASE[k];
     for (k in (o.decision || {})) decision[k] = o.decision[k];
+    if (o.model && decision["模型依据"] === "供应商返回" && !decision["配置模型"]) decision["配置模型"] = o.model === MAIN ? MAIN_ID : LITE_ID;
     var r = {
       id: id, at: at(hms, back), nickname: nickname, text: text,
-      kind: o.kind || "silent", reason: o.reason || "", stage: o.stage || "旁听", mode: o.mode || "casual",
+      kind: o.kind || "silent", reason: o.reason || "", stage: o.stage || "旁听", mode: o.mode || (o.model ? "casual" : ""),   // 动过笔的才有口吻
       model: o.model || "", reply: o.reply || "", caption: o.caption || "",
       decision_score: o.decision_score || 0, reply_score: o.reply_score || 0,
       preferred: o.preferred || "", note: o.note || "", approved: !!o.approved, revision: o.revision || 1,
@@ -145,20 +150,20 @@
   // 这一句还在路上：她先等 30 秒，看有没有别人接。等的时候记录停在「等待」，后面几环还没有写进来
   rec(4127, 0, "21:04:11", "阿橘", "今晚排位有人吗，缺个支援", {
     stage: "等待", reason: "约游戏",
-    decision: { "动作": "game", "候选得分": 0.71, "等待秒数": 30, "热聊": false, "开口阈值": 0.49 }
+    decision: { "动作": "game", "候选得分": 0.71, "等待秒数": 30, "热聊": false, "开口阈值": 0.49, "起草期间新消息": 0 }
   });
   rec(4126, 0, "21:02:48", "夜猫子七号", "这图也太真实了", { reason: "内容不足" });
   rec(4125, 0, "21:01:15", "咸鱼翻身", "[动画表情]", { reason: "纯表情" });
   rec(4124, 0, "20:58:37", "白给大师", "明天还要早起，再打一把就睡", {
     stage: "未发出", reason: "保持旁听",
-    decision: { "动作": "care", "候选得分": 0.52, "等待秒数": 30, "热聊": false, "开口阈值": 0.49, "未发原因": "保持旁听" },
+    decision: { "动作": "care", "候选得分": 0.52, "等待秒数": 30, "热聊": false, "开口阈值": 0.49, "起草期间新消息": 0, "未发原因": "保持旁听" },
     trace: { views: { ms: 30000 }, planner: { ms: 500, tokens: 298 } }
   });
   rec(4123, 0, "20:55:02", "路过的鸽子", "刚回来，你们打到第几把了", { reason: "发言冷却" });
   rec(4122, 0, "20:51:33", "不吃香菜", "小绘，守护星芒冷却要多久", {
     kind: "direct", stage: "已发送", reason: "点名", mode: "lore", model: MAIN,
     reply: "守护星芒的冷却是 25 秒，初始能存 2 个哦。在弦能增幅网络里点了减冷却的那一项，就是 17 秒～",
-    decision: { "动作": "direct", "模型依据": "会话配置，可能回退", "预注入片段数": 3, "取证路径": "预注入设定", "输入未缓存": 1840, "输入缓存": 5210, "输出": 74, "设定工具请求": 0 },
+    decision: { "动作": "direct", "模型依据": "供应商返回", "预注入片段数": 3, "取证路径": "预注入设定", "输入未缓存": 1840, "输入缓存": 5210, "输出": 74, "设定工具请求": 0 },
     decision_score: 5, reply_score: 4, note: "数字对。可以再短一点。", revision: 2,
     trace: { requests: { ms: 1800 }, send: { ms: 300 } }
   });
@@ -166,40 +171,40 @@
   rec(4120, 0, "20:47:02", "夜猫子七号", "哈哈哈哈哈哈", { reason: "内容不足" });
   rec(4119, 0, "20:44:40", "咸鱼翻身", "@白给大师 你昨天那把是怎么输的", { reason: "在回复别人" });
   rec(4118, 0, "20:38:12", "咸鱼翻身", "所以星绘的盾到底怎么算", {
-    stage: "未发出", reason: "内容过于相似", mode: "lore", model: LITE,
+    stage: "未发出", reason: "内容过于相似", model: LITE,
     draft: "守护星芒加的是临时护甲，一次 35 点，持续 10 秒～",
     evidence: "[阿橘/20:33:50]: 原来是护甲，我一直以为是回血\n[咸鱼翻身/20:38:12]: 所以星绘的盾到底怎么算",
-    decision: { "动作": "unanswered", "候选得分": 0.66, "等待秒数": 30, "热聊": false, "开口阈值": 0.49, "接话方向": "回答问题", "未发原因": "内容过于相似", "模型依据": "搭话配置" },
+    decision: { "动作": "unanswered", "候选得分": 0.66, "等待秒数": 30, "热聊": false, "开口阈值": 0.49, "接话方向": "问喜好就说自己的选择，真在求助时再给个有把握的办法。", "起草期间新消息": 0, "未发原因": "内容过于相似", "模型依据": "供应商返回", "起草状态": "完整草稿" },
     trace: { views: { ms: 30000 }, planner: { ms: 400, tokens: 305 }, requests: { ms: 900, tokens: 897 } }
   });
   rec(4117, 0, "20:33:50", "阿橘", "原来是护甲，我一直以为是回血", { reason: "发言冷却" });
   rec(4116, 0, "20:31:20", "咸鱼翻身", "星绘的盾到底是怎么算的啊，有人知道吗", {
-    kind: "chime", stage: "已发送", reason: "等人回答", mode: "lore", model: LITE,
+    kind: "chime", stage: "已发送", reason: "等人回答", model: LITE,
     reply: "守护星芒加的是临时护甲，一次 35 点，持续 10 秒，队友和自己都有～",
-    evidence: "[白给大师/20:26:41]: [图片] 看看这把\n[咸鱼翻身/20:31:20]: 星绘的盾到底是怎么算的啊，有人知道吗",
-    decision: { "动作": "unanswered", "候选得分": 0.78, "等待秒数": 45, "热聊": false, "开口阈值": 0.49, "接话方向": "回答问题", "模型依据": "搭话配置" },
+    evidence: "[白给大师/20:26:41]: 小绘看看这把 [图片]\n[咸鱼翻身/20:31:20]: 星绘的盾到底是怎么算的啊，有人知道吗",
+    decision: { "动作": "unanswered", "候选得分": 0.78, "等待秒数": 45, "热聊": false, "开口阈值": 0.49, "接话方向": "问喜好就说自己的选择，真在求助时再给个有把握的办法。", "起草期间新消息": 0, "模型依据": "供应商返回" },
     decision_score: 4, reply_score: 5, revision: 2,
     trace: { views: { ms: 45000 }, planner: { ms: 400, tokens: 318 }, requests: { ms: 1100, tokens: 934 }, posted: { ms: 200 } }
   });
-  rec(4115, 0, "20:26:41", "白给大师", "[图片] 看看这把", {
-    kind: "followup", stage: "已发送", reason: "续聊", model: MAIN, vision_model: LITE,
+  rec(4115, 0, "20:26:41", "白给大师", "小绘看看这把 [图片]", {
+    kind: "direct", stage: "已发送", reason: "点名", model: MAIN, vision_model: LITE_ID,
     caption: "一张结算截图，支援位拿了全场最佳",
     reply: "全场最佳诶！今天不白给了嘛～",
-    decision: { "动作": "followup", "模型依据": "会话配置，可能回退", "预注入片段数": 0, "输入未缓存": 1210, "输入缓存": 5210, "输出": 22 },
+    decision: { "动作": "direct", "模型依据": "供应商返回", "预注入片段数": 0, "输入未缓存": 1210, "输入缓存": 5210, "输出": 22 },
     trace: { vision: { ms: 1300, tokens: 890 }, requests: { ms: 1500 }, send: { ms: 200 } }
   });
   rec(4114, 0, "20:26:05", "白给大师", "小绘在吗", {
     kind: "direct", stage: "已发送", reason: "点名", model: MAIN,
     reply: "在呀～怎么啦？",
-    decision: { "动作": "direct", "模型依据": "会话配置，可能回退", "预注入片段数": 0, "输入未缓存": 1120, "输入缓存": 5210, "输出": 12 },
+    decision: { "动作": "direct", "模型依据": "供应商返回", "预注入片段数": 0, "输入未缓存": 1120, "输入缓存": 5210, "输出": 12 },
     trace: { requests: { ms: 1200 }, send: { ms: 200 } }
   });
   rec(4113, 0, "20:22:03", "阿橘", "9 月 26 日，天秤座", { reason: "在回复别人", quote: "路过的鸽子：星绘生日是哪天来着" });
 
   /* 再往前的几句（翻到第二页才看得到，前面几条的「前后消息」也要用） */
   rec(4112, 0, "20:21:47", "路过的鸽子", "星绘生日是哪天来着", {
-    stage: "已撤销", reason: "后续消息已到", mode: "lore",
-    decision: { "动作": "unanswered", "候选得分": 0.74, "等待秒数": 45, "热聊": false, "开口阈值": 0.49 },
+    stage: "已撤销", reason: "已有回应",
+    decision: { "动作": "unanswered", "候选得分": 0.74, "等待秒数": 45, "热聊": false, "开口阈值": 0.49, "起草期间新消息": 0, "起草状态": "未开始起草", "未发原因": "已有回应" },
     trace: { views: { ms: 16000 } }
   });
   rec(4111, 0, "20:18:30", "不吃香菜", "谁点的外卖带香菜，站出来", { reason: "内容不足" });
@@ -209,7 +214,7 @@
     kind: "chime", stage: "已发送", reason: "关心近况", model: LITE,
     reply: "掉分的日子就先歇一歇，明天手感会回来的～",
     evidence: "[阿橘/20:11:40]: 等会儿九点开排位\n[今天也没上分/20:07:26]: 又掉分了，今天不打了",
-    decision: { "动作": "care", "候选得分": 0.63, "等待秒数": 45, "热聊": false, "开口阈值": 0.49, "接话方向": "安慰一句，不讲道理", "模型依据": "搭话配置" },
+    decision: { "动作": "care", "候选得分": 0.63, "等待秒数": 45, "热聊": false, "开口阈值": 0.49, "接话方向": "就那件小事陪对方说句话。", "起草期间新消息": 0, "模型依据": "供应商返回" },
     trace: { views: { ms: 45000 }, planner: { ms: 400, tokens: 301 }, requests: { ms: 1000, tokens: 971 }, posted: { ms: 200 } }
   });
   rec(4107, 0, "20:03:51", "拉面不要葱", "周六那局算我一个", { reason: "在回复别人" });
@@ -220,7 +225,7 @@
     search: "必应 · 获取到摘录",
     reply: "我去查了一下，只找到上周的公告摘录，没看到这周末有新活动。以游戏里的公告为准哦～",
     evidence: "必应摘录：上周的版本公告提到，周末的双倍活动已经在上周日结束，没有提到这一周的新活动。",
-    decision: { "动作": "direct", "模型依据": "会话配置，可能回退", "预注入片段数": 0, "取证路径": "联网预查", "输入未缓存": 2360, "输入缓存": 5210, "输出": 58, "设定工具请求": 0 },
+    decision: { "动作": "direct", "模型依据": "供应商返回", "预注入片段数": 0, "取证路径": "联网预查", "输入未缓存": 2360, "输入缓存": 5210, "输出": 58, "设定工具请求": 0 },
     context: [
       { at: at("19:46:20"), nickname: "阿橘", text: "这周末有活动吗，想攒点东西" },
       { at: at("19:47:05"), nickname: "白给大师", text: "不知道，问问小绘" },
@@ -239,7 +244,7 @@
     ]
   });
   rec(4079, 0, "19:10:05", "夜猫子七号", "小绘先安静一会儿，我们开会", {
-    kind: "direct", stage: "已发送", reason: "要求安静", model: MAIN,
+    kind: "direct", stage: "已发送", reason: "要求安静", model: MAIN_ID,   // 这一次供应商没有报模型名，记的是会话设置里写的
     reply: "好，那我先安静半小时～",
     decision: { "动作": "hush_reply", "模型依据": "会话配置，可能回退", "预注入片段数": 0, "输入未缓存": 1090, "输入缓存": 5210, "输出": 14 },
     context: [
@@ -250,6 +255,116 @@
     ],
     trace: { requests: { ms: 1100 }, send: { ms: 200 } }
   });
+
+  /* 傍晚的一段，一句不落：两个话题绕在一起聊，一个在推理梦，一个在定晚饭。
+     三句「那我呢」：头一句是新来的人跟着问自己的梦，第二句是最早做梦的那位绕回来再问，第三句是在问别人，她没有接。
+     谁接哪一段、隔了几条、是模型认的还是本地认的，和插件的规则（xiaohui/followup.py）对过，改时间或者改字以后要再对一遍 */
+  rec(4051, 0, "17:40:13", "路过的鸽子", "那我呢", {
+    reason: "判断模型认为没有接续上句",
+    decision: { "动作": "followup", "接话关系": "新群友加入", "间隔消息": 4, "续聊依据": "模型复核" },
+    decision_score: 5, note: "是在问阿橘有没有位子，不接是对的。", revision: 2,
+    trace: { planner: { ms: 500, tokens: 226 } }
+  });
+  rec(4050, 0, "17:40:04", "阿橘", "满了，我、白给、七号、咸鱼，还有学长", { reason: "发言冷却" });
+  rec(4049, 0, "17:39:54", "路过的鸽子", "周六那局还差人吗", { reason: "发言冷却" });
+  rec(4048, 0, "17:39:47", "夜猫子七号", "那我呢", {
+    kind: "followup", stage: "已发送", reason: "续聊", model: MAIN,
+    reply: "你那个呀，是怕交不上卷，又怕掉分～",
+    decision: { "动作": "followup", "接话关系": "原话题参与者", "间隔消息": 3, "续聊依据": "模型复核", "模型依据": "供应商返回", "预注入片段数": 0, "输入未缓存": 1460, "输入缓存": 5210, "输出": 24 },
+    decision_score: 5, reply_score: 4, revision: 2,
+    trace: { planner: { ms: 500, tokens: 241, note: "接着聊" }, requests: { ms: 1400 }, send: { ms: 200 } }
+  });
+  rec(4047, 0, "17:39:36", "白给大师", "她还会解梦啊", { reason: "内容不足" });
+  rec(4046, 0, "17:39:28", "不吃香菜", "我也要一碗，别放香菜", {
+    kind: "followup", stage: "已发送", reason: "续聊", model: MAIN,
+    reply: "你那碗不放香菜，我记着呢。",
+    decision: { "动作": "followup", "接话关系": "新群友加入", "间隔消息": 0, "续聊依据": "模型复核", "模型依据": "供应商返回", "预注入片段数": 0, "输入未缓存": 1430, "输入缓存": 5210, "输出": 18 },
+    decision_score: 5, reply_score: 5, preferred: "你那碗不放香菜，我记着呢。", approved: true, note: "记得是谁不吃香菜。", revision: 2,
+    trace: { planner: { ms: 600, tokens: 238, note: "接着聊" }, requests: { ms: 1300 }, send: { ms: 200 } }
+  });
+  rec(4045, 0, "17:39:12", "奶茶三分糖", "汤面可以，再加个蛋", {
+    kind: "followup", stage: "已发送", reason: "续聊", model: MAIN,
+    reply: "两个蛋，安排上～",
+    decision: { "动作": "followup", "接话关系": "原话题参与者", "间隔消息": 3, "续聊依据": "模型复核", "模型依据": "供应商返回", "预注入片段数": 0, "输入未缓存": 1390, "输入缓存": 5210, "输出": 14 },
+    trace: { planner: { ms: 500, tokens: 233, note: "接着聊" }, requests: { ms: 1200 }, send: { ms: 200 } }
+  });
+  rec(4044, 0, "17:38:58", "咸鱼翻身", "那我呢", {
+    kind: "followup", stage: "已发送", reason: "续聊", model: MAIN,
+    reply: "你也做梦啦？先讲讲梦见什么，我才好推。",
+    decision: { "动作": "followup", "接话关系": "新群友加入", "间隔消息": 0, "续聊依据": "模型复核", "模型依据": "供应商返回", "预注入片段数": 0, "输入未缓存": 1370, "输入缓存": 5210, "输出": 26 },
+    decision_score: 5, reply_score: 5, revision: 2,
+    trace: { planner: { ms: 500, tokens: 219, note: "接着聊" }, requests: { ms: 1500 }, send: { ms: 200 } }
+  });
+  rec(4043, 0, "17:38:44", "夜猫子七号", "你怎么知道我做的梦", {
+    kind: "followup", stage: "已发送", reason: "续聊", model: MAIN,
+    reply: "你刚刚自己说的呀～我只是顺着往下猜。",
+    decision: { "动作": "followup", "接话关系": "原话题参与者", "间隔消息": 2, "续聊依据": "本地关联", "模型依据": "供应商返回", "预注入片段数": 0, "输入未缓存": 1310, "输入缓存": 5210, "输出": 23 },
+    trace: { requests: { ms: 1300 }, send: { ms: 200 } }
+  });
+  rec(4042, 0, "17:38:31", "阿橘", "考场里打排位，笑不活了", { reason: "发言冷却" });
+  rec(4041, 0, "17:38:20", "奶茶三分糖", "小绘，晚饭吃什么好", {
+    kind: "direct", stage: "已发送", reason: "点名", model: MAIN,
+    reply: "今天降温，来碗热汤面吧，再卧个蛋～",
+    decision: { "动作": "direct", "模型依据": "供应商返回", "预注入片段数": 0, "输入未缓存": 1240, "输入缓存": 5210, "输出": 21 },
+    decision_score: 5, reply_score: 4, revision: 2,
+    trace: { requests: { ms: 1300 }, send: { ms: 200 } }
+  });
+  rec(4040, 0, "17:38:06", "夜猫子七号", "小绘，我昨晚做梦在考场里打排位，帮我推理一下", {
+    kind: "direct", stage: "已发送", reason: "点名", model: MAIN,
+    reply: "考场加排位……是有东西要交，又惦记着段位吧？",
+    decision: { "动作": "direct", "模型依据": "供应商返回", "预注入片段数": 0, "输入未缓存": 1190, "输入缓存": 5210, "输出": 28 },
+    decision_score: 5, reply_score: 5, revision: 2,
+    trace: { requests: { ms: 1600 }, send: { ms: 200 } }
+  });
+
+  /* 又是三句「那我呢」，都没有人叫她，是她自己想接的。写的时候群里有了新消息，结果各不一样 */
+  // 写了一半，对方说不用了：停在写到的地方
+  rec(3990, 0, "13:05:24", "今天也没上分", "那我呢", {
+    stage: "已撤销", reason: "原发言人已收回问题", model: RELAY_ID,
+    draft: "你也先歇一会儿，下",
+    evidence: "[白给大师/13:04:10]: 掉了两把，先睡个午觉\n[阿橘/13:04:41]: 去吧，两点叫你\n[今天也没上分/13:05:24]: 那我呢",
+    decision: { "动作": "care", "候选得分": 0.61, "等待秒数": 30, "热聊": false, "开口阈值": 0.49, "接话方向": "就那件小事陪对方说句话。", "起草期间新消息": 1, "未发原因": "原发言人已收回问题", "起草状态": "部分草稿", "模型依据": "搭话配置" },
+    decision_score: 4, revision: 2,
+    context: [
+      { at: at("13:04:10"), nickname: "白给大师", text: "掉了两把，先睡个午觉" },
+      { at: at("13:04:41"), nickname: "阿橘", text: "去吧，两点叫你" },
+      { focus: true },
+      { at: at("13:05:49"), nickname: "奶茶三分糖", text: "食堂还有位子吗" },
+      { at: at("13:05:55"), nickname: "今天也没上分", text: "算了" }
+    ],
+    trace: { views: { ms: 30000 }, planner: { ms: 400, tokens: 304 }, requests: { ms: 700 } }
+  });
+  // 写完了，复核的时候发现已经有人答过：不发
+  rec(3988, 0, "12:31:20", "今天也没上分", "那我呢", {
+    stage: "未发出", reason: "复核发现已有回答或前提改变", model: LITE,
+    draft: "还有一个位子的话，问问阿橘能不能带上你？",
+    evidence: "[阿橘/12:30:52]: 晚上的车：我、白给、七号、咸鱼\n[今天也没上分/12:31:20]: 那我呢",
+    decision: { "动作": "game", "候选得分": 0.72, "等待秒数": 30, "热聊": false, "开口阈值": 0.49, "接话方向": "真有点好奇的话，顺口问一句。", "起草期间新消息": 2, "未发原因": "复核发现已有回答或前提改变", "起草状态": "完整草稿", "模型依据": "供应商返回", "配置模型": RELAY_ID },
+    decision_score: 5, reply_score: 4, note: "阿橘已经答了，拦得对。", revision: 2,
+    context: [
+      { at: at("12:30:52"), nickname: "阿橘", text: "晚上的车：我、白给、七号、咸鱼" },
+      { focus: true },
+      { at: at("12:31:41"), nickname: "白给大师", text: "又要被带飞了" },
+      { at: at("12:31:52"), nickname: "阿橘", text: "晚上的车有你，第五个就是你" }
+    ],
+    trace: { views: { ms: 30000 }, planner: { ms: 500, tokens: 296 }, requests: { ms: 1000, tokens: 882 }, recheck: { ms: 600, tokens: 356, note: "已有回答或前提改变" } }
+  });
+  // 写完了，复核没有做成：照写好的发，中间隔了别的话，所以引用原话
+  rec(3981, 0, "11:50:08", "摸鱼学长", "那我呢", {
+    kind: "chime", stage: "已发送", reason: "等人回答", model: RELAY_ID,
+    reply: "学长也算上，一共三杯～",
+    evidence: "[拉面不要葱/11:49:20]: 点奶茶，要的报名\n[奶茶三分糖/11:49:33]: 我我我 三分糖\n[摸鱼学长/11:50:08]: 那我呢",
+    decision: { "动作": "unanswered", "候选得分": 0.7, "等待秒数": 30, "热聊": false, "开口阈值": 0.49, "接话方向": "问喜好就说自己的选择，真在求助时再给个有把握的办法。", "起草期间新消息": 1, "回复方式": "引用原消息", "模型依据": "搭话配置" },
+    decision_score: 3, reply_score: 4, note: "复核没做成也发了，还好没说错。", revision: 2,
+    context: [
+      { at: at("11:49:20"), nickname: "拉面不要葱", text: "点奶茶，要的报名" },
+      { at: at("11:49:33"), nickname: "奶茶三分糖", text: "我我我 三分糖" },
+      { focus: true },
+      { at: at("11:50:31"), nickname: "拉面不要葱", text: "奶茶十二点前到" }
+    ],
+    trace: { views: { ms: 30000 }, planner: { ms: 500, tokens: 288 }, requests: { ms: 1100, tokens: 861 }, recheck: { ms: 900, note: "复核暂不可用，按本地结果处理", fault: "被限流" }, posted: { ms: 200 } }
+  });
+
   // 不带 @ 喊她一声：答的是现成的一句，不过模型。记录里算点名，原因是问候
   rec(3960, 0, "08:02:15", "路过的鸽子", "小绘呢", {
     kind: "direct", stage: "已发送", reason: "问候",
@@ -266,7 +381,7 @@
     reply: "上次说稳了的那一把……后来怎么样啦？",
     preferred: "上次说稳了的那一把……后来怎么样啦？",
     evidence: "[阿橘/22:57:30]: 最后一把，打完睡\n[夜猫子七号/22:58:02]: 这把感觉能赢\n[白给大师/22:58:47]: 这把稳了",
-    decision: { "动作": "praise", "候选得分": 0.69, "等待秒数": 20, "热聊": true, "开口阈值": 0.67, "接话方向": "接群里的老梗，轻轻逗一下", "模型依据": "搭话配置" },
+    decision: { "动作": "praise", "候选得分": 0.69, "等待秒数": 20, "热聊": true, "开口阈值": 0.67, "接话方向": "有默契的地方，轻轻接个玩笑。", "起草期间新消息": 0, "模型依据": "供应商返回" },
     decision_score: 5, reply_score: 5, approved: true, note: "接梗接得刚好。", revision: 3,
     context: [
       { at: at("22:57:30", 1), nickname: "阿橘", text: "最后一把，打完睡" },
@@ -278,8 +393,8 @@
     trace: { views: { ms: 20000 }, planner: { ms: 400, tokens: 309 }, requests: { ms: 900, tokens: 1008 }, posted: { ms: 200 } }
   });
   rec(3702, 1, "14:02:36", "夜猫子七号", "有没有人讲讲新赛季剧情", {
-    stage: "未发出", reason: "判断失败", mode: "lore",
-    decision: { "动作": "unanswered", "候选得分": 0.69, "等待秒数": 45, "热聊": false, "开口阈值": 0.49, "未发原因": "判断失败" },
+    stage: "未发出", reason: "判断失败",
+    decision: { "动作": "unanswered", "候选得分": 0.69, "等待秒数": 45, "热聊": false, "开口阈值": 0.49, "起草期间新消息": 0, "未发原因": "判断失败" },
     decision_score: 2, preferred: "新赛季的剧情我记得一些，想先听哪一段？",
     note: "判断模型没额度的时候，这种等人回答的问题也该接。", revision: 2,
     context: [
@@ -290,8 +405,36 @@
     ],
     trace: { views: { ms: 45000 }, planner: { ms: 2100, fault: "额度用完" } }
   });
+  // 旧版本留下的：那时还不记接话关系、隔了几条、模型名从哪来，也没有每一环的用时。页面上就少那几行，不补
+  rec(3510, 2, "21:17:30", "白给大师", "那我呢", {
+    kind: "followup", stage: "已发送", reason: "续聊", model: MAIN_ID, prompt_version: PV_OLD,
+    reply: "你呀，先把昨天欠的那局还上～",
+    decision: { "动作": "followup", "预注入片段数": 0, "输入未缓存": 1150, "输入缓存": 4980, "输出": 17 },
+    decision_score: 4, reply_score: 4, revision: 2,
+    context: [
+      { at: at("21:15:58", 2), nickname: "阿橘", text: "小绘，明天谁能打排位", reply: "七号说过明天有空～" },
+      { at: at("21:16:40", 2), nickname: "夜猫子七号", text: "我十点以后都在" },
+      { focus: true },
+      { at: at("21:18:05", 2), nickname: "阿橘", text: "哈哈哈哈她记得" }
+    ]
+  });
 
-  var STREAM_FROM = 4107;                             // 这个编号往后的记录是连着的
+  /* ?many=240 垫在最后的旧记录。大多是她没接的，隔几条有一句答过的，也有复盘过的 */
+  var MANY = Math.min(2000, Number((/[?&]many=(\d+)/.exec(location.search) || [])[1] || 0));
+  (function () {
+    var who = ["阿橘", "白给大师", "夜猫子七号", "不吃香菜", "咸鱼翻身", "拉面不要葱", "奶茶三分糖"];
+    var said = ["今晚几点开", "刚下班，等我十分钟", "这张图我总是迷路", "谁有空带带我", "外卖到了，先吃饭", "上一把谁在喊救命", "明天还要早起"];
+    var i, n, back;
+    for (i = 0; i < MANY; i++) {
+      n = i % 90;                                     // 一天垫 90 条，从大前天往回排，每条隔八分钟
+      back = 3 + Math.floor(i / 90);
+      rec(3500 - i, back, [23 - Math.floor(n * 8 / 60), 59 - n * 8 % 60, 7].join(":"), who[i % 7], said[i % 5] + "（第 " + (i + 1) + " 条）",
+        i % 9 === 4 ? { kind: "direct", stage: "已发送", reason: "点名", model: MAIN, reply: "来啦～", decision: { "动作": "direct", "模型依据": "供应商返回" }, decision_score: i % 2 ? 4 : 0, prompt_version: PV_OLD }
+                    : { reason: i % 4 ? "内容不足" : "发言冷却", prompt_version: PV_OLD });
+    }
+  })();
+
+  var STREAMS = [[4107, 4127], [4040, 4051]];         // 这两段的编号里，记录是一句挨一句的
   var TOTAL = { all: RECORDS.length, chime: 0, direct: 0, followup: 0, silent: 0, near: 0, idle: 0 };
   var STATUS_TOTAL = { all: RECORDS.length, pending: 0, reviewed: 0, approved: 0 };
   RECORDS.forEach(function (r) {
@@ -326,27 +469,33 @@
                        : { at: c.at, nickname: c.nickname, text: c.text, reply: c.reply || "", focus: false };
       });
     }
-    var line = RECORDS.filter(function (x) { return x.id >= STREAM_FROM; }).sort(function (a, b) { return a.at - b.at; });
+    var span = STREAMS.filter(function (s) { return r.id >= s[0] && r.id <= s[1]; })[0] || [3500 - MANY, 3500];
+    var line = RECORDS.filter(function (x) { return x.id >= span[0] && x.id <= span[1]; }).sort(function (a, b) { return a.at - b.at; });
     var i = line.indexOf(r);
     return line.slice(Math.max(0, i - 6), i + 5).map(function (x) {
       return { at: x.at, nickname: x.nickname, text: x.text, reply: x.reply, focus: x === r };
     });
   }
 
-  // 评分对比只算复盘过的记录（一共 44 条）。一行是一种「类型 + 模型 + 提示词版本」，没人评过的那一项平均分是 null
-  var SUMMARY = [
-    { kind: "direct", model: MAIN, variant: PV, n: 14, dn: 14, decision: 4.8, rn: 13, response: 4.3, approved: 5 },
-    { kind: "silent", model: "", variant: PV, n: 9, dn: 9, decision: 4.1, rn: 0, response: null, approved: 0 },
-    { kind: "chime", model: LITE, variant: PV, n: 8, dn: 7, decision: 4.2, rn: 8, response: 4.0, approved: 3 },
-    { kind: "followup", model: MAIN, variant: PV, n: 6, dn: 6, decision: 4.5, rn: 6, response: 4.2, approved: 1 },
-    { kind: "direct", model: MAIN, variant: PV_OLD, n: 4, dn: 4, decision: 4.5, rn: 4, response: 3.8, approved: 0 },
-    { kind: "chime", model: LITE, variant: PV_OLD, n: 3, dn: 3, decision: 3.3, rn: 3, response: 3.0, approved: 0 }
-  ];
-  // 面板自己的那份（panel summary）：「没开口」拆成想接没接、旁听，和记录列表一样。写了没发出去的草稿也有回复分
-  var SPLIT = SUMMARY.filter(function (r) { return r.kind !== "silent"; }).concat([
-    { kind: "near", model: LITE, variant: PV, n: 3, dn: 3, decision: 3.7, rn: 2, response: 3.5, approved: 0 },
-    { kind: "idle", model: "", variant: PV, n: 6, dn: 6, decision: 4.3, rn: 0, response: null, approved: 0 }
-  ]).sort(function (a, b) { return b.n - a.n; });
+  /* 评分对比：照复盘过的记录现算，一行是一种「类型 + 模型 + 提示词版本」，没人评过的那一项平均分是 null。
+     split 是面板自己的那份（panel summary）：「没开口」拆成想接没接、旁听，和记录列表一样。写了没发出去的草稿也有回复分 */
+  function summaryOf(split) {
+    var rows = {};
+    function mean(list) { return list.length ? Math.round(list.reduce(function (a, b) { return a + b; }, 0) / list.length * 100) / 100 : null; }
+    RECORDS.forEach(function (r) {
+      if (statusOf(r) === "pending") return;
+      var kind = split && r.kind === "silent" ? isNear(r) ? "near" : "idle" : r.kind, key = [kind, r.model, r.prompt_version].join("\n");
+      var row = rows[key] = rows[key] || { kind: kind, model: r.model, variant: r.prompt_version, n: 0, ds: [], rs: [], approved: 0, at: 0 };
+      row.n += 1;
+      if (r.decision_score) row.ds.push(r.decision_score);
+      if (r.reply_score) row.rs.push(r.reply_score);
+      if (r.approved) row.approved += 1;
+      row.at = Math.max(row.at, r.at);
+    });
+    return Object.keys(rows).map(function (k) { return rows[k]; }).sort(function (a, b) { return b.n - a.n || b.at - a.at; }).map(function (r) {
+      return { kind: r.kind, model: r.model, variant: r.variant, n: r.n, dn: r.ds.length, decision: mean(r.ds), rn: r.rs.length, response: mean(r.rs), approved: r.approved };
+    });
+  }
 
   /* ───────── 3. 群记忆：post("memory", …) ───────── */
 
@@ -637,7 +786,7 @@
       m = matching(body, function (x) { return x.kind === "silent" && isNear(x) === (body.kind === "near"); });
       return done({ total: m.rows.length, items: paged(m.rows, body, 20).map(brief) });
     }
-    if (a === "summary") return done({ items: clone(SPLIT) });
+    if (a === "summary") return done({ items: summaryOf(true) });
     return fail("操作无效");
   }
 
@@ -673,7 +822,7 @@
       return done({ total: m.rows.length,
                     items: paged(m.rows, body, 20).map(brief) });
     }
-    if (a === "summary") return done({ items: SUMMARY });
+    if (a === "summary") return done({ items: summaryOf(false) });
     if (a === "export") { lines = exported(); return done({ jsonl: lines.join(""), count: lines.length }); }
     r = find(body.id);
     if (!r) return fail("记录不存在或已过期");

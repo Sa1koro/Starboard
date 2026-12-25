@@ -152,9 +152,12 @@
 
       <div class="pg-panel" role="tabpanel" data-panel="patrol:records">
         <div class="pg-panel is-tight">
-          <div class="sb-chips" role="radiogroup" aria-label="类型" data-slot="patrol-kinds"></div>
-          <div class="sb-toolbar">
-            <label class="sb-label">复盘状态
+          <div class="pg-kinds">
+            <div class="sb-chips" role="radiogroup" aria-label="类型" data-slot="patrol-kinds"></div>
+            <span class="pg-kinds-note" data-slot="patrol-kinds-note" hidden>牌子上是整间分所的数，不随下面的筛选变</span>
+          </div>
+          <div class="sb-toolbar pg-filters">
+            <label class="sb-label pg-f-status">复盘状态
               <select class="sb-select" data-slot="patrol-status">
                 <option value="all">全部</option>
                 <option value="pending">待复盘</option>
@@ -162,10 +165,11 @@
                 <option value="approved">已批准</option>
               </select>
             </label>
-            <label class="sb-label pg-model">回复模型
-              <select class="sb-select" data-slot="patrol-model"><option value="">全部模型</option></select>
-            </label>
-            <label class="sb-label">回答口吻
+            <!-- 模型名可以很长，下拉框里写不全，所以这里是一个按钮，点开是一张写得下整串的菜单（见 pages.js 的 openModels） -->
+            <div class="sb-label pg-f-model"><span id="patrol-model-label">回复模型</span>
+              <button class="sb-select sb-pick" type="button" id="patrol-model" data-slot="patrol-model" aria-haspopup="menu" aria-expanded="false" aria-labelledby="patrol-model-label patrol-model"><span>全部模型</span></button>
+            </div>
+            <label class="sb-label pg-f-mode">回答口吻
               <select class="sb-select" data-slot="patrol-mode">
                 <option value="">全部口吻</option>
                 <option value="casual">闲聊</option>
@@ -174,18 +178,18 @@
                 <option value="__none">未记录</option>
               </select>
             </label>
-            <label class="sb-label is-grow">搜索<input class="sb-input" type="search" placeholder="昵称、原话、图注或回复" data-slot="patrol-q"></label>
-            <button class="sb-btn is-sm" type="button" data-slot="patrol-reset"><span>清空筛选</span></button>
-            <div class="sb-toolbar-end"><button class="sb-btn is-sm" type="button" data-act="export"><span>导出已批准</span></button></div>
+            <label class="sb-label pg-f-q">搜索<input class="sb-input" type="search" placeholder="昵称、原话、图注或回复" data-slot="patrol-q"></label>
+            <div class="sb-toolbar-end pg-f-end">
+              <button class="sb-btn is-sm" type="button" data-slot="patrol-reset"><span>清空筛选</span></button>
+              <button class="sb-btn is-sm" type="button" data-act="export"><span>导出已批准</span></button>
+            </div>
           </div>
         </div>
         <div class="sb-split" style="--sb-split:41%">
-          <div class="sb-split-side">
+          <!-- 左边这一列：筛出几条、翻页留在最上面不动，下面那一块自己滚。一页一百条的时候翻页也一直够得着 -->
+          <div class="sb-split-side pg-records">
             <div class="pg-page-controls">
-              <label>每页 <select class="sb-select" data-slot="patrol-size" aria-label="每页条数">
-                <option>15</option><option>30</option><option>50</option><option>100</option>
-              </select> 条</label>
-              <span data-slot="patrol-total" aria-live="polite"></span>
+              <span class="pg-hits" data-slot="patrol-total" aria-live="polite"></span>
               <div class="sb-pager" data-slot="patrol-pager">
                 <button type="button" aria-label="上一页" data-slot="patrol-prev">‹</button>
                 <input type="number" class="sb-input" aria-label="页码" data-slot="patrol-page" min="1" step="1" inputmode="numeric">
@@ -193,17 +197,23 @@
                 <button type="button" aria-label="下一页" data-slot="patrol-next">›</button>
                 <button type="button" class="pg-go" data-slot="patrol-go">跳转</button>
               </div>
+              <label class="pg-size">每页 <select class="sb-select" data-slot="patrol-size" aria-label="每页条数">
+                <option>15</option><option>30</option><option>50</option><option>100</option>
+              </select> 条</label>
             </div>
-            <div class="sb-news-row" data-slot="patrol-news" aria-live="polite" hidden></div>
-            <div class="sb-list" data-slot="patrol-list"></div>
+            <div class="pg-records-scroll" data-slot="patrol-scroll">
+              <div class="sb-news-row" data-slot="patrol-news" aria-live="polite" hidden></div>
+              <div class="sb-list" data-slot="patrol-list"></div>
+              <div class="pg-list-foot" data-slot="patrol-foot" hidden></div>
+            </div>
           </div>
           <div class="sb-split-main" data-slot="patrol-detail"></div>
         </div>
-        <div class="sb-keys"><span><kbd>Ctrl+Enter</kbd>保存反馈</span><span><kbd>J</kbd>下一条</span><span><kbd>K</kbd>上一条</span></div>
+        <div class="sb-keys"><span><kbd>Ctrl+Enter</kbd>保存反馈</span><span><kbd>J</kbd>下一条</span><span><kbd>K</kbd>上一条</span><span>到了一页的头尾，接着按会翻页</span></div>
       </div>
 
       <div class="pg-panel" role="tabpanel" data-panel="patrol:compare" hidden>
-        <div class="pg-scroll"><table class="sb-table" data-slot="patrol-compare"></table></div>
+        <div class="pg-scroll"><table class="sb-table is-cards" data-slot="patrol-compare"></table></div>
         <p class="sb-note">这张表只算复盘过的记录，括号里是这一项评过几条。「想接没接」的「说得怎么样」只算她写了却没发出去的草稿；「旁听」她没写回答，所以不适用。同一种类型换了模型或提示词版本，会分成两行，方便前后比。</p>
       </div>
     </div>
@@ -310,7 +320,7 @@
     </div>
   </main>
 
-  <div class="sb-menu" id="menu" role="menu" aria-label="分所" hidden></div>
+  <div class="sb-menu" id="menu" role="menu" hidden></div>
   <dialog class="sb-dialog" id="dialog"></dialog>
 </div>
 

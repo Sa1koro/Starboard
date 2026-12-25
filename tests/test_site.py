@@ -277,10 +277,10 @@ class Site(unittest.TestCase):
         # and only then the page's own script, which asks for its data as soon as it runs.
         scripts = self.scripts["atlas.html"]
         parts = ("design/pages/demo-data.js", "design/site/lore.js", "design/site/atlas.js", "design/pages/pages.js")
-        order = [scripts.index(read(ROOT / part).strip()) for part in parts]
+        order = [scripts.index(self.inlined(part)) for part in parts]
         self.assertEqual(order, sorted(order))
         # It has no backend, and it tells nobody what a visitor looked up.
-        self.assertNotIn(read(ROOT / "design" / "pages" / "live.js").strip(), scripts)
+        self.assertNotIn(self.inlined("design/pages/live.js"), scripts)
         for call in ("fetch(", "XMLHttpRequest", "WebSocket", "EventSource", "sendBeacon"):
             self.assertNotIn(call, html)
 
@@ -352,6 +352,19 @@ class Site(unittest.TestCase):
             self.assertIn(sentence, read(record))
         cited = [a["href"] for a in page.of("a") if unquote(a.get("href") or "").endswith(record.relative_to(ROOT).as_posix())]
         self.assertEqual(len(cited), 1)
+
+    def inlined(self, part):
+        """A script file the way the site carries it."""
+        return re.search(r"<script>\n(.*)\n</script>", self.site.slim(f"<script>\n{read(ROOT / part).strip()}\n</script>"), re.S)[1]
+
+    def test_site_leaves_the_comments_at_home(self):
+        part = "/* 开头的说明\n   第二行 */ \nvar a = 1; /* 跟着代码的 */\n  // 一句说明\n  var b = \"// 不是注释\"; // 行尾的\n/* 一行 */ var c = 2;"
+        kept = 'var a = 1; /* 跟着代码的 */\nvar b = "// 不是注释"; // 行尾的\n/* 一行 */ var c = 2;'
+        self.assertEqual(self.site.slim(f"<script>\n{part}\n</script>"), f"<script>\n{kept}\n</script>")
+        self.assertEqual(self.site.slim("<style>\n/* 说明 */\n.a{\n  color:red; /* 红 */\n}\n</style>"), "<style>\n.a{\ncolor:red; \n}\n</style>")
+        self.assertEqual(self.site.slim("<p>  // 正文\n  /* 照旧 */</p>"), "<p>  // 正文\n  /* 照旧 */</p>")
+        for name, scripts in self.scripts.items():
+            self.assertFalse(re.findall(r"^(?:[ \t]|//).*", "\n".join(scripts), re.M), name)
 
     def test_site_stays_light(self):
         self.assertLess(self.sizes["index.html"], 250 * 1024)

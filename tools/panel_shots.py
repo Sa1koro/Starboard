@@ -374,6 +374,13 @@ CLICK = """function (selector) {
   node.click();
   return true;
 }"""
+MEMBER = """function (name) {
+  var cards = Array.prototype.slice.call(document.querySelectorAll('[data-slot="chips-list"] .sb-mini'));
+  var card = cards.filter(function (one) { return one.querySelector("b").textContent === name; })[0];
+  if (!card) throw new Error("nobody here is called " + name);
+  card.click();
+  return true;
+}"""
 TYPE = """function (selector, text) {
   var node = document.querySelector(selector);
   if (!node) throw new Error("nothing matches " + selector);
@@ -706,6 +713,9 @@ class Studio:
     def chips(self) -> None:
         for tab in ("members", "digests", "glossary"):
             self.go("chips", tab)
+            if tab == "members":  # The one she remembers something of every kind about.
+                self.do(MEMBER, "白给大师")
+                self.settle()
             self.full(f"chips-{tab}-paper.png", WINDOW[1])
 
     def atlas(self) -> None:

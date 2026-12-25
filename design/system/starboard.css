@@ -52,6 +52,7 @@
 .sb-nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;white-space:nowrap}
 .sb-nav a b{font-size:16px;line-height:1;font-weight:500;letter-spacing:.06em}
 .sb-nav a i{font-style:normal;font-size:10.5px;line-height:1}
+.sb-nav a b,.sb-nav a i{max-width:100%;overflow-x:clip;text-overflow:ellipsis}   /* 独立扩展加的页，名字可能很长 */
 .sb-tools{display:flex;align-items:center;gap:10px;flex:none}
 .sb-icon{width:34px;height:34px;display:grid;place-items:center;border:0;background:none;cursor:pointer;flex:none}
 .sb-icon svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9}
@@ -201,10 +202,11 @@ textarea.sb-input{height:auto;padding:8px 12px;line-height:1.6;resize:vertical}
 
 /* 一句话和她的回答 */
 .sb-talk{display:flex;flex-direction:column;gap:10px;min-width:0}
-.sb-msg{max-width:86%;align-self:flex-start;min-width:0}
+.sb-msg{display:flex;flex-direction:column;align-items:flex-start;max-width:86%;align-self:flex-start;min-width:0}   /* 气泡只有话那么宽，不被下面的小字撑开 */
 .sb-msg-who{display:block;font-size:12px;font-weight:700;color:var(--sb-ink2);margin-bottom:3px}
 .sb-msg p{padding:8px 13px;background:var(--sb-inset);border-radius:var(--sb-radius);font-size:14px;line-height:1.6}
-.sb-msg.is-hers{align-self:flex-end}
+.sb-msg>*{max-width:100%}
+.sb-msg.is-hers{align-self:flex-end;align-items:flex-end}
 .sb-msg.is-hers .sb-msg-who{text-align:right}
 .sb-msg.is-hers p{background:var(--sb-her);color:#fff}
 
@@ -342,6 +344,15 @@ button.sb-news{display:inline-flex;align-items:baseline;gap:8px;border:0;padding
 .sb-menu button.is-on{font-weight:700}
 .sb-menu button .sb-num{font-size:10px;color:var(--sb-ink3)}
 .sb-menu button small{margin-left:auto;padding-left:14px;font-size:11.5px;color:var(--sb-ink3)}
+/* 选项很长的菜单（选模型）：一项可以折成几行，项多了自己滚，最下面可以带一句说明 */
+.sb-menu.is-list{width:max-content;max-width:min(600px,calc(100vw - 16px));max-height:min(460px,calc(100vh - 16px));overflow:hidden auto;scrollbar-width:thin}
+.sb-menu.is-list button{align-items:baseline;white-space:normal;line-height:1.45}
+.sb-menu .sb-menu-note{width:0;min-width:100%;margin-top:4px;padding:8px 10px 4px;border-top:1px solid var(--sb-line);font-size:12px;line-height:1.55;color:var(--sb-ink2)}
+
+/* 像下拉框的按钮：点开是上面那种菜单，选项再长也写得全。和 .sb-select 写在同一个元素上，边框、底色跟着它 */
+button.sb-pick{display:flex;align-items:center;gap:8px;text-align:left;cursor:pointer}
+.sb-pick>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-pick::after{content:"";flex:none;width:6px;height:6px;margin:0 3px 4px 2px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);opacity:.8}
 
 /* 三栏等宽 */
 .sb-cols.is-three{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -363,6 +374,17 @@ button.sb-news{display:inline-flex;align-items:baseline;gap:8px;border:0;padding
 .sb-kv>div.is-long{display:block}
 .sb-kv>div.is-long dd{margin-top:4px;text-align:left;font-weight:400;line-height:1.65;white-space:pre-wrap}
 
+/* 长标识：模型名、提供商 ID 这类一长串。要紧的多半是末尾（型号、日期、量化档），所以末尾那一截单独包起来，加粗：
+   <span class="sb-id"><i>前面那一截</i><b>末尾那一截</b></span>，从哪里切由页面脚本定。
+   默认整串都写出来，哪里都能折行。只能占一行的地方（像下拉框的那个按钮）加 is-line：放不下先省前面那一截，
+   还放不下，末尾那一截也是从前头省起（里面包一层 <bdi>，标点才不会跑到另一头去） */
+.sb-id{overflow-wrap:anywhere}
+.sb-id>i{font-style:normal;font-weight:400;opacity:.76}
+.sb-id>b{font-weight:700}
+.sb-id.is-line{display:inline-flex;min-width:0;max-width:100%;white-space:nowrap;vertical-align:bottom}
+.sb-id.is-line>i{flex:0 9999 auto;min-width:1.3em;overflow:hidden;text-overflow:ellipsis}
+.sb-id.is-line>b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+
 /* 状态记号：实心是正常，空心是等着，虚线是没开，波动用各主题专用的记号，星是挑出来的 */
 .sb-state{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:400;line-height:1.2;white-space:nowrap}
 .sb-state::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:currentColor}
@@ -372,6 +394,8 @@ button.sb-news{display:inline-flex;align-items:baseline;gap:8px;border:0;padding
 .sb-state[data-state=fault]{color:var(--sb-fault);font-weight:700}
 .sb-state[data-state=star]::before{width:12px;height:12px;border-radius:0;-webkit-mask:var(--sb-star) center/contain no-repeat;mask:var(--sb-star) center/contain no-repeat}
 .sb-state.is-bare{gap:0;font-size:0}   /* 只留记号，字留给读屏软件 */
+.sb-state.is-wrap{display:inline;font-size:inherit;font-weight:inherit;line-height:inherit;white-space:normal}   /* 后面跟的是一长串（模型名）：可以折行，记号跟着第一行 */
+.sb-state.is-wrap::before{display:inline-block;margin-right:7px}
 
 /* 占比条：一行一项，--v 是它占最大那项的百分之几 */
 .sb-bars{display:grid;gap:7px;min-width:0}
@@ -435,6 +459,12 @@ button.sb-news{display:inline-flex;align-items:baseline;gap:8px;border:0;padding
 .sb-msg-seen{margin:5px 0 0}
 .sb-msg-quote{padding-left:9px;border-left:3px solid var(--sb-line2)}
 .sb-msg.is-none p{background:none;border:1.5px dashed var(--sb-ink3);color:var(--sb-ink2)}
+/* 挂在一句话下面的说明：这一句接的是哪一段、为什么没发、是哪个模型写的。小字，一条一行，可以折行；开头那个词加粗 */
+.sb-msg-note{display:block;max-width:100%;margin:6px 0 0;font-size:12.5px;line-height:1.55;color:var(--sb-ink2)}
+.sb-msg-note+.sb-msg-note{margin-top:2px}
+.sb-msg-note>b{margin-right:8px;font-weight:700;color:var(--sb-ink);white-space:nowrap}
+.sb-msg-note .sb-state{margin-left:9px}
+.sb-msg.is-hers .sb-msg-note{text-align:right}
 
 /* 流水：从上到下一条条排的东西。回路上每一环的细节、一段段摘要都用它。
    一条可以是 <details>，那一行标题就是 <summary>，点一下收起来 */
@@ -450,6 +480,11 @@ summary.sb-flow-head::after{content:"";flex:none;width:7px;height:7px;margin:0 3
 details:not([open])>summary.sb-flow-head::after{margin-bottom:-1px;transform:rotate(-45deg)}
 .sb-flow-body{min-width:0;font-size:13.5px;line-height:1.65}
 .sb-flow-body>*+*{margin-top:8px}
+/* is-told：标题后面那句是要读完的话（为什么没发），不是预览。写全，放不下就折行；手机上另起一行 */
+.sb-flow.is-told .sb-flow-head{align-items:baseline;padding-block:5px}
+.sb-flow.is-told .sb-flow-sum{white-space:normal;overflow:visible;line-height:1.55}
+.sb-flow.is-told summary.sb-flow-head::after{align-self:flex-start;margin-top:6px}
+.sb-flow.is-told details:not([open])>summary.sb-flow-head::after{margin-top:7px}
 
 /* 前后消息：一行一句，正在看的那句标出来 */
 .sb-thread{display:grid;gap:2px;min-width:0;font-size:13.5px}
@@ -508,6 +543,10 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
    三套外观共用的写在这里。选择器前面带 :root[data-look]，是为了压住主题文件里的写法；
    只和某一套有关的（顶栏怎么排、贴纸怎么贴），写在那一套主题自己的「手机宽度」里。 */
 @media (max-width:560px){
+  /* 页面导航：四五页平分着放得下；再多（装了独立扩展）就横着滚，每一页的名字都留全。一页最窄多少，各主题自己定 */
+  :root[data-look] .sb-nav{overflow:hidden;overflow-x:auto;scrollbar-width:none}
+  :root[data-look] .sb-nav::-webkit-scrollbar{display:none}
+  :root[data-look] .sb-nav a{flex:1 0 var(--sb-nav-min,64px);min-width:0}
   /* 分节标题：英文小字让位，右边那句说明可以折行 */
   :root[data-look] .sb-sec-head .sb-en{display:none}
   :root[data-look] .sb-sec-aside{flex:0 1 auto;min-width:0;white-space:normal;text-align:right;line-height:1.35}
@@ -522,6 +561,11 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
   :root[data-look] .sb-row:has(.sb-row-who){flex-wrap:wrap;align-content:center;gap:5px 10px;padding-top:8px;padding-bottom:8px}
   :root[data-look] .sb-row-who{flex:1;width:auto;min-width:0}
   :root[data-look] .sb-row-who~.sb-row-text{order:9;flex:1 0 100%}
+  /* 回路的流水：环节名和用时在第一行，那句话另起一行 */
+  .sb-flow.is-told .sb-flow-head{flex-wrap:wrap;gap:0 10px}
+  .sb-flow.is-told .sb-flow-meta{order:1;margin-left:auto}
+  .sb-flow.is-told summary.sb-flow-head::after{order:2}
+  .sb-flow.is-told .sb-flow-sum{order:3;flex:1 0 100%}
   /* 第几条、共几条和翻页在第一行，时间和状态在第二行 */
   :root[data-look] .sb-crumb{flex-wrap:wrap;gap:3px 12px}
   :root[data-look] .sb-crumb>span{white-space:nowrap}
@@ -534,4 +578,12 @@ dialog.sb-dialog::backdrop{background:rgba(20,22,40,.46)}
   :root[data-look] .sb-table{font-size:13px}
   :root[data-look] .sb-table th,
   :root[data-look] .sb-table td{padding-left:5px;padding-right:5px}
+  /* 列多的表（.is-cards）一行摊成一张卡：文字各占一行，数字排成一排，列名（data-th）写在数字上面 */
+  :root[data-look] .sb-table.is-cards,
+  :root[data-look] .sb-table.is-cards tbody{display:block}
+  :root[data-look] .sb-table.is-cards thead{display:none}
+  :root[data-look] .sb-table.is-cards tr{display:grid;grid-template-columns:3fr 5fr 5fr 3fr;gap:3px 8px;padding:12px 0;border-bottom:1px solid var(--sb-line)}
+  :root[data-look] .sb-table.is-cards td{display:block;grid-column:1/-1;min-width:0;padding:0;border:0;background:none}
+  :root[data-look] .sb-table.is-cards td.is-num{grid-column:auto;margin-top:5px;text-align:left}
+  :root[data-look] .sb-table.is-cards td.is-num::before{content:attr(data-th);display:block;font:400 11.5px/1.6 var(--sb-font);letter-spacing:0;color:var(--sb-ink2)}
 }

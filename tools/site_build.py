@@ -97,10 +97,27 @@ def _local(html: str, name: str) -> str:
     return html
 
 
+def slim(html: str) -> str:
+    """成品里的样式和脚本去掉注释和缩进，访客少下载两成。想看注释的看源文件。
+
+    脚本只删独占整行的注释。跟在代码后面的留着：要删它们，得先分清哪里是字符串、哪里是正则。"""
+
+    def style(found: re.Match) -> str:
+        return found[1] + re.sub(r"\n\s+", "\n", re.sub(r"/\*.*?\*/", "", found[2], flags=re.S)) + found[3]
+
+    def script(found: re.Match) -> str:
+        text = re.sub(r"^[ \t]*/\*(?:(?!\*/).)*\*/[ \t]*\n", "", found[2], flags=re.S | re.M)
+        text = re.sub(r"^[ \t]*//.*\n", "", text, flags=re.M)
+        return found[1] + re.sub(r"^[ \t]+", "", text, flags=re.M) + found[3]
+
+    html = re.sub(r"(<style>)(.*?)(</style>)", style, html, flags=re.S)
+    return re.sub(r"(<script>)(.*?)(</script>)", script, html, flags=re.S)
+
+
 def home(stats: dict) -> str:
     """首页：样式和脚本并进去，版本号、官网地址和设定库的两个数填上。stats 是 lore_stats() 给的总数。"""
     fill = {"version": version(), "site": SITE_URL, "chunks": f"{stats['chunks']:,}", "notes": str(stats["notes"])}
-    return _local(bundler().bundle(HOME, fill=fill, links=LINKS), HOME.name)
+    return slim(_local(bundler().bundle(HOME, fill=fill, links=LINKS), HOME.name))
 
 
 def lore_data() -> dict:
@@ -201,7 +218,7 @@ def atlas(data: dict, script: str) -> str:
         # 数据换了，地址也跟着换，访客不会拿着旧的数据配新的页面
         "stamp": hashlib.sha256(script.encode("utf-8")).hexdigest()[:10],
     }
-    return _local(bundler().bundle(PANEL, text=html, fill=fill, links=LINKS), "atlas.html")
+    return slim(_local(bundler().bundle(PANEL, text=html, fill=fill, links=LINKS), "atlas.html"))
 
 
 def pictures(*pages: str) -> list[str]:

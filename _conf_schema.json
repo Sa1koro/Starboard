@@ -2,7 +2,7 @@
   "participation": {
     "type": "object",
     "description": "群聊参与与免 @ 续聊",
-    "hint": "先在 AstrBot 开启群聊感知和原生主动回复，概率填 0，并把目标群加入白名单。",
+    "hint": "先到 AstrBot 配置文件的「群聊上下文感知」里，打开「群聊消息记录注入上下文」和「主动回复」，「回复概率」填 0，再把群加进「主动回复白名单」。",
     "collapsed": false,
     "default": {},
     "items": {
@@ -10,53 +10,53 @@
         "description": "开启群聊参与",
         "type": "bool",
         "default": false,
-        "hint": "先启用原生白名单并将概率设为 0。只要免 @ 续聊时，把主动起草上限设为 0 即可。"
+        "hint": "打开后，小绘会接没带 @ 的追问，也会自己找机会开口，星空板上叫「察言观色」。只想要免 @ 续聊，就把下一组的「每群每小时起草上限」填 0。"
       },
       "followup_seconds": {
         "description": "免 @ 接话时间（秒）",
         "type": "int",
         "default": 90,
-        "hint": "从实际发出算起，每段对话独立计时。填 0 关闭，最多 180 秒。模型判断开启时支持其他群友自然加入。"
+        "hint": "小绘回完以后，在这段时间里接着说，不用再 @ 她。每段对话分开计时，最多 180 秒，填 0 关闭。用模型判断时，别的群友半路加入也能接上。"
       },
       "followup_turns": {
         "description": "连续免 @ 轮数",
         "type": "int",
         "default": 2,
-        "hint": "每段对话最多连续接几轮。填 0 关闭，最多 5 轮。其他群友插话不消耗轮数。"
+        "hint": "一段对话里最多连着接几轮，最多 5 轮，填 0 关闭。旁人插话不占轮数，加入进来跟她聊的那句算一轮。"
       }
     }
   },
   "chime": {
     "type": "object",
     "description": "主动搭话与频率",
-    "hint": "这些限制只管小绘自己发起的话题。有人点名或接她上一句话时走日常对话。",
+    "hint": "只管小绘自己开口的时候。有人点名，或者接着她上一句说的，走日常对话，不受这一组限制。",
     "collapsed": false,
     "default": {},
     "items": {
       "chime_provider_id": {
-        "description": "主动起草模型",
+        "description": "搭话模型",
         "type": "string",
         "default": "",
         "_special": "select_provider",
-        "hint": "为主动插话写正文。留空停止主动起草。使用与主对话不同的模型时，还需勾选下面的独立起草选项。"
+        "hint": "小绘自己开口时，由它来写。留空就不主动开口。和群里平时用的对话模型不是同一个时，还要打开下面一项。"
       },
       "allow_independent_chime": {
-        "description": "允许使用独立起草模型",
+        "description": "允许搭话和对话用不同模型",
         "type": "bool",
         "default": false,
-        "hint": "例如日常使用本地模型、主动起草交给 Hydrogen 时需要打开。"
+        "hint": "两个模型不一样又没打开这一项，她不会主动开口。例如平时用本地模型对话，搭话交给 Hydrogen，就要打开。"
       },
       "observation_rate": {
-        "description": "查看群聊频率",
+        "description": "观察频率",
         "type": "int",
         "default": 70,
-        "hint": "0–100，控制哪些普通群消息进入候选。填 0 停止主动观察，点名和续聊仍然可用。"
+        "hint": "0–100。数值越高，群里越多的普通消息会让她考虑要不要接。填 0 就不看，点名和续聊不受影响。"
       },
       "initiative": {
-        "description": "主动参与意愿",
+        "description": "参与意愿",
         "type": "int",
         "default": 60,
-        "hint": "0–100，数值越高越愿意主动开口。95 并不表示回复 95% 的消息。填 0 关闭主动搭话。"
+        "hint": "0–100。数值越高，开口的门槛越低。填 95 不等于回复 95% 的消息。填 0 就不主动开口。"
       },
       "chime_cooldown_seconds": {
         "description": "两次主动起草间隔（秒）",
@@ -75,7 +75,7 @@
   "judgment": {
     "type": "object",
     "description": "接话判断与模型兼容",
-    "hint": "判断模型负责识别谁在接话、值不值得说、草稿是否还适合发出。",
+    "hint": "小绘接话之前先判断：这句是不是在跟她说，值不值得接，写好的话还适不适合发。",
     "collapsed": true,
     "default": {},
     "items": {
@@ -87,33 +87,43 @@
           "llm",
           "decision"
         ],
+        "labels": [
+          "本地判断",
+          "轻量模型",
+          "判断提供商"
+        ],
+        "subtitles": [
+          "按规则判断，不花模型额度",
+          "请一个聊天模型判断，它只选动作，不写正文",
+          "用 AstrBot「模型提供商」里「判断」一类的提供商"
+        ],
         "default": "local",
-        "hint": "local 仅用规则。选择 llm 并填写聊天模型 ID 可复核含糊短句和多人接话。decision 使用 AstrBot 判断提供商。"
+        "hint": "本地判断不花模型额度，含糊的短句和半路加入的群友会跳过。后两种会请模型看一眼，要在下面填好 ID。"
       },
       "planner_provider_id": {
-        "description": "判断提供商 ID",
+        "description": "判断模型 ID",
         "type": "string",
         "default": "",
-        "hint": "按判断方式填写后台完整 ID，例如 供应商/模型名。llm 选聊天模型，decision 选判断模型。"
+        "hint": "照抄后台显示的完整 ID，例如「供应商/模型名」。选了轻量模型，就填聊天模型的 ID。选了判断提供商，就填那边的 ID。两种不能混用。"
       },
       "planner_hourly_limit": {
         "description": "每群每小时判断上限",
         "type": "int",
         "default": 12,
-        "hint": "0–120。0 停止模型判断，local 模式仍可用。模糊续聊、主动判断、草稿复核和失败请求共用该额度。"
+        "hint": "0–120。含糊的续聊、主动搭话、草稿复核和失败的请求共用这些次数。用完或者填 0，含糊的续聊和主动搭话都按旁听处理。本地判断不占次数。"
       },
       "planner_timeout_seconds": {
         "description": "判断超时（秒）",
         "type": "int",
         "default": 8,
-        "hint": "判断超时秒数（2–30）。超时不追发、不切其他提供商。"
+        "hint": "2–30 秒。等不到结果就先旁听，不重试，也不换别的模型。写好的草稿等不到复核，按本地规则决定发不发。"
       },
       "non_streaming_provider_id": {
         "description": "等待完整返回的模型",
         "type": "string",
         "default": "",
         "_special": "select_provider",
-        "hint": "模型流式响应经常提前结束时再选。命中后等待完整正文，中止时可能没有部分草稿。留空使用原方式。"
+        "hint": "哪个模型边写边传时老是断在半路，就在这里选它，改成写完再一次取回。中途撤销的话，可能看不到写了一半的草稿。一般留空。"
       }
     }
   },
@@ -134,25 +144,25 @@
         "description": "记录哪些群",
         "type": "list",
         "default": [],
-        "hint": "逐项填写群号或完整群会话标识。留空不记录。多平台同名群请用完整会话标识。"
+        "hint": "一行填一个群号，或者完整的会话标识（UMO）。留空不记录。几个平台有相同群号时，用完整标识。"
       },
       "reviewers": {
         "description": "允许审阅的后台账号",
         "type": "list",
         "default": [],
-        "hint": "允许查看、评阅和导出的 AstrBot 后台登录用户名。留空允许所有已登录后台用户，不支持 API Key 身份。共享后台建议明确填写。"
+        "hint": "填 AstrBot 后台的登录用户名，不是 QQ 号。可以查看、打分和导出。留空就允许所有能登录后台的人，几个人合用后台时最好写明。API Key 身份不能查看。"
       },
       "review_retention_days": {
         "description": "记录保留天数",
         "type": "int",
         "default": 14,
-        "hint": "审阅记录保留天数，1–90 天。评分和示范随原记录过期，请及时导出。"
+        "hint": "1–90 天。评分和示范跟着原记录一起过期，要留的及时导出。"
       },
       "review_max_events": {
         "description": "每群最多保留的记录数",
         "type": "int",
         "default": 5000,
-        "hint": "每个群保留的审阅记录上限，100–50000 条。超出后删除最早的记录。"
+        "hint": "100–50000 条。超出后删除最早的记录。"
       }
     }
   },
@@ -167,26 +177,26 @@
         "description": "自动选择口吻",
         "type": "bool",
         "default": true,
-        "hint": "根据群友发言选择闲聊、卡丘设定或认真回答。用 /xh_mode 可以手动切换。"
+        "hint": "每句话自动选闲聊、卡丘或认真，/xh_mode 可以临时固定一种。关掉以后，口吻要求、提前查到的设定和联网预查都不再附上，一般保持打开。"
       },
       "casual_max_sentences": {
         "description": "闲聊建议句数",
         "type": "int",
         "default": 2,
-        "hint": "给模型的建议长度，适合填 1 或 2 句。"
+        "hint": "闲聊时建议模型写几句，适合填 1 或 2。只是建议，写长了也不会截断。"
       },
       "strip_stage_directions_in_casual": {
         "description": "清理闲聊中的括号动作",
         "type": "bool",
         "default": true,
-        "hint": "闲聊模式下自动剥离句首/段首冗余括号动作舞台腔（如“（眨眨眼，把手指交叠在身前）”）"
+        "hint": "闲聊时去掉句首和段首的括号动作，例如「（眨眨眼，把手指交叠在身前）」。喜欢动作描写就关掉。"
       }
     }
   },
   "pictures": {
     "type": "object",
     "description": "显影与图片",
-    "hint": "如需只使用图注，请先在 AstrBot 的群聊感知里打开自动识图并指定识图模型。",
+    "hint": "图注是识图模型给图片写的一句话。用这一组之前，先在 AstrBot 的「群聊上下文感知」里打开「自动理解图片」，选好「群聊图片转述模型」。",
     "collapsed": true,
     "default": {},
     "items": {
@@ -194,44 +204,44 @@
         "description": "只向主模型发送图注",
         "type": "bool",
         "default": false,
-        "hint": "群聊主模型只读图注。复用已有图注，主模型声明支持图片时也不向它补发原图。配置独立识图提供商后配合下方补读。"
+        "hint": "打开后，群聊的主模型只读图注，不再收到原图，它本来能看图也一样。适合不能看图，或者看图太贵的主模型。"
       },
       "vision_normalize_passive": {
         "description": "生成识图预览",
         "type": "bool",
         "default": true,
-        "hint": "只读图注时，在群聊感知阶段给动图、特殊格式和大图生成临时静态预览。原图不变；与框架群消息持久化并用时保留原图。"
+        "hint": "打开「只向主模型发送图注」时才用得上。动图、特殊格式和大图先转成一张临时的静态图，再交给识图模型，原图不变。AstrBot 开着「持久化群聊消息记录」时不转。"
       },
       "vision_detail_enabled": {
         "description": "按需补读细节",
         "type": "bool",
         "default": true,
-        "hint": "开启只读图注时，缺图注或追问图中文字细节可交给已配置的识图模型补读。可能增加图注请求。"
+        "hint": "打开「只向主模型发送图注」时才用得上。图片没有图注，或者有人追问图里的文字和细节时，请识图模型再看一次。会多花识图请求。"
       },
       "max_image_caption_chars": {
         "description": "每张图在群聊背景中保留的字数",
         "type": "int",
         "default": 160,
-        "hint": "群聊上下文内单张图片描述折叠保留的最大字数"
+        "hint": "群聊背景里，每张图的图注最多留这么多字，最少 40。"
       }
     }
   },
   "search": {
     "type": "object",
-    "description": "联网搜索",
+    "description": "联网预查",
     "hint": "在 AstrBot 里配置好可用的搜索工具后再开启。",
     "collapsed": true,
     "default": {},
     "items": {
       "enable_anysearch": {
-        "description": "允许按需联网",
+        "description": "开启联网预查",
         "type": "bool",
         "default": false,
-        "hint": "对时效问题和明确的追问按需检索，包括同一位群友刚提到的主题或引用的图片关键词。查询词会发给下面的搜索来源，只用当前会话已授权的工具。"
+        "hint": "遇到时效问题，或者有人明确让她去查，先搜一次再回答。查询词会发给下面的搜索来源，可能带上同一位群友刚提到的主题，或者引用图片里的关键词。只用当前会话已经授权的工具。"
       },
       "search_sources": {
         "description": "搜索来源与顺序",
-        "hint": "内置搜索要先在配置文件里打开「启用网页搜索」并选好提供商。其他插件只要返回与内置搜索相同的 JSON，也可以把工具名加进来。",
+        "hint": "从上往下试，前一个查不到就换下一个，最多试三个。不想让哪家收到查询词，就删掉它。内置搜索要先在 AstrBot 配置文件里打开「启用网页搜索」并选好提供商。其他插件只要返回与内置搜索相同的 JSON，也可以把工具名加进来。",
         "type": "list",
         "default": [
           "web_search_tavily",
@@ -252,7 +262,7 @@
   "lore": {
     "type": "object",
     "description": "星图与卡丘设定",
-    "hint": "根据角色、剧情和游戏问题查找随包设定资料。",
+    "hint": "设定资料随插件附带，在本机查，不联网。",
     "collapsed": true,
     "default": {},
     "items": {
@@ -260,38 +270,38 @@
         "description": "提前查找相关设定",
         "type": "bool",
         "default": true,
-        "hint": "检测到卡拉彼丘专有名词或角色时自动毫秒级前置注入官方设定"
+        "hint": "聊到卡丘的角色、技能或专有名词时，先找好相关设定，和这句话一起交给模型。"
       },
       "lore_top_k": {
         "description": "每轮最多带入的设定段数",
         "type": "int",
         "default": 4,
-        "hint": "单轮前置注入卡拉彼丘设定块最大数量"
+        "hint": "提前找到的设定最多带几段，最少 1 段。"
       },
       "lore_inject_max_chars": {
         "description": "每轮设定字数上限",
         "type": "int",
         "default": 2000,
-        "hint": "单轮前置注入卡丘设定的总字数上限，0 不限。最相关的一块始终完整保留。"
+        "hint": "提前找到的设定合计最多多少字，填 0 不限。最相关的一段始终完整保留。"
       },
       "lore_search_max_chars": {
         "description": "单次工具返回字数",
         "type": "int",
         "default": 2200,
-        "hint": "卡丘设定工具单次返回的总字数上限，0 不限。同一条消息里已经给过的设定块不再重复返回。"
+        "hint": "小绘自己去翻设定时，一次最多带回多少字，填 0 不限。同一条消息里给过的段落不会重复。"
       },
       "lore_search_limit": {
         "description": "每条消息最多查几次",
         "type": "int",
         "default": 3,
-        "hint": "每条消息最多检索卡丘设定几次（至少 1）。用完后提示模型直接用已有内容回答。"
+        "hint": "同一条消息里，小绘最多自己翻几次设定，最少 1 次。次数用完就按已有的内容回答。"
       }
     }
   },
   "memory": {
     "type": "object",
     "description": "群记忆与摘要",
-    "hint": "设置群聊摘要、群友印象和黑话学习。",
+    "hint": "近期发言、话题摘要、群友印象和黑话都存在本机。整理的时候，会把发言交给下面选的模型。",
     "collapsed": true,
     "default": {},
     "items": {
@@ -299,33 +309,33 @@
         "description": "开启群记忆",
         "type": "bool",
         "default": true,
-        "hint": "整理近期发言、话题摘要和群友印象，供之后对话参考。"
+        "hint": "记下近期发言，整理成话题摘要和群友印象，供之后聊天参考。默认打开，暂时不想留存群聊就关掉。"
       },
       "learn_glossary": {
         "description": "学习群内黑话",
         "type": "bool",
         "default": true,
-        "hint": "在群摘要中整理本群黑话，只在相关对话中解释词义，不学习说话语气，不额外请求模型。"
+        "hint": "整理摘要时顺便记下本群的说法，聊到时给小绘解释意思。她不会跟着学说话，也不会多发请求。"
       },
       "summary_provider_id": {
         "description": "摘要与印象模型",
         "type": "string",
         "default": "",
         "_special": "select_provider",
-        "hint": "后台群聊摘要与群友画像提取使用的模型 ID（留空则自动复用当前会话模型）"
+        "hint": "整理摘要和群友印象时用的模型。留空就用群里平时的对话模型，换一个便宜的更省。"
       },
       "digest_batch_size": {
         "description": "每积累多少条消息整理一次",
         "type": "int",
         "default": 40,
-        "hint": "后台异步触发一次群话题摘要与群友档案更新的累积消息条数"
+        "hint": "群里每攒够这么多条新消息，就在后台整理一次，最少 15 条。数字越小，整理得越勤，请求也越多。"
       }
     }
   },
   "context": {
     "type": "object",
     "description": "上下文与用量",
-    "hint": "闲聊和续聊使用精简背景。需要梳理群聊时使用完整背景。",
+    "hint": "每次回答都会带上群里最近的情况。闲聊和续聊带精简背景，问设定、认真提问或者问「刚才在聊什么」带完整背景。数字越大，用的 Token 越多。",
     "collapsed": true,
     "default": {},
     "items": {
@@ -333,43 +343,43 @@
         "description": "完整背景 · 近期消息数",
         "type": "int",
         "default": 25,
-        "hint": "当轮保留的最近鲜活原始群消息条数"
+        "hint": "带上最近多少条原话，最少 5 条。"
       },
       "max_rolling_digests": {
         "description": "完整背景 · 摘要段数",
         "type": "int",
         "default": 5,
-        "hint": "注入上下文的近期滚动话题摘要段数（每段约覆盖 40 条消息）"
+        "hint": "更早的聊天带几段话题摘要，最少 1 段。默认一段大约覆盖 40 条消息。"
       },
       "group_context_max_chars": {
         "description": "完整背景 · 字数上限",
         "type": "int",
         "default": 4000,
-        "hint": "注入的群聊背景总字数上限，0 不限。超出时先舍弃较早发言的速览和旧便签。"
+        "hint": "群聊背景合计最多多少字，填 0 不限。超出时先舍弃较早的发言和旧摘要。"
       },
       "light_hot_window_messages": {
         "description": "精简背景 · 近期消息数",
         "type": "int",
         "default": 15,
-        "hint": "闲聊和续聊时保留的最近群消息条数（至少 5）。问到群里在聊什么时仍按完整条数注入。"
+        "hint": "闲聊和续聊时带上最近多少条原话，最少 5 条，也不会超过完整背景的条数。"
       },
       "light_rolling_digests": {
         "description": "精简背景 · 摘要段数",
         "type": "int",
         "default": 2,
-        "hint": "闲聊和续聊时注入的滚动话题摘要段数"
+        "hint": "闲聊和续聊时带几段话题摘要，填 0 不带。"
       },
       "light_context_max_chars": {
         "description": "精简背景 · 字数上限",
         "type": "int",
         "default": 2000,
-        "hint": "闲聊和续聊时群聊背景的总字数上限，0 不限"
+        "hint": "闲聊和续聊时，群聊背景合计最多多少字，填 0 不限。"
       },
       "tool_history_chars": {
         "description": "历史工具结果保留字数",
         "type": "int",
         "default": 200,
-        "hint": "以往轮次的工具结果和长引用在会话历史里保留的字数，0 不折叠。同一人接着追问时，上一轮暂时保持完整。"
+        "hint": "聊完的轮次里，查到的资料和长引用只留开头这么多字，填 0 不折叠。同一个人接着追问时，上一轮先保持完整。"
       }
     }
   },
@@ -383,7 +393,7 @@
     "type": "bool",
     "default": false,
     "invisible": true,
-    "description": "允许按需联网"
+    "description": "开启联网预查"
   },
   "search_sources": {
     "type": "list",
@@ -443,13 +453,13 @@
     "type": "int",
     "default": 70,
     "invisible": true,
-    "description": "查看群聊频率"
+    "description": "观察频率"
   },
   "initiative": {
     "type": "int",
     "default": 60,
     "invisible": true,
-    "description": "主动参与意愿"
+    "description": "参与意愿"
   },
   "planner_mode": {
     "type": "string",
@@ -461,7 +471,7 @@
     "type": "string",
     "default": "",
     "invisible": true,
-    "description": "判断提供商 ID"
+    "description": "判断模型 ID"
   },
   "planner_hourly_limit": {
     "type": "int",
@@ -479,7 +489,7 @@
     "type": "string",
     "default": "",
     "invisible": true,
-    "description": "主动起草模型"
+    "description": "搭话模型"
   },
   "non_streaming_provider_id": {
     "type": "string",
@@ -491,7 +501,7 @@
     "type": "bool",
     "default": false,
     "invisible": true,
-    "description": "允许使用独立起草模型"
+    "description": "允许搭话和对话用不同模型"
   },
   "chime_cooldown_seconds": {
     "type": "int",
