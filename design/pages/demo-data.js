@@ -138,7 +138,7 @@
       decision_score: o.decision_score || 0, reply_score: o.reply_score || 0,
       preferred: o.preferred || "", note: o.note || "", approved: !!o.approved, revision: o.revision || 1,
       // 以下几项只在 detail 里返回
-      quote: o.quote || "", draft: o.draft || "", vision_model: o.vision_model || "", search: o.search || "",
+      previous_id: o.previous_id, quote: o.quote || "", draft: o.draft || "", vision_model: o.vision_model || "", search: o.search || "",
       prompt_version: o.prompt_version || PV, evidence: o.evidence || "", decision: decision,
       context: o.context || null,
       trace: o.trace || null
@@ -260,6 +260,7 @@
      三句「那我呢」：头一句是新来的人跟着问自己的梦，第二句是最早做梦的那位绕回来再问，第三句是在问别人，她没有接。
      谁接哪一段、隔了几条、是模型认的还是本地认的，和插件的规则（xiaohui/followup.py）对过，改时间或者改字以后要再对一遍 */
   rec(4051, 0, "17:40:13", "路过的鸽子", "那我呢", {
+    previous_id: 4046,
     reason: "判断模型认为没有接续上句",
     decision: { "动作": "followup", "接话关系": "新群友加入", "间隔消息": 4, "续聊依据": "模型复核" },
     decision_score: 5, note: "是在问阿橘有没有位子，不接是对的。", revision: 2,
@@ -268,6 +269,7 @@
   rec(4050, 0, "17:40:04", "阿橘", "满了，我、白给、七号、咸鱼，还有学长", { reason: "发言冷却" });
   rec(4049, 0, "17:39:54", "路过的鸽子", "周六那局还差人吗", { reason: "发言冷却" });
   rec(4048, 0, "17:39:47", "夜猫子七号", "那我呢", {
+    previous_id: 4044,
     kind: "followup", stage: "已发送", reason: "续聊", model: MAIN,
     reply: "你那个呀，是怕交不上卷，又怕掉分～",
     decision: { "动作": "followup", "接话关系": "原话题参与者", "间隔消息": 3, "续聊依据": "模型复核", "模型依据": "供应商返回", "预注入片段数": 0, "输入未缓存": 1460, "输入缓存": 5210, "输出": 24 },
@@ -276,6 +278,7 @@
   });
   rec(4047, 0, "17:39:36", "白给大师", "她还会解梦啊", { reason: "内容不足" });
   rec(4046, 0, "17:39:28", "不吃香菜", "我也要一碗，别放香菜", {
+    previous_id: 4045,
     kind: "followup", stage: "已发送", reason: "续聊", model: MAIN,
     reply: "你那碗不放香菜，我记着呢。",
     decision: { "动作": "followup", "接话关系": "新群友加入", "间隔消息": 0, "续聊依据": "模型复核", "模型依据": "供应商返回", "预注入片段数": 0, "输入未缓存": 1430, "输入缓存": 5210, "输出": 18 },
@@ -283,12 +286,14 @@
     trace: { planner: { ms: 600, tokens: 238, note: "接着聊" }, requests: { ms: 1300 }, send: { ms: 200 } }
   });
   rec(4045, 0, "17:39:12", "奶茶三分糖", "汤面可以，再加个蛋", {
+    previous_id: 4041,
     kind: "followup", stage: "已发送", reason: "续聊", model: MAIN,
     reply: "两个蛋，安排上～",
     decision: { "动作": "followup", "接话关系": "原话题参与者", "间隔消息": 3, "续聊依据": "模型复核", "模型依据": "供应商返回", "预注入片段数": 0, "输入未缓存": 1390, "输入缓存": 5210, "输出": 14 },
     trace: { planner: { ms: 500, tokens: 233, note: "接着聊" }, requests: { ms: 1200 }, send: { ms: 200 } }
   });
   rec(4044, 0, "17:38:58", "咸鱼翻身", "那我呢", {
+    previous_id: 4043,
     kind: "followup", stage: "已发送", reason: "续聊", model: MAIN,
     reply: "你也做梦啦？先讲讲梦见什么，我才好推。",
     decision: { "动作": "followup", "接话关系": "新群友加入", "间隔消息": 0, "续聊依据": "模型复核", "模型依据": "供应商返回", "预注入片段数": 0, "输入未缓存": 1370, "输入缓存": 5210, "输出": 26 },
@@ -296,6 +301,7 @@
     trace: { planner: { ms: 500, tokens: 219, note: "接着聊" }, requests: { ms: 1500 }, send: { ms: 200 } }
   });
   rec(4043, 0, "17:38:44", "夜猫子七号", "你怎么知道我做的梦", {
+    previous_id: 4040,
     kind: "followup", stage: "已发送", reason: "续聊", model: MAIN,
     reply: "你刚刚自己说的呀～我只是顺着往下猜。",
     decision: { "动作": "followup", "接话关系": "原话题参与者", "间隔消息": 2, "续聊依据": "本地关联", "模型依据": "供应商返回", "预注入片段数": 0, "输入未缓存": 1310, "输入缓存": 5210, "输出": 23 },
@@ -794,6 +800,8 @@
     var item = brief(r);
     ["quote", "draft", "vision_model", "search", "prompt_version", "evidence", "decision"].forEach(function (k) { item[k] = r[k]; });
     if (r.trace) item.trace = r.trace;
+    var before = r.previous_id && find(r.previous_id);
+    if (before) item.previous = { nickname: before.nickname, text: before.text, reply: before.reply };
     item.context = contextOf(r);
     return item;
   }

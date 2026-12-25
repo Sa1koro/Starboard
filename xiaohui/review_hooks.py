@@ -91,7 +91,8 @@ class Journal:
             d = event.get_extra("_xh_decision", None)
             action = getattr(d, "action", "")
             waiting = bool(getattr(d, "delay", 0))
-            follow = event.get_extra("_xh_previous", None) is not None
+            previous = event.get_extra("_xh_previous", None)
+            follow = previous is not None
             direct = action in ("direct", "hush_reply") or getattr(
                 event, "is_at_or_wake_command", False
             )
@@ -156,6 +157,8 @@ class Journal:
                 "decision": details,
                 "prompt_version": VERSION,
             }
+            if previous and previous.review_id:
+                state["previous_id"] = previous.review_id
             if has_image:
                 received = event.get_extra("_xh_received", None)
                 if received is not None:  # From the message to its caption.
@@ -323,7 +326,8 @@ class Journal:
             event, stage="已生成", draft=getattr(resp, "completion_text", "") or ""
         )
 
-    def sent(self, event, kind, text, streaming=False):
+    def sent(self, event, kind, text, streaming=False) -> int | None:
+        """Return the review id of the delivered message for a subsequent reply."""
         if not self.enabled:
             return
         row = event.get_extra(_KEY, None)
@@ -339,3 +343,4 @@ class Journal:
             trace=event.get_extra(_TRACE, None) or {},
         )
         self._persist(row)
+        return row.get("id")

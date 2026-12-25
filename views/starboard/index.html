@@ -3774,12 +3774,11 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
     return r.stage === "旁听" ? "skipped" : "views";    // 想过要接、最后没接的，挂「想接话」
   }
 
-  /* 续聊接的是谁的哪一段。后端记了三样：说话的人原来在不在那段对话里、和她上一句隔了几条、怎么认出来的。
-     接的具体是哪一句它没有记，这里也不去猜。早先的记录三样都没有，返回 null */
+  /* 只用后端选中的那一轮。早期记录可能只有接话关系，也可能连关系都没有。 */
   function threadOf(d) {
     var dec = d.decision || {}, rel = dec["接话关系"], gap = dec["间隔消息"], by = dec["续聊依据"];
     if (!rel) return null;
-    var fresh = rel === "新群友加入", far = gap == null ? "" : gap ? "，和她上一句隔了 " + gap + " 条别的消息" : "，紧接着她上一句";
+    var fresh = rel === "新群友加入", far = gap == null ? "" : gap ? "，和那句回复隔了 " + gap + " 条别的消息" : "，紧接着她上一句";
     if (d.kind === "silent") return { brief: (fresh ? "原来不在那段对话里的人说的" : "原来就在聊的人说的") + far, by: "" };   // 像是接话，最后没有接
     return {
       brief: (fresh ? "新加入的群友，接她和别人聊的那一段" : "原来就在跟她聊的人，接着那一段往下说") + far,
@@ -3801,6 +3800,10 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
     var basis = String(d.evidence || "").replace("\n【判断时的理解，供复盘】" + dec["话题理解"], "");   // 末尾这句和「话题理解」是同一句，只写一处
     var link = [fact("接话关系", dec["接话关系"]), dec["间隔消息"] != null && fact("间隔消息", dec["间隔消息"] ? dec["间隔消息"] + " 条（笑一声、应一声的不算）" : "没有，紧接着她上一句"),
                 fact("续聊依据", dec["续聊依据"])];
+    if (thread && d.previous) {
+      link.push(fact("上一轮 · " + d.previous.nickname, d.previous.text, true),
+                fact("小绘当时说", d.previous.reply, true));
+    }
     function fact(k, v, long) { return v === "" || v == null || v === false ? null : { k: k, v: String(v), long: !!long }; }
     function step(key, st, note, sum, facts) {
       var t = trace[key] || {};
@@ -4645,8 +4648,16 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
      记录上没有的那一项就不写 */
   function footnote(head, kids) { return el("span.sb-msg-note", null, [el("b", { text: head }), kids]); }
   function askedNotes(d) {                             // 群友那句底下
-    var thread = threadOf(d);
-    return thread ? footnote(d.kind === "silent" ? "像是接话" : "接着聊", thread.brief + "。" + thread.by) : null;
+    var thread = threadOf(d), previous = d.previous, silent = d.kind === "silent";
+    if (!thread) return null;
+    var notes = [footnote(silent ? "像是接话" : "接着聊", thread.brief + "。" + thread.by)];
+    if (previous && previous.reply) {
+      var line = previous.reply.replace(/\s+/g, " ");
+      var excerpt = Array.from(line);
+      if (excerpt.length > 80) line = excerpt.slice(0, 80).join("") + "…";
+      notes.push(footnote(silent ? "候选原话" : "接的原话", ["小绘对", who(previous.nickname), "说过「", say(line), "」"]));
+    }
+    return notes;
   }
   function reviewAnswer(d, live, steps) {              // 她那一句，或者没发出去的草稿
     var label = "小绘", body = d.reply, dec = d.decision || {}, trace = d.trace || {}, how = WROTE[dec["起草状态"]], from = FROM[dec["模型依据"]], used = [];

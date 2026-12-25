@@ -210,6 +210,9 @@ class ReviewStore:
                     ("evidence", 2400),
                 )
             }
+            # Reference the selected record so deletion and expiry also remove its quote.
+            if state.get("previous_id"):
+                details["previous_id"] = state["previous_id"]
             details["vision_model"] = scrub_name(state.get("vision_model"))
             details["prompt_version"] = scrub_name(state.get("prompt_version"), 96)
             details["trace"] = tidy(state.get("trace"))
@@ -346,6 +349,14 @@ class ReviewStore:
         if action == "detail":
             item = _row(row)
             item.update(json.loads(item.pop("detail")))
+            previous_id = item.pop("previous_id", None)
+            if previous_id:
+                previous = db.execute(
+                    "SELECT nickname,text,reply FROM activities WHERE room=? AND id=? AND reply!=''",
+                    (key, previous_id),
+                ).fetchone()
+                if previous:
+                    item["previous"] = dict(previous)
             cols = "SELECT id,at,nickname,text,reply FROM activities WHERE room=?"
             cursor = (key, row["at"], pk)
             before = db.execute(

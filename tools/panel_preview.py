@@ -330,14 +330,14 @@ class Evening:
             "_xh_review": intent == "review",
         }
 
-    def answered(self, age, who, text, reply, before=None):
+    def answered(self, age, who, text, reply, review_id, before=None):
         """Her line reached the group. The exchange stays open for whoever is in it."""
         self.windows = [w for w in self.windows if w is not before]
         left = before.remaining - 1 if before else TURNS
         if left:
             self.windows.append(ReplyWindow(
                 who, "", -age, left, reply.rstrip("。！…~～ ").endswith(("?", "？", "吗", "呢", "么", "嘛")),
-                topic(text) or topic(reply), reply=reply, question_text=text, turn=self.turn,
+                topic(text) or topic(reply), reply=reply, question_text=text, turn=self.turn, review_id=review_id,
                 members=(before.members | {before.sender} if before else frozenset()) | {who},
             ))
 
@@ -439,8 +439,8 @@ class Evening:
             mark(event, "recheck", **recheck)
         await self.journal.optional(event, text)
         self.ago(event, "_xh_ready", 0.24)
-        self.journal.sent(event, "chime", text)
-        self.answered(age, event.who, event.text, text)
+        review_id = self.journal.sent(event, "chime", text)
+        self.answered(age, event.who, event.text, text, review_id)
         self.plugin.reply_usage[HOME].update(input_other=930, input_cached=2130, output=len(text))
 
     async def called(
@@ -479,10 +479,10 @@ class Evening:
         self.ago(event, "_xh_asked", 1.2 + len(reply) / 40)
         await self.journal.response(event, answer)
         self.ago(event, "_xh_ready", 0.31)
-        self.journal.sent(event, "followup" if follow else "direct", reply)
+        review_id = self.journal.sent(event, "followup" if follow else "direct", reply)
         self.plugin.reply_usage[HOME].update(input_other=usage[0], input_cached=usage[1], output=usage[2])
         if action != "hush_reply":
-            self.answered(age, who, text, reply, event.extra.get("_xh_previous"))
+            self.answered(age, who, text, reply, review_id, event.extra.get("_xh_previous"))
 
     async def unsure(self, age, who, text):
         """It looked like a follow-up, so the planner was asked, and it was not one."""
