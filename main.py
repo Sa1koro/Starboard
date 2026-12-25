@@ -211,14 +211,17 @@ class XiaohuiCorePlugin(Star):
 
     @filter.command("酒馆", alias={"rp"}, priority=maxsize + 1)
     async def cmd_tavern(self, event: AstrMessageEvent) -> None:
-        """和星绘接戏。/酒馆 开始 场景、/rp 台词、/酒馆 重开、/酒馆 退出"""
+        """和星绘接戏。/酒馆 共演 场景、/酒馆 加入 角色名、/rp 台词、/酒馆 退出"""
         event.set_extra("_xh_extension", "library")
         if not self.tavern:
             event.stop_event()
             await event.send(event.plain_result("请安装打包后的 RP 版，以加载酒馆和禁书库。"))
             return
         parts = (event.message_str or "").strip().split(maxsplit=1)
-        await self.tavern.handle(event, parts[1] if len(parts) > 1 else "", command=True)
+        await self.tavern.command(
+            event, parts[1] if len(parts) > 1 else "",
+            _extract_quoted_text(event), getattr(_quoted(event), "id", None),
+        )
 
     @filter.event_message_type(
         filter.EventMessageType.GROUP_MESSAGE | getattr(filter.EventMessageType, "PRIVATE_MESSAGE", 0),

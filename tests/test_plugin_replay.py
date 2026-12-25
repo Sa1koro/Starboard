@@ -37,6 +37,12 @@ class Event:
     def get_group_id(self):
         return "room"
 
+    def get_platform_id(self):
+        return self.unified_msg_origin.partition(":")[0]
+
+    def is_admin(self):
+        return False
+
     def get_sender_id(self):
         return self.sender
 
@@ -322,6 +328,124 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(stale.is_stopped())
         self.assertEqual(self.app.memory.stats(u)["messages"], 1)
         self.assertEqual(self.ctx.llm_generate.await_count, 3)
+
+    async def test_ensemble_follows_players_across_sender_umos_and_resumes_solo(self):
+        self.app.cfg["tavern_provider_id"] = "local"
+        old = self.ev("rp 开始 私人雪山", sender="b", mid="solo", direct=True)
+        old.unified_msg_origin += ":b"
+        await self.app.cmd_tavern(old)
+        host = self.ev("酒馆 共演 星庇所屋顶，我端来热茶", sender="a", mid="tea", direct=True)
+        host.unified_msg_origin += ":a"
+        host.get_sender_name = lambda: "前辈"
+        await self.app.cmd_tavern(host)
+        self.assertTrue(host.sent[0].startswith("【酒馆】共演 #"))
+        quote = self.comp.Reply(id="answer", sender_id="bot", message_str=host.sent[0])
+        join = self.ev("我推门进来", quote, sender="b", mid="door", direct=True)
+        join.unified_msg_origin = old.unified_msg_origin
+        join.get_sender_name = lambda: "前辈"
+        await self.receive(join)
+        args = self.ctx.llm_generate.await_args.kwargs
+        self.assertIn("玩家1（前辈）：星庇所屋顶", str(args["contexts"]))
+        self.assertIn("玩家2（前辈）：我推门进来", args["prompt"])
+        self.assertNotIn("私人雪山", str(args))
+        self.assertIn("多人共演", args["system_prompt"])
+        self.assertTrue(join.block and join.stopped)
+
+        alias = self.ev("酒馆 加入 心夏", sender="c", mid="alias", direct=True)
+        await self.app.cmd_tavern(alias)
+        self.assertIn("心夏", alias.sent[0])
+        by_id = self.ev("晚上好", self.comp.Reply(id="door", sender_id="b"), sender="c", mid="reply")
+        await self.receive(by_id)
+        args = self.ctx.llm_generate.await_args.kwargs
+        self.assertIn("玩家3（心夏）：晚上好", args["prompt"])
+        self.assertIn("我推门进来", str(args["contexts"]))
+        self.assertEqual(len(args["contexts"]), 4)
+        self.assertFalse(self.app.social.rooms)
+        self.assertFalse(any(self.app.memory.stats(join.unified_msg_origin).values()))
+        other = self.ev("rp 另一间房", sender="d", mid="outside", direct=True)
+        other.get_group_id = lambda: "different"
+        other.unified_msg_origin = "demo:GroupMessage:different"
+        await self.app.cmd_tavern(other)
+        self.assertFalse(self.ctx.llm_generate.await_args.kwargs["contexts"])
+
+        leave = self.ev("rp 退出", sender="b", mid="bye")
+        leave.unified_msg_origin = old.unified_msg_origin
+        await self.app.cmd_tavern(leave)
+        back = self.ev("rp 继续旅行", sender="b", mid="resume")
+        back.unified_msg_origin = old.unified_msg_origin
+        await self.app.cmd_tavern(back)
+        args = self.ctx.llm_generate.await_args.kwargs
+        self.assertIn("私人雪山", str(args["contexts"]))
+        self.assertNotIn("热茶", str(args))
+        await self.receive(self.ev("普通聊天", mid="ordinary"))
+        self.assertTrue(self.app.social.rooms)
+
+    async def test_ensemble_host_transfer_restart_and_old_quotes(self):
+        self.app.cfg["tavern_provider_id"] = "local"
+        opening = self.ev("酒馆 共演 海边", sender="a", mid="begin")
+        await self.app.cmd_tavern(opening)
+        await self.app.cmd_tavern(self.ev("rp 我递给你贝壳", sender="b", mid="shell"))
+        self.assertIn("海边", str(self.ctx.llm_generate.await_args.kwargs["contexts"]))
+        for action in ("结束", "重开 雪地", "共演 其他"):
+            denied = self.ev("rp " + action, sender="b")
+            await self.app.cmd_tavern(denied)
+            self.assertTrue(denied.sent)
+        self.assertEqual(self.ctx.llm_generate.await_count, 2)
+        transfer = self.ev("rp 退出", sender="a")
+        await self.app.cmd_tavern(transfer)
+        self.assertIn("主持是玩家2", transfer.sent[0])
+        await self.app.cmd_tavern(self.ev("rp 重开 雪地", sender="b"))
+        self.assertFalse(self.ctx.llm_generate.await_args.kwargs["contexts"])
+        for quote in (
+            self.comp.Reply(id="old", sender_id="bot", message_str=opening.sent[0]),
+            self.comp.Reply(id="shell", sender_id="b"),
+        ):
+            stale = self.ev("之前的场景", quote, sender="c")
+            await self.receive(stale)
+            self.assertTrue(stale.stopped)
+            self.assertIn("已结束", stale.sent[0])
+        self.assertEqual(self.ctx.llm_generate.await_count, 3)
+        admin = self.ev("酒馆 结束", sender="admin")
+        admin.is_admin = lambda: True
+        await self.app.cmd_tavern(admin)
+        self.assertFalse(self.app.tavern.scenes)
+
+    async def test_ensemble_serializes_turns_and_cancels_waiters_on_end(self):
+        self.app.cfg["tavern_provider_id"] = "local"
+        started, release = asyncio.Event(), asyncio.Event()
+        calls = []
+
+        async def reply(**args):
+            calls.append(args)
+            if len(calls) in (1, 3):
+                started.set()
+                await release.wait()
+            return NS(completion_text=f"第{len(calls)}句")
+
+        self.ctx.llm_generate.side_effect = reply
+        host = self.ev("rp 共演 屋顶", sender="a", mid="roof")
+        guest = self.ev("rp 我来了", sender="b", mid="door")
+        first = asyncio.create_task(self.app.cmd_tavern(host))
+        await asyncio.wait_for(started.wait(), 2)
+        second = asyncio.create_task(self.app.cmd_tavern(guest))
+        await asyncio.sleep(0)
+        self.assertEqual(len(calls), 1)
+        release.set()
+        await asyncio.wait_for(asyncio.gather(first, second), 2)
+        self.assertIn("第1句", str(calls[1]["contexts"]))
+        self.assertIn("第2句", guest.sent[0])
+        release.clear()
+        started.clear()
+        current = self.ev("rp 继续", sender="b")
+        waiting = self.ev("rp 等一下", sender="c")
+        third = asyncio.create_task(self.app.cmd_tavern(current))
+        await asyncio.wait_for(started.wait(), 2)
+        fourth = asyncio.create_task(self.app.cmd_tavern(waiting))
+        await asyncio.sleep(0)
+        await self.app.cmd_tavern(self.ev("rp 结束", sender="a"))
+        await asyncio.wait_for(asyncio.gather(third, fourth), 2)
+        self.assertEqual(len(calls), 3)
+        self.assertFalse(current.sent or waiting.sent or self.app.tavern.scenes)
 
     async def test_tavern_private_session_limits_history_and_passes_other_commands(self):
         def private(text):

@@ -7,7 +7,7 @@
 **住在《卡拉彼丘》玩家群里的星绘。**<br>
 闲聊只说一两句，问到卡丘先翻设定库，正经问题认真答。没人叫她的时候，多半只是听着。
 
-**RP 特别版** · 插件 ID `astrbot_plugin_xiaohui_core` · 当前版本 **v0.6.0** · 支持 AstrBot 4.29.4 和 4.30.x · [AGPL-3.0-or-later](LICENSE)
+**RP 特别版** · 插件 ID `astrbot_plugin_xiaohui_core` · 当前版本 **v0.6.1** · 支持 AstrBot 4.29.4 和 4.30.x · [AGPL-3.0-or-later](LICENSE)
 
 [装进你的群](#装进你的群) · [安装与使用](docs/usage.md) · [术语表](docs/glossary.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) · [全部文档](#文档)
 
@@ -94,7 +94,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 不想开后台，在群里发 `/xh_status`（或者 `/星空板`）也行。回的是一份纯文本读数，叫「星绘弦序列」，手机上一屏看完：
 
 ```text
-✦ 星绘弦序列 · v0.6.0
+✦ 星绘弦序列 · v0.6.1
 弦序列稳定，运行 13 小时 0 分
 
 【本次观测】
@@ -128,7 +128,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 
 需要 AstrBot 4.29.4 或更高版本、一个接好的消息平台，和你自己的聊天模型。建议先在人少的测试群里跑通。
 
-1. **打包。** 在仓库根目录运行 `python tools/package_plugin.py`，生成 `dist/astrbot_plugin_xiaohui_core-v0.6.0-rp.zip`。只用 Python 标准库，设定库已经在包里。
+1. **打包。** 在仓库根目录运行 `python tools/package_plugin.py`，生成 `dist/astrbot_plugin_xiaohui_core-v0.6.1-rp.zip`。只用 Python 标准库，设定库已经在包里。
 2. **上传。** 在 AstrBot 插件管理里上传这个 ZIP。从旧版本升级时插件 ID 不变，升级前先备份运行数据目录和配置。
 3. **导入人格。** 打开 [persona.json](persona.json)，在 AstrBot 人格管理里新建或更新星绘人格，`begin_dialogs` 保持为空，再给目标群选好人格和聊天模型。
 4. **验收。** 在群里发 `/xh_status`，确认「卡丘设定」一行是 `2,307 条`。再各试一句闲聊、一句卡丘技能问题和一句技术提问，然后再发一次 `/xh_status`，看「模式」一栏三个计数的变化。
@@ -142,7 +142,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 | `/xh_status`、`/星空板` | 看本群的星绘弦序列。后面加「详细」看完整读数 |
 | `/xh_mode 闲聊`、`卡丘`、`认真`、`自动` | 管理员临时锁定一种模式，或者恢复自动 |
 | `/xh_digest` | 看本群最近的话题摘要和群友印象 |
-| `/酒馆`、`/rp` | 和星绘轮流写一场戏。可接入[本地同人小说库](docs/usage.md#酒馆-rp-和魔法禁书目录)，剧情单独记忆 |
+| `/酒馆`、`/rp` | `/酒馆 共演 场景` 邀请群友一起接戏，`/酒馆 开始 场景` 单人开场。可接入[本地同人小说库](docs/usage.md#酒馆-rp-和魔法禁书目录) |
 
 其余的配置、升级和排错，都在[安装与使用](docs/usage.md)里。
 
