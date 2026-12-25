@@ -27,6 +27,7 @@ FILES = (
     "xiaohui/__init__.py",
     "xiaohui/attention.py",
     "xiaohui/capabilities.py",
+    "xiaohui/chime.py",
     "xiaohui/compat.py",
     "xiaohui/followup.py",
     "xiaohui/lore_db.py",
@@ -108,7 +109,7 @@ def build(output: Path, root: Path = ROOT) -> Path:
         with zipfile.ZipFile(archive, "w") as z:
             for name in FILES:
                 data = (root / name).read_bytes()
-                if name != DATABASE:
+                if name not in (DATABASE, "logo.png"):
                     data = data.replace(b"\r\n", b"\n")
                 # Stable file order, timestamps and permissions across developer machines.
                 info = zipfile.ZipInfo(f"{PLUGIN_ID}/{name}")

@@ -1,5 +1,6 @@
 """Replay the installed ZIP through AstrBot's group handlers, without network I/O."""
 
+import asyncio
 import importlib
 import json
 import re
@@ -8,6 +9,7 @@ import tempfile
 import time
 import unittest
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 from types import ModuleType
 from types import SimpleNamespace as NS
@@ -270,9 +272,33 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         )
         self.assertNotIn("屋顶观星", guidance(req))
 
-    async def test_draft_is_not_delivery_and_binding_is_explicit(self):
-        from dataclasses import replace
+    async def test_non_streaming_is_scoped_to_the_selected_group_provider(self):
+        self.app.cfg["non_streaming_provider_id"] = "chat"
+        direct = self.ev("今天想吃什么", direct=True)
+        await self.direct(direct, "想一起吃个冰淇淋吗？")
+        self.assertIs(direct.get_extra("enable_streaming"), False)
+        follow = self.ev("要", mid="continue")
+        await self.receive(follow)
+        self.assertIs(follow.get_extra("enable_streaming"), False)
+        self.assertEqual(len([r async for r in self.app.maybe_join(follow)]), 1)
+        other = self.ev("换个模型", mid="other", direct=True)
+        other.set_extra("selected_provider", "other")
+        other.set_extra("enable_streaming", True)
+        await self.receive(other)
+        self.assertIs(other.get_extra("enable_streaming"), True)
 
+    async def test_non_streaming_draft_skips_incompatible_stream(self):
+        self.app.cfg.update(allow_independent_chime=True, non_streaming_provider_id="draft")
+        self.ctx.get_provider_by_id = Mock(side_effect=AssertionError("stream opened"))
+        event = self.ev("这张风景图在哪里拍的", mid="photo")
+        await self.receive(event)
+        event.set_extra("_xh_decision", replace(event.get_extra("_xh_decision"), delay=0.001))
+        replies = [r async for r in self.app.maybe_join(event)]
+        self.assertEqual(replies, ["那望远镜今晚归谁保管呀？"])
+        self.ctx.llm_generate.assert_awaited_once()
+        self.ctx.get_provider_by_id.assert_not_called()
+
+    async def test_draft_is_not_delivery_and_binding_is_explicit(self):
         e = self.ev("这个片子怎么拍的", mid="share")
         await self.receive(e)
         e.set_extra("_xh_decision", replace(e.get_extra("_xh_decision"), delay=0.001))
@@ -290,6 +316,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         data = await self.app.get_observatory()
         self.assertEqual(data["groups"][0]["counts"]["requests"], 1)
         self.assertEqual(data["groups"][0]["counts"]["posted"], 0)
+        self.assertFalse(self.app.social.windows)
         e.result = NS(
             chain=[self.comp.Plain(text=result[0])], is_llm_result=lambda: False
         )
@@ -298,10 +325,53 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(snapshot["groups"][0]["counts"]["posted"], 1)
         self.assertNotIn("风景图", str(snapshot))
         self.assertNotIn(e.unified_msg_origin, str(snapshot))
-        self.assertFalse(self.app.social.windows)
+        self.assertEqual(self.app.social.windows[e.unified_msg_origin].sender, "one")
+        # The draft used the last hourly slot. A reply to it is still a normal turn.
+        self.app.social.hourly = 1
+        follow = self.ev("要", mid="answer")
+        await self.receive(follow)
+        requests = [a async for a in self.app.maybe_join(follow)]
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0].conversation.cid, "dialogue")
+        await self.app.on_llm_request(follow, requests[0])
+        self.assertTrue(any(
+            p.get("_no_save") and result[0] in p.get("text", "")
+            for p in requests[0].extra_user_content_parts
+        ))
+        self.ctx.llm_generate.assert_awaited_once()
+
+    async def test_ambiguous_short_choice_is_reviewed_with_the_actual_question(self):
+        self.app.social.planner.mode = "llm"
+        self.app.social.planner.provider = "tiny"
+        await self.direct(self.ev("帮我挑个冰淇淋", direct=True), "想吃哪种口味？")
+        self.ctx.llm_generate.return_value = NS(completion_text="continue")
+        event = self.ev("巧克力的", mid="choice")
+        await self.receive(event)
+        self.assertEqual(len([a async for a in self.app.maybe_join(event)]), 1)
+        prompt = self.ctx.llm_generate.await_args.kwargs["prompt"]
+        self.assertIn("想吃哪种口味", prompt)
+        self.assertIn("巧克力的", prompt)
+        self.assertFalse(self.app.social.rooms[event.unified_msg_origin].attempts)
+
+    async def test_first_greeting_opens_a_real_conversation_only_on_reply(self):
+        manager = self.ctx.conversation_manager
+        manager.get_curr_conversation_id.side_effect = [None, None, "dialogue"]
+        manager.new_conversation = AsyncMock(return_value="dialogue")
+        greeting = self.ev("小绘在吗", mid="hello")
+        await self.receive(greeting)
+        texts = [text async for text in self.app.maybe_join(greeting)]
+        greeting.result = NS(
+            chain=[self.comp.Plain(text=texts[0])], is_llm_result=lambda: False
+        )
+        await self.app.remember_speech(greeting)
+        manager.new_conversation.assert_not_awaited()
+        event = self.ev("那你呢", mid="new")
+        await self.receive(event)
+        requests = [req async for req in self.app.maybe_join(event)]
+        self.assertEqual(requests[0].conversation.cid, "dialogue")
+        manager.new_conversation.assert_awaited_once_with(event.unified_msg_origin)
 
     async def test_review_tracks_drafts_delivery_and_isolates_private_data(self):
-        from dataclasses import replace
         await self.app.terminate()
         self.cfg.update(enable_review=True, review_groups=['room'], reviewers=['owner'],allow_independent_chime=True)
         self.app = type(self.app)(self.ctx,self.cfg)
@@ -351,8 +421,6 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await self.app.review_api())['ok'])
 
     async def test_review_keeps_time_and_tokens_of_each_step(self):
-        from dataclasses import replace
-
         await self.app.terminate()
         self.cfg.update(
             enable_review=True, review_groups=["room"], reviewers=["owner"],
@@ -417,9 +485,131 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(item["trace"]), {"requests", "send"})
         self.assertEqual(item["trace"]["requests"]["tokens"], 5140)
 
-    async def test_planner_superseded_and_late_image(self):
-        from dataclasses import replace
+    async def test_interrupted_stream_keeps_only_visible_draft_in_review(self):
+        await self.app.terminate()
+        self.cfg.update(
+            enable_review=True, review_groups=["room"], reviewers=["owner"],
+            allow_independent_chime=True,
+        )
+        self.app = type(self.app)(self.ctx, self.cfg)
+        self.addAsyncCleanup(self.app.terminate)
+        store = self.app.journal.store
+        blocked = asyncio.Event()
+        stopped = asyncio.Event()
 
+        async def stream(**kw):
+            self.assertFalse(kw["persist"])
+            try:
+                yield NS(is_chunk=True, completion_text="", reasoning_content="private")
+                yield NS(is_chunk=True, completion_text="<thi")
+                yield NS(is_chunk=True, completion_text="nk>hidden</think>先看下")
+                yield NS(is_chunk=True, completion_text="末班车", usage=NS(input_other=50, output=4))
+                blocked.set()
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+        self.ctx.get_provider_by_id = Mock(return_value=NS(text_chat_stream=stream))
+        e = self.ev("想去看海，怎么走？", mid="sea")
+        await self.receive(e)
+        e.set_extra("_xh_decision", replace(e.get_extra("_xh_decision"), delay=0.001))
+
+        async def join():
+            return [v async for v in self.app.maybe_join(e)]
+
+        drafting = asyncio.create_task(join())
+        await asyncio.wait_for(blocked.wait(), 2)
+        await self.app.read_room(self.ev("坐地铁到东门吧", sender="two"))
+        self.assertEqual(await asyncio.wait_for(drafting, 2), [])
+        self.assertTrue(stopped.is_set())
+        self.ctx.get_provider_by_id.assert_called_once_with("draft")
+        self.ctx.llm_generate.assert_not_called()
+        self.assertEqual(len(self.app.social.rooms[e.unified_msg_origin].attempts), 1)
+        group = store.handle("owner", {"action": "groups"})["groups"][0]["id"]
+        row = store.handle("owner", {"action": "list", "group": group})["items"][0]
+        item = store.handle("owner", {"action": "detail", "group": group, "id": row["id"]})["item"]
+        self.assertEqual((item["kind"], item["stage"], item["reply"]), ("silent", "已撤销", ""))
+        self.assertEqual(item["draft"], "先看下末班车")
+        self.assertEqual(item["decision"]["起草状态"], "部分草稿")
+        self.assertEqual(item["trace"]["requests"]["tokens"], 54)
+        self.assertNotIn("private", str(item))
+        self.assertNotIn("hidden", str(item))
+        self.assertNotIn("先看下末班车", str(await self.app.get_observatory()))
+
+    async def test_interrupt_cancels_blocked_non_streaming_provider(self):
+        self.app.cfg["allow_independent_chime"] = True
+        started = asyncio.Event()
+        stopped = asyncio.Event()
+
+        async def generate(**kw):
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+        self.ctx.llm_generate.side_effect = generate
+        e = self.ev("这张风景图在哪里拍的")
+        await self.receive(e)
+        e.set_extra("_xh_decision", replace(e.get_extra("_xh_decision"), delay=0.001))
+
+        async def reply():
+            return [v async for v in self.app.maybe_join(e)]
+
+        task = asyncio.create_task(reply())
+        await asyncio.wait_for(started.wait(), 2)
+        await self.app.read_room(self.ev("小绘先别说话", direct=True))
+        self.assertFalse(await asyncio.wait_for(task, 2))
+        self.assertTrue(stopped.is_set())
+        self.assertFalse(e.get_extra("_xh_review_draft"))
+        self.assertFalse(self.app.social.pending)
+        self.ctx.llm_generate.assert_awaited_once()
+
+    async def test_unhurried_share_can_finish_over_an_aside(self):
+        self.app.cfg["allow_independent_chime"] = True
+        e = self.ev("快看今晚流星雨的延时摄影，比预报还密")
+        await self.receive(e)
+        decision = e.get_extra("_xh_decision")
+        self.assertFalse(decision.busy)
+        e.set_extra("_xh_decision", replace(decision, delay=0.001))
+
+        async def stream(**kw):
+            yield NS(is_chunk=True, completion_text="拍到")
+            await self.app.read_room(self.ev("今晚的月亮我也拍了", sender="two"))
+            yield NS(is_chunk=True, completion_text="了几颗呀？")
+            yield NS(is_chunk=False, completion_text="拍到了几颗呀？", usage=NS(output=6))
+
+        self.ctx.get_provider_by_id = Mock(return_value=NS(text_chat_stream=stream))
+        self.assertEqual([v async for v in self.app.maybe_join(e)], ["拍到了几颗呀？"])
+        self.assertEqual(e.get_extra("_xh_review_draft"), "拍到了几颗呀？")
+        self.ctx.llm_generate.assert_not_called()
+        self.assertFalse(self.app.social.pending)
+
+    async def test_interrupt_after_final_text_during_review_prevents_post(self):
+        async def unsupported(**kw):
+            raise NotImplementedError
+            yield
+
+        self.ctx.get_provider_by_id = Mock(return_value=NS(text_chat_stream=unsupported))
+        self.app.cfg["allow_independent_chime"] = True
+        e = self.ev("这张风景图在哪里拍的")
+        await self.receive(e)
+        e.set_extra("_xh_decision", replace(e.get_extra("_xh_decision"), delay=0.001))
+        reviewed = []
+
+        async def review(event, text):
+            reviewed.append(text)
+            if text:
+                await self.app.read_room(self.ev("小绘，先别说话", direct=True))
+
+        self.app.journal.optional = review
+        self.assertFalse([v async for v in self.app.maybe_join(e)])
+        self.ctx.llm_generate.assert_awaited_once()
+        self.assertEqual(reviewed, [self.ctx.llm_generate.return_value.completion_text, ""])
+        self.assertEqual(e.get_extra("_xh_review_draft"), reviewed[0])
+        self.assertFalse(self.app.social.pending)
+
+    async def test_planner_superseded_and_late_image(self):
         self.app.social.planner.mode = "llm"
         self.app.social.planner.provider = "tiny"
         self.app.cfg["allow_independent_chime"] = True
@@ -445,8 +635,6 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_busy_aside_and_sender_supplement(self):
-        from dataclasses import replace
-
         self.app.cfg["allow_independent_chime"] = True
         for i in range(5):
             await self.app.read_room(self.ev("哈哈哈", sender=str(i)))
@@ -470,8 +658,6 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.app.social.pending)
 
     async def test_wait_and_echo_do_not_send(self):
-        from dataclasses import replace
-
         self.app.cfg["allow_independent_chime"] = True
         e = self.ev("新赛季这个模式怎么拿到资格")
         await self.receive(e)

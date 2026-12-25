@@ -13,13 +13,17 @@ from astrbot.api import logger
 
 from .attention import contains, is_echo, question, semantic_text
 from .capabilities import shared_content
+from .chime import PendingChime
 from .compat import session_allows
 from .followup import ReplyWindow, is_praise
 from .observatory import PLUGIN, Observatory
 from .planner import ANGLES, Planner, bounded_rate, conversation_hint
 from .router import sanitize_casual_reply
 from .social import (
+    CHANGE,
+    HUSH,
     LAUGH,
+    WRAP,
     Decision,
     Room,
     accept_chime,
@@ -27,7 +31,7 @@ from .social import (
     compact,
     topic,
 )
-from .trace import blame, cost, elapsed, mark
+from .trace import blame, elapsed, mark
 
 
 def _judged(event, verdict, note=""):
@@ -51,8 +55,7 @@ class Participation:
         self.glossary = glossary
         self.planner = Planner(context, cfg, self.metrics)
         self.rooms: dict[str, Room] = {}
-        self.pending: dict[str, asyncio.Event] = {}
-        self.busy_draft: dict[str, tuple[asyncio.Event, str, float, int]] = {}
+        self.pending: dict[str, PendingChime] = {}
         self.windows: dict[str, ReplyWindow] = {}
         self.inflight: dict[str, tuple[str, str, float]] = {}
         self.cooldown = max(60, int(cfg.get("chime_cooldown_seconds", 720)))
@@ -60,7 +63,7 @@ class Participation:
         self.view_rate = bounded_rate(cfg.get("observation_rate", 70))
         self.initiative = bounded_rate(cfg.get("initiative", 60))
         self.window_seconds = min(180, max(0, int(cfg.get("followup_seconds", 90))))
-        self.window_turns = min(3, max(0, int(cfg.get("followup_turns", 2))))
+        self.window_turns = min(5, max(0, int(cfg.get("followup_turns", 2))))
         self.closed = False
 
     def enabled(self, event):
@@ -81,8 +84,8 @@ class Participation:
 
     def cancel(self, umo, reason="superseded"):
         gate = self.pending.pop(umo, None)
-        self.busy_draft.pop(umo, None)
         if gate and not gate.is_set():
+            gate.reason = reason
             gate.set()
             self.metrics.record(umo, "cancelled", reason)
 
@@ -91,7 +94,7 @@ class Participation:
         self.windows.clear()
         self.inflight.clear()
         for key in list(self.pending):
-            self.cancel(key)
+            self.cancel(key, "stopped")
 
     def _store(self, event, d):
         umo = event.unified_msg_origin
@@ -109,7 +112,7 @@ class Participation:
             self.metrics.record(umo, "repeat", "duplicate")
         elif d.delay:
             self.metrics.record(umo, "views", d.action)
-            gate = asyncio.Event()
+            gate = PendingChime()
             self.pending[umo] = gate
             event.set_extra("_xh_gate", gate)
         elif d.reason:
@@ -121,7 +124,7 @@ class Participation:
         if event.get_extra("_xh_generation", None) is not None:
             return  # The same event may pass through the hook twice.
         if not self.enabled(event):
-            self.cancel(umo)
+            self.cancel(umo, "not_allowed")
             self.windows.pop(umo, None)
             return
         sender = str(event.get_sender_id() or "")
@@ -166,39 +169,31 @@ class Participation:
             and prev_line.visible
             and not (other or direct or media)
         )
-        noise = not (direct or other or media) and bool(LAUGH.fullmatch(compact(text)))
-        # A short aside already being drafted in a lively chat need not lose
-        # its place to every interjection. Interrupt immediately for directed
-        # turns, topic changes, or real answers to outstanding questions.
-        active = self.busy_draft.get(umo)
-        if active and not (
-            direct or other or media or noise or supplement or text.startswith("/")
+        plain = compact(text)
+        noise = not (direct or other or media) and bool(LAUGH.fullmatch(plain))
+        # A short comment on the same topic can coexist with an ongoing draft.
+        # While waiting, keep merging the speaker's supplements as before.
+        gate = self.pending.get(umo)
+        if (
+            gate
+            and gate.subject
+            and gate.asides_left
+            and now < gate.until
+            and not (direct or other or media or noise)
+            and len(text) < 60
+            and topic(text) == gate.subject
+            and not text.startswith(("/", *CHANGE))
+            and not event.get_extra("handlers_parsed_params", {})
+            and not contains(plain, ("小绘", "星绘", "机器人", "别说", "别回"))
+            and not HUSH.search(plain)
+            and not WRAP.search(plain)
+            and not question(text)
         ):
-            gate, subject, until, left = active
-            if (
-                subject
-                and topic(text) == subject
-                and left > 0
-                and now < until
-                and not event.get_extra("handlers_parsed_params", {})
-                and not contains(
-                    compact(text), ("小绘", "星绘", "机器人", "闭嘴", "别说", "别回")
-                )
-                and not question(text)
-                and len(text) < 60
-            ):
-                self.busy_draft[umo] = (gate, subject, until, left - 1)
-                self.metrics.record(umo, "observed")
-                room.observe(
-                    text,
-                    sender,
-                    now,
-                    mid=mid,
-                    cooldown=self.cooldown,
-                    hourly=self.hourly,
-                    view_rate=0,
-                )
-                return
+            gate.asides_left -= 1
+            event.set_extra("_xh_generation", room.generation)
+            self.metrics.record(umo, "observed")
+            room.observe(text, sender, now, mid=mid, view_rate=0)
+            return
         if not noise:
             self.cancel(umo, "pause" if supplement else "superseded")
             room.generation += 1
@@ -295,6 +290,24 @@ class Participation:
             event.set_extra("_xh_review", intent == "review")
         self._store(event, d)
 
+    async def prepare_reply(self, event):
+        """The AstrBot runner reads enable_streaming before on_llm_request."""
+        target = self.cfg.get("non_streaming_provider_id")
+        decision = event.get_extra("_xh_decision", None)
+        if not target or not decision or decision.action not in ("direct", "followup", "hush_reply"):
+            return
+        provider = event.get_extra("selected_provider", None)
+        if not provider:
+            try:
+                provider = await self.context.get_current_chat_provider_id(
+                    umo=event.unified_msg_origin
+                )
+            except Exception as exc:  # noqa: BLE001 - leave selection to the host.
+                logger.warning(f"[XiaohuiCore] Provider lookup failed: {type(exc).__name__}")
+                return
+        if provider == target:
+            event.set_extra("enable_streaming", False)
+
     def observe_image(self, event, caption):
         pending = event.get_extra("_xh_image_candidate", None)
         if not pending or not self.enabled(event):
@@ -337,15 +350,15 @@ class Participation:
             and await session_allows(self.context, event, PLUGIN)
         )
 
-    def delivered(self, event, text):
-        """Only a delivered direct reply opens a window, never a background draft."""
+    def delivered(self, event, text, *, chime=False):
+        """Only the send callback can open a window for the original speaker."""
         umo = event.unified_msg_origin
         self.sent(umo, text)
         self.windows.pop(umo, None)
         d = event.get_extra("_xh_decision", None)
         if (
             not d
-            or d.action not in ("direct", "followup", "summon")
+            or not (chime or d.action in ("direct", "followup", "summon"))
             or not self.enabled(event)
         ):
             return
@@ -363,65 +376,79 @@ class Participation:
         if left <= 0:
             return
         cid = event.get_extra("_xh_dialog_cid", "")
-        if not cid and d.action != "summon":
+        if cid is None or (not cid and d.action != "summon" and not chime):
             return
         self.windows[umo] = ReplyWindow(
             str(event.get_sender_id()),
             cid,
             now,
             left,
-            bool(re.search(r"[?？][。！…~～\s]*$", text)),
+            bool(re.search(r"[?？吗呢么嘛][。！…~～\s]*$", text)),
             topic(event.message_str or "") or topic(text),
+            chime=text[:240] if chime or d.action == "summon" else "",
         )
 
     async def request_followup(self, event):
         """Follow-ups are ordinary turns on the current session, not ambient generations."""
         prev = event.get_extra("_xh_previous", None)
-        if not prev or not await self.allowed(event):
+        if not prev:
             return None
         umo = event.unified_msg_origin
+
+        def skip(reason):
+            event.set_extra("_xh_followup_skip", reason)
+            self.metrics.record(umo, "skipped", reason)
+
+        if not await self.allowed(event):
+            return skip("not_allowed")
         if not event.message_str or str(event.get_sender_id()) != prev.sender:
-            return None
+            return skip("other")
         if (
             self.context.get_config(umo=umo)
             .get("provider_settings", {})
             .get("wake_prefix")
         ):
-            return None
+            return skip("wake_prefix")
         try:
             if not await self.context.get_current_chat_provider_id(umo=umo):
-                return None
+                return skip("no_chat")
         except Exception:  # noqa: BLE001 - provider lookup errors close this turn.
-            self.metrics.record(umo, "skipped", "no_provider")
-            return None
+            return skip("no_chat")
         room = self.rooms[umo]
+        manager = self.context.conversation_manager
+        cid = await manager.get_curr_conversation_id(umo)
+        if (cid or "") != prev.cid:
+            return skip("no_context")
         if event.get_extra("_xh_review", False):
-            subject = topic(event.message_str)
             if (
                 room.last_bot > prev.opened
-                or (subject and prev.subject and subject != prev.subject)
                 or time.monotonic() - prev.opened > self.window_seconds
                 or event.get_extra("_xh_generation") != room.generation
             ):
-                self.metrics.record(umo, "skipped", "stale")
-                return None
+                return skip("stale")
             last = room.recent_replies[-1] if room.recent_replies else ""
             state = f"小绘上句：{last}\n原发言者接着说：{event.message_str[:160]}"
             verdict = await self.planner.choose(
                 umo, state, followup=True, default="pass"
             )
-            _judged(event, verdict)
+            _judged(event, verdict, "接着聊" if verdict.action == "continue" else "")
             if verdict.action != "continue":
-                self.metrics.record(umo, "skipped", verdict.reason or "pass")
-                return None
-        manager = self.context.conversation_manager
-        cid = await manager.get_curr_conversation_id(umo)
-        if not cid or prev.cid and cid != prev.cid:
-            self.metrics.record(umo, "skipped", "no_context")
-            return None
+                return skip(verdict.reason or "followup_pass")
+            if (cid or "") != (await manager.get_curr_conversation_id(umo) or ""):
+                return skip("no_context")
+        if not cid:
+            # An explicit, unbound AstrBot request skips both persona and history.
+            # Create the first conversation only once the user actually replies.
+            if not prev.chime or not await self.allowed(event):
+                return skip("not_allowed")
+            if event.get_extra("_xh_generation") != room.generation:
+                return skip("stale")
+            cid = await manager.new_conversation(umo)
         conversation = await manager.get_conversation(umo, cid)
-        if not conversation or not await self.allowed(event):
-            return None
+        if not conversation or cid != await manager.get_curr_conversation_id(umo):
+            return skip("no_context")
+        if not await self.allowed(event):
+            return skip("not_allowed")
         now = time.monotonic()
         if (
             self.closed
@@ -430,8 +457,7 @@ class Participation:
             or room.last_bot > prev.opened
             or event.get_extra("_xh_generation") != room.generation
         ):
-            self.metrics.record(umo, "skipped", "stale")
-            return None
+            return skip("stale")
         room.counters["continued"] += 1
         fingerprint = semantic_text(
             " ".join(c.text for c in event.get_messages() if isinstance(c, Comp.Plain))
@@ -463,7 +489,35 @@ class Participation:
             or time.monotonic() >= (room.praise_until if praise else room.theme_until),
         )
 
-    async def reply(self, event):
+    async def reply(self, event, *, review=None):
+        """Keep the veto live through the last asynchronous step before sending."""
+        gate = event.get_extra("_xh_gate", None)
+        umo = event.unified_msg_origin
+        try:
+            text = await self._reply(event, gate)
+            if text and self.window_seconds and self.window_turns:
+                # A side comment doesn't go through on_llm_request. Pin it to
+                # the selected conversation before it can leave the plugin.
+                manager = getattr(self.context, "conversation_manager", None)
+                if manager:
+                    try:
+                        cid = await manager.get_curr_conversation_id(umo)
+                        event.set_extra("_xh_dialog_cid", cid or "")
+                    except Exception:  # noqa: BLE001 - a lookup failure disables the follow-up.
+                        event.set_extra("_xh_dialog_cid", None)
+                if gate and gate.is_set():
+                    text = ""
+            if review:
+                await review(event, text)
+                if text and gate and gate.is_set():
+                    await review(event, "")
+                    return ""
+            return text
+        finally:
+            if gate and self.pending.get(umo) is gate:
+                self.pending.pop(umo, None)
+
+    async def _reply(self, event, gate):
         d = event.get_extra("_xh_decision", None)
         if not d or self.closed:
             return ""
@@ -475,7 +529,6 @@ class Participation:
                 if await self.allowed(event)
                 else ""
             )
-        gate = event.get_extra("_xh_gate", None)
         if not d.delay or not gate or gate.is_set():
             return ""
 
@@ -521,9 +574,16 @@ class Participation:
                     prompt = terms + "\n" + prompt
             # Previous bot replies are local echo checks, never ambient evidence.
             scene = "大家正聊得起劲，留点空隙。" if d.busy else "群里刚静了一会儿。"
-            verdict = await self.planner.choose(
-                umo, scene + "\n" + prompt, default=self.planner.default_action(d)
+            judging = time.monotonic()
+            verdict = await gate.run(
+                self.planner.choose(
+                    umo, scene + "\n" + prompt, default=self.planner.default_action(d)
+                )
             )
+            if verdict is None:
+                if self.planner.mode != "local":
+                    mark(event, "planner", elapsed(judging), note="判断中撤销")
+                return ""
             _judged(event, verdict, "再等一等" if verdict.action == "wait" else "")
             if gate.is_set():
                 return ""
@@ -550,8 +610,11 @@ class Participation:
             if why := room.blocker(now, self.cooldown, self.hourly):
                 return skip(why)
             room.attempts.append(now)
-            if d.busy and d.action not in ("unanswered", "care") and room.lines:
-                self.busy_draft[umo] = (gate, room.lines[-1].topic, now + 12, 2)
+            if d.action not in ("unanswered", "care") and room.lines:
+                target = room.lines[-1]
+                if not question(target.text):
+                    gate.subject = target.topic
+                    gate.until = now + 12
             if d.threads:
                 room.last_bridge = now
             room.counters["requests"] += 1
@@ -563,23 +626,22 @@ class Participation:
             event.set_extra("_xh_review_system", system)
             event.set_extra("_xh_review_angle", angle)
             drafting = time.monotonic()
-            result = await asyncio.wait_for(
-                self.context.llm_generate(
-                    chat_provider_id=pid,
-                    system_prompt=system,
-                    prompt=prompt,
-                    contexts=[],
-                    persist=False,
-                ),
-                timeout=28,
-            )
-            mark(event, "requests", elapsed(drafting), tokens=cost(result))
+            async with asyncio.timeout(28):
+                await gate.run(
+                    gate.generate(
+                        self.context, pid, prompt, system,
+                        streaming=pid != self.cfg.get("non_streaming_provider_id"),
+                    )
+                )
+            mark(event, "requests", elapsed(drafting), tokens=gate.tokens)
             drafting = None
-            draft = result.completion_text or ""
-            event.set_extra("_xh_review_draft", draft)
-            if not await self.allowed(event) or gate.is_set():
+            if gate.is_set() or not gate.complete:
                 return ""
-            text = sanitize_casual_reply(draft)
+            if not await self.allowed(event):
+                return skip("not_allowed")
+            if gate.is_set():
+                return ""
+            text = sanitize_casual_reply(gate.draft)
             originals = [
                 part
                 for line in list(room.lines)[-5:]
@@ -594,12 +656,11 @@ class Participation:
         except Exception as exc:  # noqa: BLE001 - optional drafts fail closed.
             logger.warning(f"[XiaohuiCore] Optional reply failed: {type(exc).__name__}")
             if drafting is not None:
-                mark(event, "requests", elapsed(drafting), fault=blame(exc))
+                mark(event, "requests", elapsed(drafting), tokens=gate.tokens, fault=blame(exc))
             return skip("timeout" if isinstance(exc, asyncio.TimeoutError) else "error")
         finally:
-            if self.pending.get(umo) is gate:
-                self.pending.pop(umo, None)
-                self.busy_draft.pop(umo, None)
+            if gate.draft:
+                event.set_extra("_xh_review_draft", gate.draft)
 
     def sent(self, umo, text):
         if umo in self.rooms:

@@ -9,6 +9,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 
 from .attention import semantic_text
+from .prompt import visible_text
 from .trace import blame, cost, elapsed
 
 ANGLES = {
@@ -77,8 +78,10 @@ class Planner:
         now = time.monotonic()
         while calls and now - calls[0] >= 3600:
             calls.popleft()
-        if len(calls) >= self.limit or umo in self.active:
+        if len(calls) >= self.limit:
             return Verdict("pass", "planner_limit")
+        if umo in self.active:
+            return Verdict("pass", "planner_busy")
         calls.append(now)
         self.active.add(umo)
         self.metrics.record(umo, "planner", self.mode)
@@ -130,7 +133,7 @@ class Planner:
             persist=False,
         )
         answer.append(res)
-        said = (res.completion_text or "").strip().lower()
+        said = visible_text(res.completion_text or "").lower()
         if said.startswith("{"):
             return json.loads(said).get("action")
         return said.strip('"`')

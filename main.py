@@ -29,7 +29,7 @@ from .xiaohui.memory import (
     compact_image_blocks,
     strip_historical_group_reminders_from_contexts,
 )
-from .xiaohui.observatory import PLUGIN, VERSION, Observatory, search_available
+from .xiaohui.observatory import PLUGIN, REASON, VERSION, Observatory, search_available
 from .xiaohui.panel import Panel
 from .xiaohui.participation import Participation
 from .xiaohui.passive import PassivePreviews
@@ -210,6 +210,7 @@ class XiaohuiCorePlugin(Star):
         # Cancel an older candidate even when this message still needs slow image captioning.
         event.set_extra("_xh_received", time.monotonic())
         self.social.begin(event, _extract_quoted_text(event))
+        await self.social.prepare_reply(event)
 
     @filter.event_message_type(
         filter.EventMessageType.GROUP_MESSAGE, priority=maxsize - 1
@@ -236,7 +237,11 @@ class XiaohuiCorePlugin(Star):
             try:
                 request = await self.social.request_followup(event)
                 if request is None:
-                    await self.journal.write(event, kind="silent", stage="旁听", reason="未接续上轮")
+                    reason = event.get_extra("_xh_followup_skip", "")
+                    await self.journal.write(
+                        event, kind="silent", stage="旁听",
+                        reason=REASON.get(reason, "未接续上轮"),
+                    )
                 else:
                     logger.info("[XiaohuiCore] Same-speaker follow-up accepted")
                     yield request
@@ -245,8 +250,7 @@ class XiaohuiCorePlugin(Star):
             finally:
                 self.social.finish_followup(event)
             return
-        text = await self.social.reply(event)
-        await self.journal.optional(event, text)
+        text = await self.social.reply(event, review=self.journal.optional)
         if text:
             event.set_extra("_xh_optional_text", text)
             yield event.plain_result(text)
@@ -303,7 +307,7 @@ class XiaohuiCorePlugin(Star):
                 self.social.delivered(event, text)
             else:
                 self.metrics.record(umo, "posted", decision.action)
-                self.social.sent(umo, text)
+                self.social.delivered(event, text, chime=True)
         else:
             self.social.cancel(umo, "answered")
 
@@ -506,7 +510,12 @@ class XiaohuiCorePlugin(Star):
         user_text = (req.prompt or event.message_str or "").strip()
         quoted_text = _extract_quoted_text(event)
         is_group = bool(event.get_group_id())
-        continuing = event.get_extra("_xh_previous", None) is not None
+        previous = event.get_extra("_xh_previous", None)
+        continuing = previous is not None
+        if last_chime := getattr(previous, "chime", ""):
+            req.extra_user_content_parts.append(
+                {"type": "text", "text": f"小绘刚刚在群里对这位群友说过：{last_chime}", "_no_save": True}
+            )
         is_proactive = (
             is_group
             and not continuing

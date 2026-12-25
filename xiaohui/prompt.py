@@ -19,6 +19,13 @@ _QUOTE = re.compile(r"(<Quoted Message>\n)(.*)(\n</Quoted Message>)", re.DOTALL)
 _FOLDED = re.compile(r"\[历史(?:工具输出|引用)已折叠，原长 \d+ 字\]$")
 
 
+def visible_text(text: str) -> str:
+    """Remove reasoning from local providers, including tags split by cancellation."""
+    text = re.sub(r"(?is)<think(?:ing)?>.*?(?:</think(?:ing)?>|$)", "", text)
+    text = re.split(r"(?i)</think(?:ing)?>", text)[-1]
+    return re.sub(r"<[^>]*$", "", text).strip()
+
+
 def attach_guidance(req, *notes: str) -> None:
     """Attach this turn's instructions to the current message and never to the system prompt.
 

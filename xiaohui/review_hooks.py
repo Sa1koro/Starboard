@@ -202,17 +202,29 @@ class Journal:
             row["model"] = self.cfg.get("chime_provider_id", "")
             row["decision"]["模型依据"] = "搭话配置"
             row["evidence"] = get("_xh_review_prompt", "")
+        cancelled = bool(gate and gate.is_set() and not text)
+        draft = get("_xh_review_draft", "") or text
         reason = get("_xh_review_skip", "")
+        if cancelled:
+            reason = getattr(gate, "reason", "") or "superseded"
+        if system and not text:
+            if not draft:
+                row["decision"]["起草状态"] = "未收到正文"
+            elif getattr(gate, "complete", True):
+                row["decision"]["起草状态"] = "完整草稿"
+            else:
+                row["decision"]["起草状态"] = "部分草稿"
+        elif cancelled:
+            row["decision"]["起草状态"] = "未开始起草"
         if reason:
             row["decision"]["未发原因"] = REASON.get(reason, reason)
-        cancelled = bool(gate and gate.is_set() and not text)
         if text:
             event.set_extra(_READY, time.monotonic())
         await self.write(
             event,
             stage="已起草" if text else "已撤销" if cancelled else "未发出",
-            reason=REASON.get(reason, "后续消息已到" if cancelled else row["reason"]),
-            draft=get("_xh_review_draft", "") or text,
+            reason=REASON.get(reason, row["reason"]),
+            draft=draft,
         )
 
     async def request(self, event, req, mode, caption, directive, search):

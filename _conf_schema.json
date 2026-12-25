@@ -30,7 +30,7 @@
     "type": "int", "default": 90
   },
   "followup_turns": {
-    "description": "一次明确点名后可连续识别的免 @ 追问次数，最多 3 次，设 0 关闭。",
+    "description": "小绘实际回复或主动搭话后，原发言人可连续免 @ 追问的轮数，最多 5 轮，设 0 关闭。",
     "type": "int", "default": 2
   },
   "observation_rate": {
@@ -61,6 +61,10 @@
     "description": "主动搭话正文的完整模型 ID。留空不主动生成；同人免 @ 追问复用当前会话，不受此项影响。",
     "type": "string", "default": "", "_special": "select_provider"
   },
+  "non_streaming_provider_id": {
+    "description": "需要非流式兼容的模型。仅在参与群点名、续聊或主动起草用到此模型时等待完整正文。中途取消可能没有草稿可审。留空按原方式生成。",
+    "type": "string", "default": "", "_special": "select_provider"
+  },
   "allow_independent_chime": {
     "description": "明确允许主动搭话单独使用上方模型。关闭时若与会话主模型不一致，暂不搭话并在星空板提示。",
     "type": "bool", "default": false
@@ -70,7 +74,7 @@
     "type": "int", "default": 720
   },
   "chime_hourly_limit": {
-    "description": "每群滚动一小时的主动起草上限（0–20）。起草后放弃或失败也计入。0 关闭。",
+    "description": "每群滚动一小时的主动起草上限（0–20）。起草后放弃或失败也计入。0 关闭主动起草，点名和免 @ 续聊仍可用。",
     "type": "int", "default": 2
   },
   "enable_auto_router": {

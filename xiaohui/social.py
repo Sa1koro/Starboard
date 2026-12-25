@@ -337,12 +337,18 @@ class Room:
                 allow_joke=self._game_context(recent, text, sender, quote, now, roll),
             )
         if not share:
+            if noise:
+                return Decision(reason="reaction")
+            if WRAP.search(s):
+                return Decision(reason="wrap")
+            if addressed and safe:
+                return Decision(reason="mention")
             return Decision(reason="low_value")
         block = self.blocker(now, cooldown, hourly)
         if block:
             return Decision(reason=block)
         if kind in ("装机", "技术") and not media:
-            return Decision(reason="low_value")
+            return Decision(reason="technical")
         reaction = bool(REACTION.search(s)) and not (
             media or kind or TITLE.search(text)
         )
@@ -374,7 +380,7 @@ class Room:
             reaction=reaction,
         )
         if not candidate:
-            return Decision(reason="low_value")
+            return Decision(reason="attention")
         return Decision(
             candidate.kind,
             candidate.delay,

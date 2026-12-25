@@ -76,6 +76,7 @@ class ReleaseTests(unittest.TestCase):
             dest = Path(temp)
             archive = build(dest)
             with zipfile.ZipFile(archive) as z:
+                self.assertEqual(z.read(f"{PLUGIN_ID}/logo.png"), (ROOT / "logo.png").read_bytes())
                 names = {p.removeprefix(PLUGIN_ID + "/") for p in z.namelist()}
                 self.assertTrue(
                     {
