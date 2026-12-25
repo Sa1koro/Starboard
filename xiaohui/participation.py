@@ -19,6 +19,7 @@ from .followup import ReplyWindow, is_praise, select_window, shared_words
 from .observatory import PLUGIN, Observatory
 from .planner import ANGLES, Planner, bounded_rate, conversation_hint
 from .router import sanitize_casual_reply
+from .share import PictureShare, overlaps
 from .social import (
     SENSITIVE,
     LAUGH,
@@ -47,11 +48,12 @@ def _judged(event, verdict, note=""):
 
 
 class Participation:
-    def __init__(self, context, cfg, metrics=None, glossary=None):
+    def __init__(self, context, cfg, metrics=None, glossary=None, memory=None):
         self.context = context
         self.cfg = cfg
         self.metrics = metrics or Observatory()
         self.glossary = glossary
+        self.memory = memory if cfg.get("enable_group_memory", True) else None
         self.planner = Planner(context, cfg, self.metrics)
         self.rooms: dict[str, Room] = {}
         self.pending: dict[str, PendingChime] = {}
@@ -100,6 +102,14 @@ class Participation:
         room = self.rooms[umo]
         if d.delay and umo in self.pending:
             d = Decision(reason="occupied")
+        if d.delay and not source and d.action in ("life", "game", "fade"):
+            # A brief aside should not take the only slot while a photo is being read.
+            last = room.lines[-1]
+            if not question(last.text) and any(
+                line.pending_image and line.sender != last.sender and last.at - line.at <= 8
+                for line in list(room.lines)[-7:-1]
+            ):
+                d = Decision(reason="occupied")
         room.counters[d.action] += 1
         event.set_extra("_xh_decision", d)
         if d.action in ("repeat", "mute", "nod", "summon") or (
@@ -118,6 +128,16 @@ class Participation:
             # Freeze the target now. A different topic may be last when the wait ends.
             source = source or room
             gate = PendingChime(source.lines[-1], source.prompt(d, time.monotonic()))
+            if gate.target.captions:
+                gate.picture = PictureShare(gate.target, source.picture_history())
+            # A caption can arrive after the author has already typed a follow-up.
+            for line in reversed(list(source.lines)[:-1][-6:]):
+                if line.sender != gate.target.sender or line.noise:
+                    continue
+                if line.pending_image and gate.target.follows_image(line):
+                    gate.expect_caption(id(line))
+                if not line.visible:
+                    break
             self.pending[umo] = gate
             event.set_extra("_xh_gate", gate)
         elif d.reason:
@@ -179,7 +199,8 @@ class Participation:
             owner = gate.target.sender == sender
             answers_target = bool(quote_id and quote_id == gate.target.mid)
             supplement = (
-                owner and not (gate.judging or direct or other or command or media)
+                owner and not (gate.judging or gate.picture or gate.caption_pending)
+                and not (direct or other or command or media)
                 and now - gate.target.at <= 18 and gate.distance == 0
             )
             if direct and (answers_target or (owner and semantic_text(text) == semantic_text(gate.target.text))):
@@ -253,8 +274,9 @@ class Participation:
         if not (direct or continuing or other) and any(
             isinstance(c, getattr(Comp, "Image", ())) for c in chain
         ):
-            # Wait for the native description. A new photo starts its own turn.
-            room.interrupt(now, sender)
+            room.interrupt(now, sender, pending_image=True)
+            if gate and gate.target.sender == sender and now - gate.target.at <= 60:
+                gate.expect_caption(id(room.lines[-1]))
             event.set_extra("_xh_image_candidate", (text, mid, room.lines[-1]))
             return
         d = room.observe(
@@ -282,6 +304,8 @@ class Participation:
             d = replace(d, action="followup")
             event.set_extra("_xh_previous", prev)
             event.set_extra("_xh_review", intent == "review")
+        if gate and gate.picture and d.action not in ("direct", "followup"):
+            gate.picture.add(room.lines[-1])
         self._store(event, d)
 
     async def prepare_reply(self, event):
@@ -304,15 +328,33 @@ class Participation:
 
     def observe_image(self, event, caption):
         pending = event.get_extra("_xh_image_candidate", None)
-        if not pending or not self.enabled(event):
+        if not pending:
             return
+        event.set_extra("_xh_image_candidate", None)
+        umo = event.unified_msg_origin
+        room = self.rooms[umo]
+        placeholder = pending[2]
+        gate = self.pending.get(umo)
+        waiting = gate if gate and id(placeholder) in gate.caption_pending else None
+        try:
+            if self.enabled(event):
+                self._observe_image(event, caption, pending, waiting)
+        finally:
+            if waiting:
+                waiting.finish_caption(id(placeholder))
+            # A failed or stale caption remains an opaque boundary.
+            for index, line in enumerate(room.lines):
+                if line is placeholder:
+                    room.lines[index] = replace(line, pending_image=False)
+                    break
+
+    def _observe_image(self, event, caption, pending, waiting):
         umo = event.unified_msg_origin
         room = self.rooms[umo]
         text, mid, placeholder = pending
-        event.set_extra("_xh_image_candidate", None)
         distance = room.generation - event.get_extra("_xh_generation")
-        latest = next((line for line in reversed(room.lines) if line.sender == placeholder.sender), None)
-        if latest is not placeholder or distance > 6 or time.monotonic() - placeholder.at > 60:
+        index = next((i for i, line in enumerate(room.lines) if line is placeholder), None)
+        if index is None or distance > 6 or time.monotonic() - placeholder.at > 60:
             self.metrics.record(umo, "skipped", "stale")
             return
         if not caption and not text:
@@ -323,7 +365,15 @@ class Participation:
         )
         event.set_extra("_xh_image_captions", None)
         # Evaluate the image in its original position. Keep later messages in order.
-        index = next(i for i, line in enumerate(room.lines) if line is placeholder)
+        after = list(room.lines)[index + 1:]
+        existing = self.pending.get(umo)
+        for line in after:
+            if line.sender != placeholder.sender or line.noise or line.pending_image:
+                continue
+            if (not line.visible or (line.captions and not line.follows_image(placeholder))
+                    or (existing and existing.target is line and not waiting)):
+                self.metrics.record(umo, "skipped", "stale")
+                return
         history = room.lines.copy()
         while len(history) > index:
             history.pop()
@@ -335,16 +385,38 @@ class Participation:
             attachment=True,
             media="image",
             captions=captions,
+            caption_chars=max(144, min(480, int(self.cfg.get("max_image_caption_chars", 160)))),
             mid=mid,
             cooldown=self.cooldown,
             hourly=self.hourly,
             view_rate=self.view_rate,
         )
-        room.lines[index] = snapshot.lines[-1]
+        photo = snapshot.lines[-1]
+        room.lines[index] = photo
+        if waiting and photo.captions:
+            # Whichever caption completes first, keep the earliest photo at the front.
+            if waiting.picture and not any(line is waiting.picture.photo for line in after):
+                if not photo.follows_image(waiting.picture.photo):
+                    self._store(event, d, source=snapshot)
+                    return
+                waiting.picture.add(photo)
+            else:
+                waiting.picture = PictureShare(photo, snapshot.picture_history())
+                for line in after:
+                    waiting.picture.add(line)
+            if waiting.judging:
+                waiting.updates.append("发言人补充图片：" + photo.content[:240])
+            self._store(event, Decision(reason="attached"))
+            return
         self._store(event, d, source=snapshot)
         gate = event.get_extra("_xh_gate", None)
         if gate:
             gate.distance = distance
+            if gate.picture:
+                for line in after:
+                    if line.pending_image and line.follows_image(photo):
+                        gate.expect_caption(id(line))
+                    gate.picture.add(line)
 
     async def allowed(self, event):
         return (
@@ -524,8 +596,8 @@ class Participation:
                         event.set_extra("_xh_dialog_cid", None)
                 if gate and gate.is_set():
                     text = ""
-            if text and gate and (gate.distance or gate.target.captions):
-                event.set_extra("_xh_quote_target", gate.target.mid)
+            if text and gate and (gate.distance or gate.picture):
+                event.set_extra("_xh_quote_target", gate.picture.photo.mid if gate.picture else gate.target.mid)
             if review:
                 await review(event, text)
                 if text and gate and gate.is_set():
@@ -533,7 +605,7 @@ class Participation:
                     return ""
             if text and gate:
                 if gate.distance:
-                    event.set_extra("_xh_quote_target", gate.target.mid)
+                    event.set_extra("_xh_quote_target", gate.picture.photo.mid if gate.picture else gate.target.mid)
                 if gate.is_set() or not await self.allowed(event) or gate.is_set():
                     if not gate.is_set():
                         self.cancel(umo, "not_allowed")
@@ -544,6 +616,27 @@ class Participation:
         finally:
             if gate and self.pending.get(umo) is gate:
                 self.pending.pop(umo, None)
+
+    async def _picture_background(self, umo, picture):
+        if self.memory:
+            try:
+                picture.background = await asyncio.to_thread(picture.recall, self.memory, umo)
+            except Exception as exc:  # Optional recall must not lose the current picture.
+                logger.warning(f"[XiaohuiCore] Picture recall failed: {type(exc).__name__}")
+        manager = getattr(self.context, "conversation_manager", None)
+        if not manager or not self.windows.get(umo):
+            return
+        try:
+            cid = await manager.get_curr_conversation_id(umo)
+        except Exception:
+            return
+        for window in reversed(self.windows.get(umo, [])):
+            if (window.cid == (cid or "") and window.includes(picture.photo.sender)
+                    and time.monotonic() - window.opened <= self.window_seconds
+                    and window.reply and not SENSITIVE.search(window.reply)
+                    and overlaps(window.reply, picture.subject())):
+                picture.background.append("小绘刚才说过：" + window.reply[:150])
+                break
 
     async def _reply(self, event, gate):
         d = event.get_extra("_xh_decision", None)
@@ -593,20 +686,40 @@ class Participation:
             now = time.monotonic()
             if why := room.blocker(now, self.cooldown, self.hourly):
                 return skip(why)
+            if gate.caption_pending:
+                await gate.wait_for_caption()
+                if gate.is_set() or not await self.allowed(event):
+                    return skip("not_allowed")
+                if gate.caption_pending:
+                    return skip("no_caption")
             gate.judging = True
-            prompt = gate.prompt
+            picture = gate.picture
+            if picture:
+                await self._picture_background(umo, picture)
+                if gate.is_set() or not await self.allowed(event):
+                    return skip("not_allowed")
+            prompt = picture.render(judging=True) if picture else gate.prompt
             if not prompt:
                 return skip("no_context")
-            if self.glossary:
-                terms = self.glossary(umo, prompt)
-                if terms:
-                    prompt = terms + "\n" + prompt
-            # Previous bot replies are local echo checks, never ambient evidence.
+            terms = self.glossary(umo, prompt) if self.glossary else ""
+            if terms:
+                prompt = terms + "\n" + prompt
+            if gate.is_set():
+                return ""
+            if picture:
+                event.set_extra("_xh_review_prompt", prompt)
+                # Keep replies from others for the final check, even when not in the picture.
+                for line in picture.later:
+                    note = f"原发言人：{line.text[:120]}"
+                    if line.sender == picture.photo.sender and note in gate.updates:
+                        gate.updates.remove(note)
+            prior_lines = tuple(picture.later) if picture else ()
             scene = "大家正聊得起劲，留点空隙。" if d.busy else "群里刚静了一会儿。"
             judging = time.monotonic()
             verdict = await gate.run(
                 self.planner.choose(
-                    umo, scene + "\n" + prompt, default=self.planner.default_action(d)
+                    umo, scene + "\n" + prompt, default=self.planner.default_action(d),
+                    picture=bool(picture),
                 )
             )
             if verdict is None:
@@ -616,10 +729,15 @@ class Participation:
             _judged(event, verdict, "再等一等" if verdict.action == "wait" else "")
             if gate.is_set():
                 return ""
+            if picture:
+                event.set_extra("_xh_picture_reason", verdict.situation)
             if verdict.action == "pass":
                 return skip(verdict.reason or "pass")
-            if verdict.action == "wait" and await interrupted(8):
-                return "" if gate.is_set() else skip("not_allowed")
+            if verdict.action == "wait":
+                if await interrupted(8):
+                    return "" if gate.is_set() else skip("not_allowed")
+                if picture and tuple(picture.later) == prior_lines:
+                    return skip("no_context")
             # Attention and willingness to speak are independent. A busy room
             # needs more evidence, not a permanent veto.
             threshold = 0.88 - 0.65 * self.initiative + (0.18 if d.busy else 0)
@@ -635,9 +753,24 @@ class Participation:
                 return skip("misconfigured")
             if gate.is_set():
                 return ""
+            if gate.caption_pending:
+                await gate.wait_for_caption()
+                if gate.is_set() or not await self.allowed(event):
+                    return skip("not_allowed")
+                if gate.caption_pending:
+                    return skip("no_caption")
             now = time.monotonic()
             if why := room.blocker(now, self.cooldown, self.hourly):
                 return skip(why)
+            if gate.picture:
+                # A clarification during inference outranks the earlier interpretation.
+                current = picture is gate.picture and tuple(picture.later) == prior_lines
+                if current:
+                    prompt = picture.render(verdict.related, verdict.view)
+                else:
+                    prompt = gate.picture.render()
+                if terms:
+                    prompt = terms + "\n" + prompt
             room.attempts.append(now)
             if d.threads:
                 room.last_bridge = now
@@ -645,7 +778,7 @@ class Participation:
             self.metrics.record(umo, "requests", d.action)
             angle = ANGLES["react" if verdict.action == "wait" else verdict.action]
             subject = prompt.splitlines()[-1] if now >= room.theme_until else ""
-            system = chime_instruction(d, subject=subject) + scene + angle
+            system = chime_instruction(d, subject=subject, picture=bool(gate.picture)) + scene + angle
             event.set_extra("_xh_review_prompt", prompt)
             event.set_extra("_xh_review_system", system)
             event.set_extra("_xh_review_angle", angle)
@@ -679,19 +812,23 @@ class Participation:
             text = accept_chime(text, d.allow_joke)
             if not text:
                 return skip("skip")
-            if gate.updates and self.planner.mode != "local":
-                notes = "\n".join(gate.updates)
+            if (gate.updates or gate.picture) and self.planner.mode != "local":
+                notes = "\n".join(gate.updates) or "无"
                 state = f"原对话：\n{prompt}\n草稿：{text}\n后来：\n{notes}"
-                check = await gate.run(self.planner.choose(umo, state, check=True))
+                check = await gate.run(self.planner.choose(
+                    umo, state, check=True, picture=bool(gate.picture)
+                ))
                 if not check or gate.is_set():
                     return ""
                 # A busy or unavailable planner cannot veto a finished, valid reply.
                 reason = "按原消息发送" if check.action == "send" else "已有回答或前提改变"
+                if gate.picture and check.action == "pass":
+                    reason = "图片视角、事实或接话时机不合适"
                 if check.reason:
                     reason = "复核暂不可用，按本地结果处理"
                 mark(event, "recheck", check.ms or 0, tokens=check.tokens, note=reason, fault=check.fault)
                 if check.action == "pass" and not check.reason:
-                    return skip("resolved")
+                    return skip("picture_pass" if gate.picture else "resolved")
             return text
         except Exception as exc:  # noqa: BLE001 - optional drafts fail closed.
             logger.warning(f"[XiaohuiCore] Optional reply failed: {type(exc).__name__}")

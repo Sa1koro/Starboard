@@ -142,7 +142,7 @@ class XiaohuiCorePlugin(Star):
         self.metrics = Observatory()
         self.journal = Journal(context, self.data_dir, self.cfg, self.memory)
         self.capabilities = Capabilities()
-        self.social = Participation(context, self.cfg, self.metrics, self._glossary)
+        self.social = Participation(context, self.cfg, self.metrics, self._glossary, self.memory)
         self.mode_overrides: dict[str, str] = {}
         self.mode_counts: dict[str, int] = {
             MODE_CASUAL: 0,

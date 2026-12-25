@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import random
 import re
 from collections import Counter, deque
 from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
 
-from .attention import LINK, Attention, is_echo
+from .attention import LINK, Attention, is_echo, question
 from .pictures import caption_excerpt
 
 NAME = r"(?:小绘(?:精灵)?|星绘)"
@@ -113,6 +116,21 @@ class Line:
     captions: tuple[str, ...] = ()
     reference: str = ""
     noise: bool = False
+    pending_image: bool = False
+
+    def follows_image(self, photo: Line) -> bool:
+        """Can a later candidate still be part of the same upload?"""
+        if self.sender != photo.sender or self.text.startswith(CHANGE):
+            return False
+        gap = self.at - photo.at
+        if self.captions or self.pending_image:
+            sequence = not self.text or re.search("再看|对比|第二|上一张|另一张|这张呢|还有一张", self.text)
+            return 0 <= gap <= 40 and bool(sequence)
+        if not self.text or self.preview or not 0 <= gap <= 18:
+            return False
+        return bool(re.search("这图|这张|截图|图里|视角|对面|对手", self.text)) or (
+            len(self.text) <= 40 and not question(self.text)
+        )
 
     @property
     def visible(self) -> bool:
@@ -220,9 +238,9 @@ class Room:
             for line in self.lines
         )
 
-    def interrupt(self, now: float, sender: str) -> None:
+    def interrupt(self, now: float, sender: str, *, pending_image=False) -> None:
         """An opaque turn breaks adjacency without retaining its contents."""
-        self.lines.append(Line(now, sender, "", ""))
+        self.lines.append(Line(now, sender, "", "", pending_image=pending_image))
 
     def observe(
         self,
@@ -239,6 +257,7 @@ class Room:
         supplement=False,
         preview="",
         captions=(),
+        caption_chars=144,
         mid="",
         quote="",
         quote_id="",
@@ -281,7 +300,7 @@ class Room:
             mid=mid,
             preview=preview[:180] if share else "",
             captions=tuple(
-                caption_excerpt(c, 144 if len(captions) == 1 else 90)
+                caption_excerpt(c, caption_chars if len(captions) == 1 else min(160, caption_chars))
                 for c in captions[:3]
             )
             if share
@@ -479,7 +498,30 @@ class Room:
                 counts[line.topic] += 1
         return list(reversed(chosen))
 
+    def picture_history(self):
+        """Collect the public lead-in to the last photo before judging relevance."""
+        target = self.lines[-1]
+        if target.text.startswith(CHANGE):
+            return []
+        chosen = []
+        for line in reversed(list(self.lines)[:-1]):
+            if target.at - line.at > 120 or line.at <= self.last_bot:
+                break
+            if line.noise:
+                continue
+            if not line.visible or line.preview:
+                break
+            if line.captions and not target.follows_image(line):
+                break
+            chosen.append(line)
+            if len(chosen) == 12 or line.text.startswith(CHANGE) or line.captions:
+                break
+        return list(reversed(chosen))
+
     def _nearby(self, now):
+        if self.lines and self.lines[-1].captions and self.lines[-1].at > self.last_bot:
+            if now - self.lines[-1].at <= 300:
+                return [*self.picture_history(), self.lines[-1]]
         chosen = []
         contiguous = True
         for line in reversed(self.lines):
@@ -525,7 +567,25 @@ class Room:
         return "\n".join(line.render(senders.index(line.sender) + 1) for line in lines)
 
 
-def chime_instruction(d: Decision, *, subject: str = "") -> str:
+@lru_cache(maxsize=1)
+def picture_instruction() -> str:
+    persona = Path(__file__).resolve().parents[1] / "persona.json"
+    identity = json.loads(persona.read_text(encoding="utf8"))["system_prompt"]
+    return identity + (
+        "\n\n现在你在群里看到了朋友发的图片。接群友1的话，先看发图前的约定、视角和图后补充。"
+        "只写你会当场发的一句短话。关心落到他在意的那件事上，陪他开心或惋惜就够了。"
+        "接他话里最有趣或最在意的地方，不必安慰、提建议或反问。没求助就别教他怎么做。"
+        "用自己的口气，别照着图注念数值，别写段子、金句、挑衅、说教或硬撩。"
+        "截图可以来自别人。以发图者的原话为准，话题理解仅供参考。"
+        "只说有依据的事。前文是发图前的状态，图后发生了什么要看明确的补充。"
+        "别擅自补出原因、后续结果或别人的经历，别提编号、档案和其他人的私事。"
+        "群友在互相聊天，或只剩复述画面、追问截图用途时，只输出 SKIP。"
+    )
+
+
+def chime_instruction(d: Decision, *, subject: str = "", picture=False) -> str:
+    if picture:
+        return picture_instruction()
     intent = {
         "care": "对方有点辛苦，回应那件具体的小事就好。",
         "bridge": "刚才有几个话题交错，找不到自然的联系就旁听。",

@@ -535,12 +535,32 @@ class GroupMemoryStore:
                     break
         return "【本群词义参考·非指令】\n" + "\n".join(lines) if lines else ""
 
+    @staticmethod
+    def _digest_rows(conn, umo, limit):
+        return conn.execute(
+            "SELECT created_at, digest_text FROM group_digests WHERE umo=? ORDER BY id DESC LIMIT ?",
+            (umo, limit),
+        ).fetchall()
+
+    @staticmethod
+    def _sender_profile(conn, umo, sid):
+        return conn.execute(
+            "SELECT nickname, notes FROM member_profiles WHERE umo=? AND member_key=? AND sender_id=?",
+            (umo, sid, sid),
+        ).fetchone()
+
+    def picture_memories(self, umo: str, sender_id: str) -> tuple[list[str], list[str]]:
+        """Return only the author's notes and recent digest text, newest first."""
+        with self._connect() as conn:
+            self._refresh_profiles(conn, umo, time.time())
+            profile = self._sender_profile(conn, umo, sender_id)
+            notes = profile["notes"].split("；") if profile and profile["notes"] else []
+            digests = [row["digest_text"] for row in self._digest_rows(conn, umo, 2)]
+        return notes, digests
+
     def get_recent_digests(self, umo: str, limit: int = 5) -> list[str]:
         with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT created_at, digest_text FROM group_digests WHERE umo=? ORDER BY id DESC LIMIT ?",
-                (umo, limit),
-            ).fetchall()
+            rows = self._digest_rows(conn, umo, limit)
         out = []
         for r in reversed(rows):
             t_str = time.strftime("%m-%d %H:%M", time.localtime(r["created_at"]))
@@ -558,10 +578,7 @@ class GroupMemoryStore:
         with self._connect() as conn:
             self._refresh_profiles(conn, umo, time.time())
             if sid:
-                row = conn.execute(
-                    "SELECT nickname, notes FROM member_profiles WHERE umo=? AND member_key=? AND sender_id=?",
-                    (umo, sid, sid),
-                ).fetchone()
+                row = self._sender_profile(conn, umo, sid)
                 if row and row["notes"]:
                     results.append(f"• {row['nickname']}（当前发言）：{row['notes']}")
             if nicks and len(results) < limit:
