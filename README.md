@@ -142,7 +142,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 | `/xh_status`、`/星空板` | 看本群的星绘弦序列。后面加「详细」看完整读数 |
 | `/xh_mode 闲聊`、`卡丘`、`认真`、`自动` | 管理员临时锁定一种模式，或者恢复自动 |
 | `/xh_digest` | 看本群最近的话题摘要和群友印象 |
-| `/酒馆`、`/rp` | `/酒馆 共演 场景` 邀请群友一起接戏，`/酒馆 开始 场景` 单人开场。可接入[本地同人小说库](docs/usage.md#酒馆-rp-和魔法禁书目录) |
+| `/酒馆`、`/rp` | `/酒馆 共演 场景` 邀请群友一起接戏，`/酒馆 开始 场景` 单人开场，玩法见[酒馆说明书](docs/tavern.md)。可接入[本地同人小说库](docs/usage.md#酒馆-rp-和魔法禁书目录) |
 
 其余的配置、升级和排错，都在[安装与使用](docs/usage.md)里。
 
@@ -183,6 +183,7 @@ _conf_schema.json     后台配置与默认值
 persona.json          星绘人格模板
 caption_prompt.txt    可选的群聊识图提示词
 xiaohui/              三态路由、设定检索、发言时机、续聊、群记忆、图片关联
+extensions/library/   RP 特别版的酒馆和禁书库
 views/starboard/      星空板面板，由 design/ 生成
 views/observatory/    星空板（旧版）
 data/                 随包发布的离线设定库 strinova_lore.sqlite3

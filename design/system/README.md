@@ -25,7 +25,7 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | `theme-tablet.css` | 平板 |
 | `starboard.js` | 切换外观并记住选择；把数字画成线条；给弦能回路画线和节点、做回放；给星图排位置和连线；评分点亮到第几颗；几选一里的方向键 |
 | `index.html` | 展示页 |
-| `bundle.py` | 把展示页、四个页面的静态稿和 AstrBot 里的面板各自连同样式和脚本合成一个文件。官网的两页也是用它合的，由 `tools/site_build.py` 来调 |
+| `bundle.py` | 把展示页、四个页面的静态稿、AstrBot 里的面板和酒馆说明书各自连同样式和脚本合成一个文件。官网的两页也是用它合的，由 `tools/site_build.py` 来调 |
 
 `design/pages/`：四个页面。
 
@@ -54,6 +54,14 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | `atlas.css` | 这两段的样式 |
 | `atlas.js` | 把四个页面的脚本接到浏览器里的设定库上：问星图的交给 `lore.js`，另外三页交给 `demo-data.js` |
 | `lore.js` | 星图的检索，照 `xiaohui/lore_db.py` 和 `xiaohui/panel.py` 抄成 JavaScript，在访客的浏览器里查 |
+
+`design/tavern/`：酒馆说明书，只有 RP 特别版有。
+
+| 文件 | 管什么 |
+| --- | --- |
+| `index.html` | 正文：发起共演、加入共演、单人剧情三段，和下面的「随手查」 |
+| `guide.css` | 只有说明书才用的排版 |
+| `guide.js` | 三段之间的切换，和命令旁边的复制按钮 |
 
 没有构建步骤，也不依赖任何库、字体文件或外部图片。图形全部是 CSS 和 SVG 画的。官网多用了 `docs/assets/` 里的截图和动图，试用页另外读一份从设定库导出的数据，别的一样。
 
@@ -428,7 +436,7 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 python design/system/bundle.py
 ```
 
-重新生成 `design/design-system.html`、`design/starboard-pages.html` 和 `views/starboard/index.html`。第三个跟着插件发布，`tests/test_panel.py` 会检查这三个是不是最新的。只想查一下、不写文件，加上 `--check`。官网不在这里生成，见下面的[官网](#官网)。
+重新生成 `design/design-system.html`、`design/starboard-pages.html`、`views/starboard/index.html` 和 `extensions/library/guide.html`。后两个跟着插件发布，`tests/test_panel.py` 会检查这四个是不是最新的。只想查一下、不写文件，加上 `--check`。官网不在这里生成，见下面的[官网](#官网)。
 
 标志的画板 `design/logo/index.html` 改了，要先跑 `python tools/logo_export.py`，再跑上面这一条。
 

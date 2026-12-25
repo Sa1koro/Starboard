@@ -74,6 +74,8 @@ flowchart TD
 
 [novels.py](../extensions/library/novels.py) 在首次使用时从本机 TXT 建索引。按段落和分隔线切块，去重，按规则跳过部分作者说明和考据。各类正文及相邻段落使用相同的切分和检索规则。中文二元、三元词组按逆文档频率加权。开场优先匹配带星绘对白的文风样本，本轮动作再找一段相关情境。每轮最多给两段，每段最多 520 字，参考文本只放进当轮请求。模型通过提示中的示例模仿文风，模型权重由提供商管理。
 
+酒馆说明书的源文件在 [design/tavern/](../design/tavern/index.html)，由 `design/system/bundle.py` 合成 [guide.html](../extensions/library/guide.html)。`manifest.json` 写了 `"guide": true`，打包工具才把它放进 ZIP。禁书库页面发来 `{"guide": true}` 时，`Extension.panel` 核对权限后整页返回，显示在沙盒 iframe 里。下载的离线版是同一份。
+
 ## 三态自动意图路由
 
 [router.py](../xiaohui/router.py) 负责已经决定回答的普通会话，不是每轮切换模型。管理员的 `/xh_mode` 优先。普通发言可以用「闲聊」「查设定」「认真问」指定当轮倾向。其余按卡丘实体、技术词、任务词、引用、字数和问号判断。没有实体时认真分数达到 2.2 进入 `assistant`；命中实体时通常走 `lore`，除非至少有两处技术词且分数达到 4.2。公开资料预查可以提升到认真模式，接住夸奖时自动模式优先短答。
