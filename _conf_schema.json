@@ -1,192 +1,658 @@
 {
+  "participation": {
+    "type": "object",
+    "description": "群聊参与与免 @ 续聊",
+    "hint": "先在 AstrBot 开启群聊感知和原生主动回复，概率填 0，并把目标群加入白名单。",
+    "collapsed": false,
+    "default": {},
+    "items": {
+      "smart_participation": {
+        "description": "开启群聊参与",
+        "type": "bool",
+        "default": false,
+        "hint": "先启用原生白名单并将概率设为 0。只要免 @ 续聊时，把主动起草上限设为 0 即可。"
+      },
+      "followup_seconds": {
+        "description": "免 @ 接话时间（秒）",
+        "type": "int",
+        "default": 90,
+        "hint": "从实际发出算起，每段对话独立计时。填 0 关闭，最多 180 秒。模型判断开启时支持其他群友自然加入。"
+      },
+      "followup_turns": {
+        "description": "连续免 @ 轮数",
+        "type": "int",
+        "default": 2,
+        "hint": "每段对话最多连续接几轮。填 0 关闭，最多 5 轮。其他群友插话不消耗轮数。"
+      }
+    }
+  },
+  "chime": {
+    "type": "object",
+    "description": "主动搭话与频率",
+    "hint": "这些限制只管小绘自己发起的话题。有人点名或接她上一句话时走日常对话。",
+    "collapsed": false,
+    "default": {},
+    "items": {
+      "chime_provider_id": {
+        "description": "主动起草模型",
+        "type": "string",
+        "default": "",
+        "_special": "select_provider",
+        "hint": "为主动插话写正文。留空停止主动起草。使用与主对话不同的模型时，还需勾选下面的独立起草选项。"
+      },
+      "allow_independent_chime": {
+        "description": "允许使用独立起草模型",
+        "type": "bool",
+        "default": false,
+        "hint": "例如日常使用本地模型、主动起草交给 Hydrogen 时需要打开。"
+      },
+      "observation_rate": {
+        "description": "查看群聊频率",
+        "type": "int",
+        "default": 70,
+        "hint": "0–100，控制哪些普通群消息进入候选。填 0 停止主动观察，点名和续聊仍然可用。"
+      },
+      "initiative": {
+        "description": "主动参与意愿",
+        "type": "int",
+        "default": 60,
+        "hint": "0–100，数值越高越愿意主动开口。95 并不表示回复 95% 的消息。填 0 关闭主动搭话。"
+      },
+      "chime_cooldown_seconds": {
+        "description": "两次主动起草间隔（秒）",
+        "type": "int",
+        "default": 720,
+        "hint": "从开始起草计时，最低 60 秒。小绘刚发言后的 45 秒也会暂缓主动搭话。"
+      },
+      "chime_hourly_limit": {
+        "description": "每群每小时起草上限",
+        "type": "int",
+        "default": 2,
+        "hint": "0–20。0 关闭主动起草。按最近 60 分钟的请求次数计算，包含失败和未发出的草稿。"
+      }
+    }
+  },
+  "judgment": {
+    "type": "object",
+    "description": "接话判断与模型兼容",
+    "hint": "判断模型负责识别谁在接话、值不值得说、草稿是否还适合发出。",
+    "collapsed": true,
+    "default": {},
+    "items": {
+      "planner_mode": {
+        "description": "判断方式",
+        "type": "string",
+        "options": [
+          "local",
+          "llm",
+          "decision"
+        ],
+        "default": "local",
+        "hint": "local 仅用规则。选择 llm 并填写聊天模型 ID 可复核含糊短句和多人接话。decision 使用 AstrBot 判断提供商。"
+      },
+      "planner_provider_id": {
+        "description": "判断提供商 ID",
+        "type": "string",
+        "default": "",
+        "hint": "按判断方式填写后台完整 ID，例如 供应商/模型名。llm 选聊天模型，decision 选判断模型。"
+      },
+      "planner_hourly_limit": {
+        "description": "每群每小时判断上限",
+        "type": "int",
+        "default": 12,
+        "hint": "0–120。0 停止模型判断，local 模式仍可用。模糊续聊、主动判断、草稿复核和失败请求共用该额度。"
+      },
+      "planner_timeout_seconds": {
+        "description": "判断超时（秒）",
+        "type": "int",
+        "default": 8,
+        "hint": "判断超时秒数（2–30）。超时不追发、不切其他提供商。"
+      },
+      "non_streaming_provider_id": {
+        "description": "等待完整返回的模型",
+        "type": "string",
+        "default": "",
+        "_special": "select_provider",
+        "hint": "模型流式响应经常提前结束时再选。命中后等待完整正文，中止时可能没有部分草稿。留空使用原方式。"
+      }
+    }
+  },
+  "review": {
+    "type": "object",
+    "description": "锚定巡查与权限",
+    "hint": "开启审阅并指定群后，才会记录原话、图注和草稿。先告知群友并征得同意。",
+    "collapsed": true,
+    "default": {},
+    "items": {
+      "enable_review": {
+        "description": "开启审阅",
+        "type": "bool",
+        "default": false,
+        "hint": "在星空板审阅群消息、图注、决策和实际回复。仅记录下方指定群，开启前请告知群友并取得同意。"
+      },
+      "review_groups": {
+        "description": "记录哪些群",
+        "type": "list",
+        "default": [],
+        "hint": "逐项填写群号或完整群会话标识。留空不记录。多平台同名群请用完整会话标识。"
+      },
+      "reviewers": {
+        "description": "允许审阅的后台账号",
+        "type": "list",
+        "default": [],
+        "hint": "允许查看、评阅和导出的 AstrBot 后台登录用户名。留空允许所有已登录后台用户，不支持 API Key 身份。共享后台建议明确填写。"
+      },
+      "review_retention_days": {
+        "description": "记录保留天数",
+        "type": "int",
+        "default": 14,
+        "hint": "审阅记录保留天数，1–90 天。评分和示范随原记录过期，请及时导出。"
+      },
+      "review_max_events": {
+        "description": "每群最多保留的记录数",
+        "type": "int",
+        "default": 5000,
+        "hint": "每个群保留的审阅记录上限，100–50000 条。超出后删除最早的记录。"
+      }
+    }
+  },
+  "style": {
+    "type": "object",
+    "description": "对话口吻",
+    "hint": "小绘会根据上下文选择闲聊、卡丘或认真。",
+    "collapsed": true,
+    "default": {},
+    "items": {
+      "enable_auto_router": {
+        "description": "自动选择口吻",
+        "type": "bool",
+        "default": true,
+        "hint": "根据群友发言选择闲聊、卡丘设定或认真回答。用 /xh_mode 可以手动切换。"
+      },
+      "casual_max_sentences": {
+        "description": "闲聊建议句数",
+        "type": "int",
+        "default": 2,
+        "hint": "给模型的建议长度，适合填 1 或 2 句。"
+      },
+      "strip_stage_directions_in_casual": {
+        "description": "清理闲聊中的括号动作",
+        "type": "bool",
+        "default": true,
+        "hint": "闲聊模式下自动剥离句首/段首冗余括号动作舞台腔（如“（眨眨眼，把手指交叠在身前）”）"
+      }
+    }
+  },
+  "pictures": {
+    "type": "object",
+    "description": "显影与图片",
+    "hint": "如需只使用图注，请先在 AstrBot 的群聊感知里打开自动识图并指定识图模型。",
+    "collapsed": true,
+    "default": {},
+    "items": {
+      "caption_only": {
+        "description": "只向主模型发送图注",
+        "type": "bool",
+        "default": false,
+        "hint": "群聊主模型只读图注。复用已有图注，主模型声明支持图片时也不向它补发原图。配置独立识图提供商后配合下方补读。"
+      },
+      "vision_normalize_passive": {
+        "description": "生成识图预览",
+        "type": "bool",
+        "default": true,
+        "hint": "只读图注时，在群聊感知阶段给动图、特殊格式和大图生成临时静态预览。原图不变；与框架群消息持久化并用时保留原图。"
+      },
+      "vision_detail_enabled": {
+        "description": "按需补读细节",
+        "type": "bool",
+        "default": true,
+        "hint": "开启只读图注时，缺图注或追问图中文字细节可交给已配置的识图模型补读。可能增加图注请求。"
+      },
+      "max_image_caption_chars": {
+        "description": "每张图在群聊背景中保留的字数",
+        "type": "int",
+        "default": 160,
+        "hint": "群聊上下文内单张图片描述折叠保留的最大字数"
+      }
+    }
+  },
+  "search": {
+    "type": "object",
+    "description": "联网搜索",
+    "hint": "在 AstrBot 里配置好可用的搜索工具后再开启。",
+    "collapsed": true,
+    "default": {},
+    "items": {
+      "enable_anysearch": {
+        "description": "允许按需联网",
+        "type": "bool",
+        "default": false,
+        "hint": "对时效问题和明确的追问按需检索，包括同一位群友刚提到的主题或引用的图片关键词。查询词会发给下面的搜索来源，只用当前会话已授权的工具。"
+      },
+      "search_sources": {
+        "description": "搜索来源与顺序",
+        "hint": "内置搜索要先在配置文件里打开「启用网页搜索」并选好提供商。其他插件只要返回与内置搜索相同的 JSON，也可以把工具名加进来。",
+        "type": "list",
+        "default": [
+          "web_search_tavily",
+          "web_search_baidu",
+          "web_search_bocha",
+          "web_search_brave",
+          "web_search_exa",
+          "web_search_firecrawl",
+          "web_search_serpapi",
+          "web_search_deepseek",
+          "web_search_anysearch",
+          "web_search_bing",
+          "anysearch_search"
+        ]
+      }
+    }
+  },
+  "lore": {
+    "type": "object",
+    "description": "星图与卡丘设定",
+    "hint": "根据角色、剧情和游戏问题查找随包设定资料。",
+    "collapsed": true,
+    "default": {},
+    "items": {
+      "enable_lore_pre_inject": {
+        "description": "提前查找相关设定",
+        "type": "bool",
+        "default": true,
+        "hint": "检测到卡拉彼丘专有名词或角色时自动毫秒级前置注入官方设定"
+      },
+      "lore_top_k": {
+        "description": "每轮最多带入的设定段数",
+        "type": "int",
+        "default": 4,
+        "hint": "单轮前置注入卡拉彼丘设定块最大数量"
+      },
+      "lore_inject_max_chars": {
+        "description": "每轮设定字数上限",
+        "type": "int",
+        "default": 2000,
+        "hint": "单轮前置注入卡丘设定的总字数上限，0 不限。最相关的一块始终完整保留。"
+      },
+      "lore_search_max_chars": {
+        "description": "单次工具返回字数",
+        "type": "int",
+        "default": 2200,
+        "hint": "卡丘设定工具单次返回的总字数上限，0 不限。同一条消息里已经给过的设定块不再重复返回。"
+      },
+      "lore_search_limit": {
+        "description": "每条消息最多查几次",
+        "type": "int",
+        "default": 3,
+        "hint": "每条消息最多检索卡丘设定几次（至少 1）。用完后提示模型直接用已有内容回答。"
+      }
+    }
+  },
+  "memory": {
+    "type": "object",
+    "description": "群记忆与摘要",
+    "hint": "设置群聊摘要、群友印象和黑话学习。",
+    "collapsed": true,
+    "default": {},
+    "items": {
+      "enable_group_memory": {
+        "description": "开启群记忆",
+        "type": "bool",
+        "default": true,
+        "hint": "整理近期发言、话题摘要和群友印象，供之后对话参考。"
+      },
+      "learn_glossary": {
+        "description": "学习群内黑话",
+        "type": "bool",
+        "default": true,
+        "hint": "在群摘要中整理本群黑话，只在相关对话中解释词义，不学习说话语气，不额外请求模型。"
+      },
+      "summary_provider_id": {
+        "description": "摘要与印象模型",
+        "type": "string",
+        "default": "",
+        "_special": "select_provider",
+        "hint": "后台群聊摘要与群友画像提取使用的模型 ID（留空则自动复用当前会话模型）"
+      },
+      "digest_batch_size": {
+        "description": "每积累多少条消息整理一次",
+        "type": "int",
+        "default": 40,
+        "hint": "后台异步触发一次群话题摘要与群友档案更新的累积消息条数"
+      }
+    }
+  },
+  "context": {
+    "type": "object",
+    "description": "上下文与用量",
+    "hint": "闲聊和续聊使用精简背景。需要梳理群聊时使用完整背景。",
+    "collapsed": true,
+    "default": {},
+    "items": {
+      "hot_window_messages": {
+        "description": "完整背景 · 近期消息数",
+        "type": "int",
+        "default": 25,
+        "hint": "当轮保留的最近鲜活原始群消息条数"
+      },
+      "max_rolling_digests": {
+        "description": "完整背景 · 摘要段数",
+        "type": "int",
+        "default": 5,
+        "hint": "注入上下文的近期滚动话题摘要段数（每段约覆盖 40 条消息）"
+      },
+      "group_context_max_chars": {
+        "description": "完整背景 · 字数上限",
+        "type": "int",
+        "default": 4000,
+        "hint": "注入的群聊背景总字数上限，0 不限。超出时先舍弃较早发言的速览和旧便签。"
+      },
+      "light_hot_window_messages": {
+        "description": "精简背景 · 近期消息数",
+        "type": "int",
+        "default": 15,
+        "hint": "闲聊和续聊时保留的最近群消息条数（至少 5）。问到群里在聊什么时仍按完整条数注入。"
+      },
+      "light_rolling_digests": {
+        "description": "精简背景 · 摘要段数",
+        "type": "int",
+        "default": 2,
+        "hint": "闲聊和续聊时注入的滚动话题摘要段数"
+      },
+      "light_context_max_chars": {
+        "description": "精简背景 · 字数上限",
+        "type": "int",
+        "default": 2000,
+        "hint": "闲聊和续聊时群聊背景的总字数上限，0 不限"
+      },
+      "tool_history_chars": {
+        "description": "历史工具结果保留字数",
+        "type": "int",
+        "default": 200,
+        "hint": "以往轮次的工具结果和长引用在会话历史里保留的字数，0 不折叠。同一人接着追问时，上一轮暂时保持完整。"
+      }
+    }
+  },
+  "grouped_settings": {
+    "type": "bool",
+    "default": false,
+    "invisible": true,
+    "description": "分组配置迁移标记"
+  },
   "enable_anysearch": {
-    "description": "对时效问题和明确的追问按需检索，包括同一位群友刚提到的主题或引用的图片关键词。查询词会发给下面的搜索来源，只用当前会话已授权的工具。",
-    "type": "bool", "default": false
+    "type": "bool",
+    "default": false,
+    "invisible": true,
+    "description": "允许按需联网"
   },
   "search_sources": {
-    "description": "搜索来源和先后顺序。前一个没额度、超时或没有相关结果时换下一个，每条消息最多试三个。删掉的来源不会使用，没装或没启用的自动跳过。",
-    "hint": "内置搜索要先在配置文件里打开「启用网页搜索」并选好提供商。其他插件只要返回与内置搜索相同的 JSON，也可以把工具名加进来。",
     "type": "list",
-    "default": ["web_search_tavily", "web_search_baidu", "web_search_bocha", "web_search_brave", "web_search_exa", "web_search_firecrawl", "web_search_serpapi", "web_search_deepseek", "web_search_anysearch", "web_search_bing", "anysearch_search"]
+    "default": [
+      "web_search_tavily",
+      "web_search_baidu",
+      "web_search_bocha",
+      "web_search_brave",
+      "web_search_exa",
+      "web_search_firecrawl",
+      "web_search_serpapi",
+      "web_search_deepseek",
+      "web_search_anysearch",
+      "web_search_bing",
+      "anysearch_search"
+    ],
+    "invisible": true,
+    "description": "搜索来源与顺序"
   },
   "caption_only": {
-    "description": "群聊主模型只读图注。复用已有图注，主模型声明支持图片时也不向它补发原图。配置独立识图提供商后配合下方补读。",
-    "type": "bool", "default": false
+    "type": "bool",
+    "default": false,
+    "invisible": true,
+    "description": "只向主模型发送图注"
   },
   "vision_normalize_passive": {
-    "description": "只读图注时，在群聊感知阶段给动图、特殊格式和大图生成临时静态预览。原图不变；与框架群消息持久化并用时保留原图。",
-    "type": "bool", "default": true
+    "type": "bool",
+    "default": true,
+    "invisible": true,
+    "description": "生成识图预览"
   },
   "vision_detail_enabled": {
-    "description": "开启只读图注时，缺图注或追问图中文字细节可交给已配置的识图模型补读。可能增加图注请求。",
-    "type": "bool", "default": true
+    "type": "bool",
+    "default": true,
+    "invisible": true,
+    "description": "按需补读细节"
   },
   "smart_participation": {
-    "description": "启用主动观察、同人续聊和点名问候；仅限框架原生主动回复开启且概率为 0 的白名单群。",
-    "type": "bool", "default": false
+    "type": "bool",
+    "default": false,
+    "invisible": true,
+    "description": "开启群聊参与"
   },
   "followup_seconds": {
-    "description": "小绘回复后，同群原发言人无需再次点名即可接话的秒数，最多 180 秒，设 0 关闭。",
-    "type": "int", "default": 90
+    "type": "int",
+    "default": 90,
+    "invisible": true,
+    "description": "免 @ 接话时间（秒）"
   },
   "followup_turns": {
-    "description": "小绘实际回复或主动搭话后，原发言人可连续免 @ 追问的轮数，最多 5 轮，设 0 关闭。",
-    "type": "int", "default": 2
+    "type": "int",
+    "default": 2,
+    "invisible": true,
+    "description": "连续免 @ 轮数"
   },
   "observation_rate": {
-    "description": "群聊查看频率（0–100）。高价值分享与提问可越过积累阈值；0 关闭环境搭话，不影响明确点名和同人续聊。",
-    "type": "int", "default": 70
+    "type": "int",
+    "default": 70,
+    "invisible": true,
+    "description": "查看群聊频率"
   },
   "initiative": {
-    "description": "主动参与意愿（0–100）。越高越愿意贡献新话头，0 关闭主动搭话。与观察频率独立。",
-    "type": "int", "default": 60
+    "type": "int",
+    "default": 60,
+    "invisible": true,
+    "description": "主动参与意愿"
   },
   "planner_mode": {
-    "description": "行为判断：local 用本地评分；llm 用轻量聊天模型；decision 使用 AstrBot 判断提供商。后两项需指定提供商，会增加调用。",
-    "type": "string", "options": ["local", "llm", "decision"], "default": "local"
+    "type": "string",
+    "default": "local",
+    "invisible": true,
+    "description": "判断方式"
   },
   "planner_provider_id": {
-    "description": "专用于判断的完整提供商 ID。llm 填聊天提供商；decision 填判断提供商。留空时不调用，不自动降级。",
-    "type": "string", "default": ""
-  },
-  "planner_hourly_limit": {
-    "description": "每群滚动一小时内最多判断请求数（0–120，含模糊续聊、失败和放弃）。",
-    "type": "int", "default": 12
-  },
-  "planner_timeout_seconds": {
-    "description": "判断超时秒数（2–30）。超时不追发、不切其他提供商。",
-    "type": "int", "default": 8
-  },
-  "chime_provider_id": {
-    "description": "主动搭话正文的完整模型 ID。留空不主动生成；同人免 @ 追问复用当前会话，不受此项影响。",
-    "type": "string", "default": "", "_special": "select_provider"
-  },
-  "non_streaming_provider_id": {
-    "description": "需要非流式兼容的模型。仅在参与群点名、续聊或主动起草用到此模型时等待完整正文。中途取消可能没有草稿可审。留空按原方式生成。",
-    "type": "string", "default": "", "_special": "select_provider"
-  },
-  "allow_independent_chime": {
-    "description": "明确允许主动搭话单独使用上方模型。关闭时若与会话主模型不一致，暂不搭话并在星空板提示。",
-    "type": "bool", "default": false
-  },
-  "chime_cooldown_seconds": {
-    "description": "同群两次主动起草至少间隔秒数（最低 60）；明确点名和同人追问不受此间隔限制。",
-    "type": "int", "default": 720
-  },
-  "chime_hourly_limit": {
-    "description": "每群滚动一小时的主动起草上限（0–20）。起草后放弃或失败也计入。0 关闭主动起草，点名和免 @ 续聊仍可用。",
-    "type": "int", "default": 2
-  },
-  "enable_auto_router": {
-    "description": "启用三态路由，按每句话自动选闲聊、卡丘或认真模式",
-    "type": "bool",
-    "default": true
-  },
-  "casual_max_sentences": {
-    "description": "闲聊模式建议句数上限",
-    "type": "int",
-    "default": 2
-  },
-  "strip_stage_directions_in_casual": {
-    "description": "闲聊模式下自动剥离句首/段首冗余括号动作舞台腔（如“（眨眨眼，把手指交叠在身前）”）",
-    "type": "bool",
-    "default": true
-  },
-  "enable_lore_pre_inject": {
-    "description": "检测到卡拉彼丘专有名词或角色时自动毫秒级前置注入官方设定",
-    "type": "bool",
-    "default": true
-  },
-  "lore_top_k": {
-    "description": "单轮前置注入卡拉彼丘设定块最大数量",
-    "type": "int",
-    "default": 4
-  },
-  "lore_inject_max_chars": {
-    "description": "单轮前置注入卡丘设定的总字数上限，0 不限。最相关的一块始终完整保留。",
-    "type": "int", "default": 2000
-  },
-  "lore_search_max_chars": {
-    "description": "卡丘设定工具单次返回的总字数上限，0 不限。同一条消息里已经给过的设定块不再重复返回。",
-    "type": "int", "default": 2200
-  },
-  "lore_search_limit": {
-    "description": "每条消息最多检索卡丘设定几次（至少 1）。用完后提示模型直接用已有内容回答。",
-    "type": "int", "default": 3
-  },
-  "enable_review": {
-    "description": "在星空板审阅群消息、图注、决策和实际回复。仅记录下方指定群，开启前请告知群友并取得同意。",
-    "type": "bool", "default": false
-  },
-  "review_groups": {
-    "description": "审阅范围。逐项填群号或完整群会话标识，空列表不记录任何群。多平台群号相同时请用完整标识。",
-    "type": "list", "default": []
-  },
-  "reviewers": {
-    "description": "允许查看、评阅和导出的 AstrBot 后台登录用户名。留空允许所有已登录后台用户，不支持 API Key 身份。共享后台建议明确填写。",
-    "type": "list", "default": []
-  },
-  "review_retention_days": {
-    "description": "审阅记录保留天数，1–90 天。评分和示范随原记录过期，请及时导出。",
-    "type": "int", "default": 14
-  },
-  "review_max_events": {
-    "description": "每个群保留的审阅记录上限，100–50000 条。超出后删除最早的记录。",
-    "type": "int", "default": 5000
-  },
-  "enable_group_memory": {
-    "description": "启用三层群聊滚动话题摘要与群友印象档案引擎",
-    "type": "bool",
-    "default": true
-  },
-  "learn_glossary": {
-    "description": "在群摘要中整理本群黑话，只在相关对话中解释词义，不学习说话语气，不额外请求模型。",
-    "type": "bool", "default": true
-  },
-  "hot_window_messages": {
-    "description": "当轮保留的最近鲜活原始群消息条数",
-    "type": "int",
-    "default": 25
-  },
-  "group_context_max_chars": {
-    "description": "注入的群聊背景总字数上限，0 不限。超出时先舍弃较早发言的速览和旧便签。",
-    "type": "int", "default": 4000
-  },
-  "light_hot_window_messages": {
-    "description": "闲聊和续聊时保留的最近群消息条数（至少 5）。问到群里在聊什么时仍按完整条数注入。",
-    "type": "int", "default": 15
-  },
-  "light_rolling_digests": {
-    "description": "闲聊和续聊时注入的滚动话题摘要段数",
-    "type": "int", "default": 2
-  },
-  "light_context_max_chars": {
-    "description": "闲聊和续聊时群聊背景的总字数上限，0 不限",
-    "type": "int", "default": 2000
-  },
-  "tool_history_chars": {
-    "description": "以往轮次的工具结果和长引用在会话历史里保留的字数，0 不折叠。同一人接着追问时，上一轮暂时保持完整。",
-    "type": "int", "default": 200
-  },
-  "digest_batch_size": {
-    "description": "后台异步触发一次群话题摘要与群友档案更新的累积消息条数",
-    "type": "int",
-    "default": 40
-  },
-  "max_rolling_digests": {
-    "description": "注入上下文的近期滚动话题摘要段数（每段约覆盖 40 条消息）",
-    "type": "int",
-    "default": 5
-  },
-  "max_image_caption_chars": {
-    "description": "群聊上下文内单张图片描述折叠保留的最大字数",
-    "type": "int",
-    "default": 160
-  },
-  "summary_provider_id": {
-    "description": "后台群聊摘要与群友画像提取使用的模型 ID（留空则自动复用当前会话模型）",
     "type": "string",
     "default": "",
-    "_special": "select_provider"
+    "invisible": true,
+    "description": "判断提供商 ID"
+  },
+  "planner_hourly_limit": {
+    "type": "int",
+    "default": 12,
+    "invisible": true,
+    "description": "每群每小时判断上限"
+  },
+  "planner_timeout_seconds": {
+    "type": "int",
+    "default": 8,
+    "invisible": true,
+    "description": "判断超时（秒）"
+  },
+  "chime_provider_id": {
+    "type": "string",
+    "default": "",
+    "invisible": true,
+    "description": "主动起草模型"
+  },
+  "non_streaming_provider_id": {
+    "type": "string",
+    "default": "",
+    "invisible": true,
+    "description": "等待完整返回的模型"
+  },
+  "allow_independent_chime": {
+    "type": "bool",
+    "default": false,
+    "invisible": true,
+    "description": "允许使用独立起草模型"
+  },
+  "chime_cooldown_seconds": {
+    "type": "int",
+    "default": 720,
+    "invisible": true,
+    "description": "两次主动起草间隔（秒）"
+  },
+  "chime_hourly_limit": {
+    "type": "int",
+    "default": 2,
+    "invisible": true,
+    "description": "每群每小时起草上限"
+  },
+  "enable_auto_router": {
+    "type": "bool",
+    "default": true,
+    "invisible": true,
+    "description": "自动选择口吻"
+  },
+  "casual_max_sentences": {
+    "type": "int",
+    "default": 2,
+    "invisible": true,
+    "description": "闲聊建议句数"
+  },
+  "strip_stage_directions_in_casual": {
+    "type": "bool",
+    "default": true,
+    "invisible": true,
+    "description": "清理闲聊中的括号动作"
+  },
+  "enable_lore_pre_inject": {
+    "type": "bool",
+    "default": true,
+    "invisible": true,
+    "description": "提前查找相关设定"
+  },
+  "lore_top_k": {
+    "type": "int",
+    "default": 4,
+    "invisible": true,
+    "description": "每轮最多带入的设定段数"
+  },
+  "lore_inject_max_chars": {
+    "type": "int",
+    "default": 2000,
+    "invisible": true,
+    "description": "每轮设定字数上限"
+  },
+  "lore_search_max_chars": {
+    "type": "int",
+    "default": 2200,
+    "invisible": true,
+    "description": "单次工具返回字数"
+  },
+  "lore_search_limit": {
+    "type": "int",
+    "default": 3,
+    "invisible": true,
+    "description": "每条消息最多查几次"
+  },
+  "enable_review": {
+    "type": "bool",
+    "default": false,
+    "invisible": true,
+    "description": "开启审阅"
+  },
+  "review_groups": {
+    "type": "list",
+    "default": [],
+    "invisible": true,
+    "description": "记录哪些群"
+  },
+  "reviewers": {
+    "type": "list",
+    "default": [],
+    "invisible": true,
+    "description": "允许审阅的后台账号"
+  },
+  "review_retention_days": {
+    "type": "int",
+    "default": 14,
+    "invisible": true,
+    "description": "记录保留天数"
+  },
+  "review_max_events": {
+    "type": "int",
+    "default": 5000,
+    "invisible": true,
+    "description": "每群最多保留的记录数"
+  },
+  "enable_group_memory": {
+    "type": "bool",
+    "default": true,
+    "invisible": true,
+    "description": "开启群记忆"
+  },
+  "learn_glossary": {
+    "type": "bool",
+    "default": true,
+    "invisible": true,
+    "description": "学习群内黑话"
+  },
+  "hot_window_messages": {
+    "type": "int",
+    "default": 25,
+    "invisible": true,
+    "description": "完整背景 · 近期消息数"
+  },
+  "group_context_max_chars": {
+    "type": "int",
+    "default": 4000,
+    "invisible": true,
+    "description": "完整背景 · 字数上限"
+  },
+  "light_hot_window_messages": {
+    "type": "int",
+    "default": 15,
+    "invisible": true,
+    "description": "精简背景 · 近期消息数"
+  },
+  "light_rolling_digests": {
+    "type": "int",
+    "default": 2,
+    "invisible": true,
+    "description": "精简背景 · 摘要段数"
+  },
+  "light_context_max_chars": {
+    "type": "int",
+    "default": 2000,
+    "invisible": true,
+    "description": "精简背景 · 字数上限"
+  },
+  "tool_history_chars": {
+    "type": "int",
+    "default": 200,
+    "invisible": true,
+    "description": "历史工具结果保留字数"
+  },
+  "digest_batch_size": {
+    "type": "int",
+    "default": 40,
+    "invisible": true,
+    "description": "每积累多少条消息整理一次"
+  },
+  "max_rolling_digests": {
+    "type": "int",
+    "default": 5,
+    "invisible": true,
+    "description": "完整背景 · 摘要段数"
+  },
+  "max_image_caption_chars": {
+    "type": "int",
+    "default": 160,
+    "invisible": true,
+    "description": "每张图在群聊背景中保留的字数"
+  },
+  "summary_provider_id": {
+    "type": "string",
+    "default": "",
+    "invisible": true,
+    "description": "摘要与印象模型"
   }
 }

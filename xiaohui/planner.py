@@ -15,12 +15,16 @@ from .trace import blame, cost, elapsed
 ANGLES = {
     "pass": "旁听。大家在彼此接话、话题已收尾，或暂时没什么想说的。",
     "wait": "像是还有后半句，等一等。",
-    "react": "顺着让你在意的细节，说说自己的感受或偏好。",
+    "react": "顺着对方分享的意思自然回应。注意笑点或处境，别逐项点评外貌和配色。",
     "ask": "真有点好奇的话，顺口问一句。",
     "help": "问喜好就说自己的选择，真在求助时再给个有把握的办法。",
     "play": "有默契的地方，轻轻接个玩笑。",
     "care": "就那件小事陪对方说句话。",
     "bridge": "两个话头碰巧能接上时，顺口串成一句。",
+}
+CHECK_OPTIONS = {
+    "send": "还能接住原话。无关讨论、补充、追问或不同看法都允许发送。",
+    "pass": "原问题已得到相同答案、对方已明确收尾，或新信息已推翻草稿的前提。",
 }
 FOLLOW_OPTIONS = {
     "continue": "最后一句明确是接小绘上句话的追问、回答、调侃或夸奖。",
@@ -69,7 +73,7 @@ class Planner:
             getattr(self.context, "llm_generate", None)
         )
 
-    async def choose(self, umo, state, *, default="react", followup=False):
+    async def choose(self, umo, state, *, default="react", followup=False, check=False):
         if self.mode == "local":
             return Verdict(default)
         if not self.ready:
@@ -80,12 +84,14 @@ class Planner:
             calls.popleft()
         if len(calls) >= self.limit:
             return Verdict("pass", "planner_limit")
-        if umo in self.active:
+        # A pending ambient judgment must not block a live conversation.
+        lane = (umo, followup)
+        if lane in self.active:
             return Verdict("pass", "planner_busy")
         calls.append(now)
-        self.active.add(umo)
+        self.active.add(lane)
         self.metrics.record(umo, "planner", self.mode)
-        options = FOLLOW_OPTIONS if followup else ANGLES
+        options = CHECK_OPTIONS if check else FOLLOW_OPTIONS if followup else ANGLES
         answer = []
 
         def done(action, reason="", fault=""):
@@ -104,12 +110,14 @@ class Planner:
         except Exception as exc:  # noqa: BLE001 - never retry on another model.
             return done("pass", "planner_error", blame(exc))
         finally:
-            self.active.discard(umo)
+            self.active.discard(lane)
 
     async def _request(self, state, options, answer):
         """Return the choice. The raw response goes into `answer`, for its token count."""
         question = (
-            "判断最后一句是否在和小绘继续对话。"
+            "判断小绘的草稿是否还适合引用原消息发出。只考虑直接相关的新信息。"
+            if options is CHECK_OPTIONS
+            else "判断最后一句是否在和小绘继续对话。其他人也可以接她的话。明确在回别人就选 pass。"
             if options is FOLLOW_OPTIONS
             else "小绘像朋友一样在群里听大家聊天。看最后一位发言者在和谁聊，选个自然的动作。"
             "图注只是画面参考。别人之间的对话、指代不清或接得勉强时选 pass。"

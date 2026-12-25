@@ -1,4 +1,4 @@
-"""Speaker-bound continuity. Hard boundaries first, short-lived affinity second."""
+"""Short-lived exchanges anchored to replies that actually reached the group."""
 
 from __future__ import annotations
 
@@ -327,6 +327,22 @@ class ReplyWindow:
     subject: str
     noise: int = 0
     chime: str = ""
+    reply: str = ""
+    question_text: str = ""
+    members: frozenset[str] = frozenset()
+    turn: int = 0
+
+    def includes(self, sender):
+        return sender == self.sender or sender in self.members
+
+    def context(self, sender):
+        if sender == self.sender:
+            return f"这位群友上一轮说：{self.question_text}\n小绘对他说：{self.reply}"
+        who = "同一话题的另一位群友" if self.includes(sender) else "刚加入话题的新群友"
+        return (
+            f"上一轮群友说：{self.question_text}\n小绘当时回答：{self.reply}"
+            f"\n现在说话的是{who}。"
+        )
 
     def classify(
         self,
@@ -421,3 +437,51 @@ class ReplyWindow:
         ):
             return "review"
         return "stop"
+
+
+_JOIN = re.compile(r"^(?:那|所以|那么)?(?:我呢|我呐|我哪|我也|我的呢|换我呢|你觉得我|你看我|你说我|你刚才|你刚刚|你说的|你怎么|小绘|星绘)")
+_RETURN = re.compile(r"^(?:对了|话说|说起来)[，, ]*(?=你刚|你之前|你说的)")
+
+
+def shared_words(text, anchor):
+    """Match concrete details, including repeated short words like FP8."""
+    def terms(raw):
+        # Chinese attributes often insert 的 into a repeated detail (做梦 / 做的梦).
+        raw = compact(raw).lower().replace("的", "")
+        return set(re.findall(r"[a-z]+[a-z0-9]+", raw)) | set(
+            re.findall(r"(?=([\u4e00-\u9fff]{2}))", raw)
+        )
+
+    common = {"什么", "你说", "你觉", "觉得", "怎么", "刚才", "那我", "这个", "那个"}
+    return (terms(text) & terms(anchor)) - common
+
+
+def select_window(windows, sender, text, now, seconds, *, review, turn):
+    """Prefer a matching detail, then an existing participant, then recency."""
+    msg = _RETURN.sub("", text)
+    plain = compact(msg)
+    choices = []
+    for previous in reversed(windows):
+        member = previous.includes(sender)
+        age = now - previous.opened
+        gap = turn - previous.turn - 1
+        overlap = shared_words(msg, previous.reply + " " + previous.question_text)
+        if not member:
+            if age > 60 or gap > 6 or not review:
+                continue
+            if not (_JOIN.match(plain) or (overlap and "你" in plain and question(msg))):
+                continue
+        # Classify against the chosen participant, leaving the original anchor intact.
+        intent = previous.classify(previous.sender, msg, now, seconds, allow_review=review)
+        if intent == "quiet" and member:
+            return previous, intent
+        if intent not in ("continue", "review"):
+            continue
+        if not member or (review and gap > 0 and not overlap and plain not in SHORT_ANSWER):
+            intent = "review"
+        score = (bool(overlap), member, len(overlap), previous.opened)
+        choices.append((score, previous, intent))
+    if not choices:
+        return None, "stop"
+    _, previous, intent = max(choices, key=lambda row: row[0])
+    return previous, intent

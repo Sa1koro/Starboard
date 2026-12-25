@@ -652,13 +652,46 @@ class PanelTests(unittest.TestCase):
         self.assertFalse(self.ask(self.panel.drafts, "drafts", group=key)["ok"])
         self.assertFalse(keep(many[-2]["id"], draft)["ok"])
 
+    def test_extension_menu_and_requests_check_permission_separately(self):
+        entry = {"id": "extra", "title": "测试页", "subtitle": "Extra"}
+        extension = NS(permitted=lambda username: username == "alice", panel=AsyncMock(return_value={"ok": True}))
+        self.plugin.extensions = {"extra": (entry, extension)}
+        self.assertEqual(asyncio.run(self.panel.boot("alice"))["pages"], [entry])
+        self.assertEqual(asyncio.run(self.panel.boot("bob"))["pages"], [])
+        body = {"action": "extension", "page": "extra"}
+        self.assertTrue(asyncio.run(self.panel.panel("alice", body))["ok"])
+        for name in ("bob", "api_key:test"):
+            self.assertFalse(asyncio.run(self.panel.panel(name, body))["ok"])
+        self.assertFalse(asyncio.run(self.panel.panel("alice", {**body, "page": "missing"}))["ok"])
+        extension.panel.assert_awaited_once_with("alice", body)
+
+    def test_filtered_pages_use_the_entire_room_and_keep_permissions(self):
+        self.log("B", model="elsewhere")
+        for i in range(5):
+            self.log("A", text=f"上分 {i}", stage="已撤销", model="local", mode="casual")
+        self.log("A", text="上分", stage="已撤销", model="local", mode="assistant")
+        self.log("A", text="上分", stage="已撤销", model="second", mode="casual")
+        key = self.room("A")
+        self.assertEqual(self.ok(self.panel.counts, "counts", group=key)["models"], ["local", "second"])
+        filters = dict(group=key, model="local", mode="casual", q="上分", status="pending", page=2, size=3)
+        all_rows = self.store.handle("alice", dict(action="list", **filters))
+        near = self.ok(self.panel.records, "records", kind="near", **filters)
+        self.assertEqual(near, all_rows)
+        self.assertEqual((near["total"], len(near["items"])), (5, 2))
+        for size in (15, 30, 50, 100):
+            request = dict(action="list", group=key, size=size)
+            self.assertEqual(self.store.handle("alice", request)["total"], 7)
+            self.assertFalse(self.store.handle("bob", request)["ok"])
+        for invalid in ({"size": 101}, {"mode": []}, {"model": 4}):
+            self.assertFalse(self.store.handle("alice", dict(action="list", group=key, **invalid))["ok"])
+
     def test_page_asks_only_for_what_the_backend_and_the_sample_data_answer(self):
         page = ROOT / "design" / "pages" / "pages.js"
         if not page.is_file():
             self.skipTest("design sources are not part of this checkout")
         script = page.read_text(encoding="utf-8")
         asked = set(re.findall(r'call\("panel",\s*\{\s*action:\s*"(\w+)"', script))
-        asked |= set(re.findall(r'"panel" : "review", \{ action: split \? "(\w+)"', script))
+        asked |= set(re.findall(r'\{ action: split \? "(\w+)"', script))
         expected = {"boot", "counts", "records", "summary", "names", "look", "shade", "drafts", "draft"}
         self.assertEqual(asked, expected)
         sample = (ROOT / "design" / "pages" / "demo-data.js").read_text(encoding="utf-8")

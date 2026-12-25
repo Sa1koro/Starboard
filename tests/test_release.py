@@ -1,4 +1,6 @@
+import importlib
 import json
+import sys
 import re
 import sqlite3
 import tempfile
@@ -6,16 +8,85 @@ import unittest
 import zipfile
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 from tools.package_plugin import DATABASE, PLUGIN_ID, build
 from wiki.scripts.build_clean_kb import WIKI_ROOT, build_all
 from xiaohui.memory import GroupMemoryStore
 from xiaohui.observatory import VERSION
+from xiaohui.settings import settings
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_old_settings_survive_grouping_and_can_be_reset(self):
+        class Config(dict):
+            def save_config(self):
+                self.saved = True
+
+        cfg = Config()
+        cfg.schema = json.loads((ROOT / "_conf_schema.json").read_text("utf8"))
+        for key, spec in cfg.schema.items():
+            if spec["type"] == "object":
+                cfg[key] = {name: item["default"] for name, item in spec["items"].items()}
+                self.assertTrue(all(item.get("hint") for item in spec["items"].values()))
+            else:
+                cfg[key] = spec["default"]
+        old = dict(initiative=95, followup_seconds=180, review_groups=["one"],
+                   chime_provider_id="separate", chime_hourly_limit=0, enable_review=True)
+        cfg.update(old)
+        flat = settings(cfg)
+        self.assertTrue(cfg.saved)
+        self.assertEqual(settings(cfg), flat)
+        self.assertTrue(flat["grouped_settings"])
+        self.assertEqual(settings({"extras": {"initiative": 1}, "initiative": 95})["initiative"], 95)
+        self.assertEqual(cfg["chime"]["initiative"], 95)
+        self.assertEqual(cfg["review"]["review_groups"], ["one"])
+        self.assertTrue(all(flat[name] == value for name, value in old.items()))
+        cfg["chime"]["initiative"] = 60
+        cfg["review"]["enable_review"] = False
+        self.assertEqual(settings(cfg)["initiative"], 60)
+        self.assertFalse(cfg["enable_review"])
+        self.assertEqual(settings(old), old)
+
+    def test_bundled_extension_registration_and_allowlist(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(sys.modules):
+            dest = Path(temp)
+            with zipfile.ZipFile(build(dest)) as archive:
+                archive.extractall(dest)
+            root = dest / PLUGIN_ID
+            if json.loads((root / "extensions/index.json").read_text("utf8")):
+                self.skipTest("This test uses the plain distribution as a fixture")
+            folder = root / "extensions" / "extra"
+            folder.mkdir()
+            manifest = folder / "manifest.json"
+            meta = {"title": "测试页", "subtitle": "Extra", "python": ["helper.py"]}
+            manifest.write_text(json.dumps(meta), encoding="utf8")
+            (folder / "config.json").write_text('{"extra_flag":{"type":"bool","default":false}}', "utf8")
+            (folder / "module.py").write_text("from .helper import Extension", "utf8")
+            (folder / "helper.py").write_text("class Extension:\n    def __init__(self, plugin): self.plugin = plugin\n", "utf8")
+            (folder / "page.js").write_text("window.StarboardPages = {extra: function () {}}", "utf8")
+            (folder / "local.json").write_text("[]", "utf8")
+            with zipfile.ZipFile(build(dest / "custom", root)) as archive:
+                self.assertNotIn(f"{PLUGIN_ID}/extensions/extra/local.json", archive.namelist())
+                self.assertIn("extra_flag", json.loads(archive.read(f"{PLUGIN_ID}/_conf_schema.json")))
+                self.assertIn(b"StarboardPages = {extra", archive.read(f"{PLUGIN_ID}/views/starboard/index.html"))
+                archive.extractall(dest / "installed")
+            installed = dest / "installed" / PLUGIN_ID
+            installed.rename(installed.with_name("example_package"))
+            with patch.object(sys, "path", [str(installed.parent), *sys.path]):
+                loader = importlib.import_module("example_package.xiaohui.extensions")
+                page, module = loader.load_extensions(self)["extra"]
+                self.assertEqual(page["title"], "测试页")
+                self.assertIs(module.plugin, self)
+                (installed.parent / "example_package/extensions/index.json").write_text("[]", "utf8")
+                self.assertEqual(loader.load_extensions(self), {})
+            for invalid in ["../main.py", "local.json"]:
+                manifest.write_text(json.dumps({**meta, "python": [invalid]}), "utf8")
+                with self.assertRaises(ValueError):
+                    build(dest / "invalid", root)
+
     def test_rebuild_matches_bundled_database(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)

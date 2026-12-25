@@ -15,13 +15,12 @@ from .attention import contains, is_echo, question, semantic_text
 from .capabilities import shared_content
 from .chime import PendingChime
 from .compat import session_allows
-from .followup import ReplyWindow, is_praise
+from .followup import ReplyWindow, is_praise, select_window, shared_words
 from .observatory import PLUGIN, Observatory
 from .planner import ANGLES, Planner, bounded_rate, conversation_hint
 from .router import sanitize_casual_reply
 from .social import (
-    CHANGE,
-    HUSH,
+    SENSITIVE,
     LAUGH,
     WRAP,
     Decision,
@@ -56,8 +55,8 @@ class Participation:
         self.planner = Planner(context, cfg, self.metrics)
         self.rooms: dict[str, Room] = {}
         self.pending: dict[str, PendingChime] = {}
-        self.windows: dict[str, ReplyWindow] = {}
-        self.inflight: dict[str, tuple[str, str, float]] = {}
+        self.windows: dict[str, list[ReplyWindow]] = {}
+        self.inflight: dict[tuple[str, str], tuple[str, float]] = {}
         self.cooldown = max(60, int(cfg.get("chime_cooldown_seconds", 720)))
         self.hourly = max(0, min(20, int(cfg.get("chime_hourly_limit", 2))))
         self.view_rate = bounded_rate(cfg.get("observation_rate", 70))
@@ -96,9 +95,11 @@ class Participation:
         for key in list(self.pending):
             self.cancel(key, "stopped")
 
-    def _store(self, event, d):
+    def _store(self, event, d, *, source=None):
         umo = event.unified_msg_origin
         room = self.rooms[umo]
+        if d.delay and umo in self.pending:
+            d = Decision(reason="occupied")
         room.counters[d.action] += 1
         event.set_extra("_xh_decision", d)
         if d.action in ("repeat", "mute", "nod", "summon") or (
@@ -107,12 +108,16 @@ class Participation:
             # Prevent the default request, not other plugins.
             event.should_call_llm(True)
         if d.action in ("mute", "hush_reply"):
+            self.windows.pop(umo, None)
+            self.cancel(umo, "mute")
             self.metrics.record(umo, "muted", "mute")
         elif d.action == "repeat":
             self.metrics.record(umo, "repeat", "duplicate")
         elif d.delay:
             self.metrics.record(umo, "views", d.action)
-            gate = PendingChime()
+            # Freeze the target now. A different topic may be last when the wait ends.
+            source = source or room
+            gate = PendingChime(source.lines[-1], source.prompt(d, time.monotonic()))
             self.pending[umo] = gate
             event.set_extra("_xh_gate", gate)
         elif d.reason:
@@ -160,108 +165,97 @@ class Participation:
         if not (direct or other) and room.redelivered(mid, sender, text, now):
             self._store(event, Decision(reason="duplicate"))
             return
-        prev_line = room.lines[-1] if room.lines else None
-        supplement = bool(
-            umo in self.pending
-            and prev_line
-            and prev_line.sender == sender
-            and now - prev_line.at <= 18
-            and prev_line.visible
-            and not (other or direct or media)
-        )
+        gate = self.pending.get(umo)
         plain = compact(text)
         noise = not (direct or other or media) and bool(LAUGH.fullmatch(plain))
-        # A short comment on the same topic can coexist with an ongoing draft.
-        # While waiting, keep merging the speaker's supplements as before.
-        gate = self.pending.get(umo)
-        if (
-            gate
-            and gate.subject
-            and gate.asides_left
-            and now < gate.until
-            and not (direct or other or media or noise)
-            and len(text) < 60
-            and topic(text) == gate.subject
-            and not text.startswith(("/", *CHANGE))
-            and not event.get_extra("handlers_parsed_params", {})
-            and not contains(plain, ("小绘", "星绘", "机器人", "别说", "别回"))
-            and not HUSH.search(plain)
-            and not WRAP.search(plain)
-            and not question(text)
-        ):
-            gate.asides_left -= 1
-            event.set_extra("_xh_generation", room.generation)
-            self.metrics.record(umo, "observed")
-            room.observe(text, sender, now, mid=mid, view_rate=0)
-            return
+        command = text.startswith("/") or event.get_extra("handlers_parsed_params", {})
+        reply = next((c for c in chain if isinstance(c, Comp.Reply)), None)
+        quote_id = str(getattr(reply, "id", "") or "")
+        supplement = False
+        if gate and not gate.judging and now - gate.target.at > 90:
+            self.cancel(umo, "stale")
+            gate = None
+        if gate and not noise:
+            owner = gate.target.sender == sender
+            answers_target = bool(quote_id and quote_id == gate.target.mid)
+            supplement = (
+                owner and not (gate.judging or direct or other or command or media)
+                and now - gate.target.at <= 18 and gate.distance == 0
+            )
+            if direct and (answers_target or (owner and semantic_text(text) == semantic_text(gate.target.text))):
+                self.cancel(umo, "answered")
+            elif owner and not other and re.search(
+                r"^(?:算了|不用了|别回了?|不用回了?|不问了|解决了|知道了)$", plain
+            ):
+                self.cancel(umo, "withdrawn")
+            elif supplement:
+                self.cancel(umo, "pause")
+            elif not gate.judging and answers_target:
+                self.cancel(umo, "answered")
+            else:
+                gate.distance += 1
+                # Never turn a private direction to another member into ambient evidence.
+                if text and not (command or direct or other or SENSITIVE.search(text)):
+                    related = owner or bool(shared_words(text, gate.target.content))
+                    if related or (not question(text) and not topic(text)):
+                        label = "原发言人" if owner else "其他群友"
+                        gate.updates.append(f"{label}：{text[:120]}")
+                elif answers_target and not (command or direct or SENSITIVE.search(text)):
+                    # Preserve the reference without forwarding a member's directed text.
+                    gate.updates.append("有群友引用原话接话，内容未知。")
+
         if not noise:
-            self.cancel(umo, "pause" if supplement else "superseded")
             room.generation += 1
         event.set_extra("_xh_generation", room.generation)
-        if text.startswith("/") or event.get_extra("handlers_parsed_params", {}):
+        windows = self.windows.get(umo, [])
+        windows[:] = [w for w in windows if now - w.opened <= self.window_seconds]
+        if command or (at_all and not at_me):
             room.interrupt(now, sender)
-            self.windows.pop(umo, None)
-            return
-        if at_all and not at_me:
-            room.interrupt(now, sender)
-            self.windows.pop(umo, None)
-            event.should_call_llm(True)
+            windows[:] = [w for w in windows if not w.includes(sender)]
+            if not command:
+                event.should_call_llm(True)
             return
         self.metrics.record(umo, "observed")
         if at_me:
             event.set_extra("_xh_invited", quoting_other or not quoted)
         # Someone re-quoting us while an identical implicit search is still running.
-        in_flight = self.inflight.get(umo)
+        key = (umo, sender)
+        in_flight = self.inflight.get(key)
         if in_flight:
-            user, fingerprint, until = in_flight
+            fingerprint, until = in_flight
             if now >= until:
-                self.inflight.pop(umo, None)
-            elif (
-                sender == user
-                and not other
-                and not media
-                and semantic_text(text) == fingerprint
-            ):
+                self.inflight.pop(key, None)
+            elif not other and not media and semantic_text(text) == fingerprint:
                 self._store(event, Decision("repeat"))
                 return
-        prev = self.windows.pop(umo, None)
-        intent = "stop"
-        if (
-            prev
-            and not direct
-            and now >= room.quiet_until
-            and self.window_seconds
-            and self.window_turns
-        ):
-            intent = prev.classify(
-                sender,
-                text,
-                now,
-                self.window_seconds,
-                directed_elsewhere=other,
-                media=media,
-                allow_review=self.planner.mode != "local",
+        prev, intent = None, "stop"
+        if windows and not (direct or other or media) and now >= room.quiet_until:
+            prev, intent = select_window(
+                windows, sender, text, now, self.window_seconds,
+                review=self.planner.mode != "local", turn=room.generation,
             )
-            if intent == "ignore":
-                self.windows[umo] = prev
         continuing = intent in ("continue", "quiet", "review")
-        if (
-            prev
-            and (continuing or direct)
-            and sender == prev.sender
-            and not other
-            and now - prev.opened <= self.window_seconds
-        ):
-            event.set_extra("_xh_praise", is_praise(text))
+        if direct or continuing:
+            event.set_extra("_xh_praise", is_praise(text) and any(w.includes(sender) for w in windows))
+        if not (other or direct or continuing) and WRAP.search(plain):
+            windows[:] = [w for w in windows if not w.includes(sender)]
+        if prev:
+            gap = max(0, room.generation - prev.turn - 1)
+            event.set_extra("_xh_gap", gap)
+            event.set_extra("_xh_join", not prev.includes(sender))
+            event.set_extra("_xh_asides", [
+                line.text[:100] for line in list(room.lines)[-min(4, gap):]
+                if gap and line.at > prev.opened and line.text
+            ])
         media_type, summary = shared_content(chain)
         if summary:
             event.set_extra("_xh_shared", summary)
-        reply = next((c for c in chain if isinstance(c, Comp.Reply)), None)
         if not (direct or continuing or other) and any(
             isinstance(c, getattr(Comp, "Image", ())) for c in chain
         ):
             # Wait for the native description. A new photo starts its own turn.
-            event.set_extra("_xh_image_candidate", (text, mid))
+            room.interrupt(now, sender)
+            event.set_extra("_xh_image_candidate", (text, mid, room.lines[-1]))
             return
         d = room.observe(
             text,
@@ -275,7 +269,7 @@ class Participation:
             preview=summary,
             mid=mid,
             quote=quote,
-            quote_id=str(getattr(reply, "id", "") or ""),
+            quote_id=quote_id,
             quote_sender=str(getattr(reply, "sender_id", "") or ""),
             cooldown=self.cooldown,
             hourly=self.hourly,
@@ -314,23 +308,30 @@ class Participation:
             return
         umo = event.unified_msg_origin
         room = self.rooms[umo]
-        if event.get_extra("_xh_generation") != room.generation:
+        text, mid, placeholder = pending
+        event.set_extra("_xh_image_candidate", None)
+        distance = room.generation - event.get_extra("_xh_generation")
+        latest = next((line for line in reversed(room.lines) if line.sender == placeholder.sender), None)
+        if latest is not placeholder or distance > 6 or time.monotonic() - placeholder.at > 60:
             self.metrics.record(umo, "skipped", "stale")
             return
-        text, mid = pending
-        event.set_extra("_xh_image_candidate", None)
         if not caption and not text:
-            room.interrupt(time.monotonic(), str(event.get_sender_id()))
             self.metrics.record(umo, "skipped", "no_caption")
             return
         captions = event.get_extra("_xh_image_captions", ()) or (
             (caption,) if caption else ()
         )
         event.set_extra("_xh_image_captions", None)
-        d = room.observe(
+        # Evaluate the image in its original position. Keep later messages in order.
+        index = next(i for i, line in enumerate(room.lines) if line is placeholder)
+        history = room.lines.copy()
+        while len(history) > index:
+            history.pop()
+        snapshot = replace(room, lines=history)
+        d = snapshot.observe(
             text,
-            str(event.get_sender_id()),
-            time.monotonic(),
+            placeholder.sender,
+            placeholder.at,
             attachment=True,
             media="image",
             captions=captions,
@@ -339,7 +340,11 @@ class Participation:
             hourly=self.hourly,
             view_rate=self.view_rate,
         )
-        self._store(event, d)
+        room.lines[index] = snapshot.lines[-1]
+        self._store(event, d, source=snapshot)
+        gate = event.get_extra("_xh_gate", None)
+        if gate:
+            gate.distance = distance
 
     async def allowed(self, event):
         return (
@@ -354,7 +359,6 @@ class Participation:
         """Only the send callback can open a window for the original speaker."""
         umo = event.unified_msg_origin
         self.sent(umo, text)
-        self.windows.pop(umo, None)
         d = event.get_extra("_xh_decision", None)
         if (
             not d
@@ -373,12 +377,16 @@ class Participation:
             if d.action == "followup" and prior
             else self.window_turns
         )
-        if left <= 0:
-            return
         cid = event.get_extra("_xh_dialog_cid", "")
         if cid is None or (not cid and d.action != "summon" and not chime):
             return
-        self.windows[umo] = ReplyWindow(
+        windows = self.windows.setdefault(umo, [])
+        windows[:] = [w for w in windows if w is not prior and w.cid == cid]
+        if left <= 0:
+            return
+        sender = str(event.get_sender_id())
+        members = prior.members | {prior.sender} if prior else frozenset()
+        windows.append(ReplyWindow(
             str(event.get_sender_id()),
             cid,
             now,
@@ -386,7 +394,12 @@ class Participation:
             bool(re.search(r"[?？吗呢么嘛][。！…~～\s]*$", text)),
             topic(event.message_str or "") or topic(text),
             chime=text[:240] if chime or d.action == "summon" else "",
-        )
+            reply=text[:320],
+            question_text=(event.message_str or "")[:160],
+            members=members | {sender},
+            turn=self.rooms[umo].generation,
+        ))
+        del windows[:-8]
 
     async def request_followup(self, event):
         """Follow-ups are ordinary turns on the current session, not ambient generations."""
@@ -401,7 +414,8 @@ class Participation:
 
         if not await self.allowed(event):
             return skip("not_allowed")
-        if not event.message_str or str(event.get_sender_id()) != prev.sender:
+        sender = str(event.get_sender_id())
+        if not event.message_str or not sender:
             return skip("other")
         if (
             self.context.get_config(umo=umo)
@@ -419,15 +433,23 @@ class Participation:
         cid = await manager.get_curr_conversation_id(umo)
         if (cid or "") != prev.cid:
             return skip("no_context")
-        if event.get_extra("_xh_review", False):
-            if (
-                room.last_bot > prev.opened
+
+        def stale():
+            return (
+                self.closed
+                or time.monotonic() < room.quiet_until
                 or time.monotonic() - prev.opened > self.window_seconds
-                or event.get_extra("_xh_generation") != room.generation
-            ):
-                return skip("stale")
-            last = room.recent_replies[-1] if room.recent_replies else ""
-            state = f"小绘上句：{last}\n原发言者接着说：{event.message_str[:160]}"
+                or not any(w is prev for w in self.windows.get(umo, ()))
+            )
+
+        if stale():
+            return skip("stale")
+        if event.get_extra("_xh_review", False):
+            side = "\n".join(event.get_extra("_xh_asides", []))
+            state = prev.context(sender)
+            if side:
+                state += f"\n中间的群聊（可能无关）：\n{side}"
+            state += f"\n当前发言：{event.message_str[:160]}"
             verdict = await self.planner.choose(
                 umo, state, followup=True, default="pass"
             )
@@ -441,7 +463,7 @@ class Participation:
             # Create the first conversation only once the user actually replies.
             if not prev.chime or not await self.allowed(event):
                 return skip("not_allowed")
-            if event.get_extra("_xh_generation") != room.generation:
+            if stale():
                 return skip("stale")
             cid = await manager.new_conversation(umo)
         conversation = await manager.get_conversation(umo, cid)
@@ -449,22 +471,16 @@ class Participation:
             return skip("no_context")
         if not await self.allowed(event):
             return skip("not_allowed")
-        now = time.monotonic()
-        if (
-            self.closed
-            or now < room.quiet_until
-            or now - prev.opened > self.window_seconds
-            or room.last_bot > prev.opened
-            or event.get_extra("_xh_generation") != room.generation
-        ):
+        if stale():
             return skip("stale")
+        now = time.monotonic()
         room.counters["continued"] += 1
         fingerprint = semantic_text(
             " ".join(c.text for c in event.get_messages() if isinstance(c, Comp.Plain))
         )
         if fingerprint:
-            marker = (prev.sender, fingerprint, now + 45)
-            self.inflight[umo] = marker
+            marker = (fingerprint, now + 45)
+            self.inflight[umo, sender] = marker
             event.set_extra("_xh_inflight", marker)
         return event.request_llm(
             prompt=event.message_str,
@@ -475,8 +491,9 @@ class Participation:
     def finish_followup(self, event):
         umo = event.unified_msg_origin
         marker = event.get_extra("_xh_inflight", None)
-        if marker and self.inflight.get(umo) == marker:
-            self.inflight.pop(umo, None)
+        key = (umo, str(event.get_sender_id()))
+        if marker and self.inflight.get(key) == marker:
+            self.inflight.pop(key, None)
 
     def hint(self, event, text):
         room = self.rooms.get(event.unified_msg_origin)
@@ -507,10 +524,21 @@ class Participation:
                         event.set_extra("_xh_dialog_cid", None)
                 if gate and gate.is_set():
                     text = ""
+            if text and gate and (gate.distance or gate.target.captions):
+                event.set_extra("_xh_quote_target", gate.target.mid)
             if review:
                 await review(event, text)
                 if text and gate and gate.is_set():
                     await review(event, "")
+                    return ""
+            if text and gate:
+                if gate.distance:
+                    event.set_extra("_xh_quote_target", gate.target.mid)
+                if gate.is_set() or not await self.allowed(event) or gate.is_set():
+                    if not gate.is_set():
+                        self.cancel(umo, "not_allowed")
+                    if review:
+                        await review(event, "")
                     return ""
             return text
         finally:
@@ -565,7 +593,8 @@ class Participation:
             now = time.monotonic()
             if why := room.blocker(now, self.cooldown, self.hourly):
                 return skip(why)
-            prompt = room.prompt(d, now)
+            gate.judging = True
+            prompt = gate.prompt
             if not prompt:
                 return skip("no_context")
             if self.glossary:
@@ -610,11 +639,6 @@ class Participation:
             if why := room.blocker(now, self.cooldown, self.hourly):
                 return skip(why)
             room.attempts.append(now)
-            if d.action not in ("unanswered", "care") and room.lines:
-                target = room.lines[-1]
-                if not question(target.text):
-                    gate.subject = target.topic
-                    gate.until = now + 12
             if d.threads:
                 room.last_bridge = now
             room.counters["requests"] += 1
@@ -652,7 +676,23 @@ class Participation:
                 event.set_extra("_xh_review_skip", "echo")
                 self.metrics.record(umo, "repeat", "echo")
                 return ""
-            return accept_chime(text, d.allow_joke) or skip("skip")
+            text = accept_chime(text, d.allow_joke)
+            if not text:
+                return skip("skip")
+            if gate.updates and self.planner.mode != "local":
+                notes = "\n".join(gate.updates)
+                state = f"原对话：\n{prompt}\n草稿：{text}\n后来：\n{notes}"
+                check = await gate.run(self.planner.choose(umo, state, check=True))
+                if not check or gate.is_set():
+                    return ""
+                # A busy or unavailable planner cannot veto a finished, valid reply.
+                reason = "按原消息发送" if check.action == "send" else "已有回答或前提改变"
+                if check.reason:
+                    reason = "复核暂不可用，按本地结果处理"
+                mark(event, "recheck", check.ms or 0, tokens=check.tokens, note=reason, fault=check.fault)
+                if check.action == "pass" and not check.reason:
+                    return skip("resolved")
+            return text
         except Exception as exc:  # noqa: BLE001 - optional drafts fail closed.
             logger.warning(f"[XiaohuiCore] Optional reply failed: {type(exc).__name__}")
             if drafting is not None:
@@ -664,5 +704,11 @@ class Participation:
 
     def sent(self, umo, text):
         if umo in self.rooms:
-            self.cancel(umo, "answered")
+            gate = self.pending.get(umo)
+            if gate and not gate.judging:
+                # Respect the 45-second pause before requesting a new draft.
+                self.cancel(umo, "cooldown")
+            elif gate:
+                gate.distance += 1
+                gate.updates.append(f"小绘刚发过：{text[:120]}")
             self.rooms[umo].said(time.monotonic(), text)

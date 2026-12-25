@@ -245,7 +245,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         )
         self.assertFalse([r async for r in flow])
         await self.app.on_decorating_result(next_msg)
-        self.assertEqual(self.app.social.windows[u].remaining, 1)
+        self.assertEqual(self.app.social.windows[u][-1].remaining, 1)
         self.assertEqual(self.app.metrics.group(u).counts["followups"], 1)
         self.ctx.llm_generate.assert_not_awaited()
 
@@ -325,7 +325,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(snapshot["groups"][0]["counts"]["posted"], 1)
         self.assertNotIn("风景图", str(snapshot))
         self.assertNotIn(e.unified_msg_origin, str(snapshot))
-        self.assertEqual(self.app.social.windows[e.unified_msg_origin].sender, "one")
+        self.assertEqual(self.app.social.windows[e.unified_msg_origin][-1].sender, "one")
         # The draft used the last hourly slot. A reply to it is still a normal turn.
         self.app.social.hourly = 1
         follow = self.ev("要", mid="answer")
@@ -339,6 +339,125 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
             for p in requests[0].extra_user_content_parts
         ))
         self.ctx.llm_generate.assert_awaited_once()
+
+    async def test_parallel_followups_and_new_participant(self):
+        social = self.app.social
+        social.planner.mode = "llm"
+        social.planner.provider = "tiny"
+        await self.direct(self.ev("今晚跑推理", direct=True), "怕是连做梦都在跑推理了吧？")
+        await self.receive(self.ev("额度更多😂", sender="two", mid="aside"))
+        await self.direct(self.ev("吃啥", direct=True, sender="two", mid="other"), "去吃冰淇淋？")
+        self.ctx.llm_generate.return_value = NS(completion_text="continue")
+        follow = self.ev("你怎么知道我做的梦", mid="dream")
+        await self.receive(follow)
+        reqs = [v async for v in self.app.maybe_join(follow)]
+        self.assertEqual(len(reqs), 1)
+        await self.app.on_llm_request(follow, reqs[0])
+        self.assertIn("做梦都在跑推理", str(reqs[0].extra_user_content_parts))
+        self.assertEqual(len(social.windows[follow.unified_msg_origin]), 2)
+        join = self.ev("那我呢？", mid="join", sender="three")
+        await self.receive(join)
+        self.assertTrue(join.get_extra("_xh_join"))
+        self.assertTrue(join.get_extra("_xh_review"))
+        self.assertEqual(len([r async for r in self.app.maybe_join(join)]), 1)
+        self.assertIn("冰淇淋", self.ctx.llm_generate.await_args.kwargs["prompt"])
+        self.assertIn("新群友", self.ctx.llm_generate.await_args.kwargs["prompt"])
+        other = self.ev("那我呢？", self.comp.At(qq="two"), sender="four", mid="elsewhere")
+        await self.receive(other)
+        self.assertFalse(other.get_extra("_xh_previous"))
+        self.assertFalse(social.rooms[follow.unified_msg_origin].attempts)
+
+    async def test_fp8_keeps_original_target_through_wait_judgment_and_draft(self):
+        self.app.cfg["allow_independent_chime"] = True
+        self.app.social.planner.mode = "llm"
+        self.app.social.planner.provider = "tiny"
+        e = self.ev("FP8不是更慢吗？", mid="fp8")
+        e.chain_result = lambda chain: chain
+        await self.receive(e)
+        d = e.get_extra("_xh_decision")
+        self.assertEqual(d.action, "unanswered")
+        e.set_extra("_xh_decision", replace(d, delay=0.001))
+        await self.receive(self.ev("有人打排位吗？", sender="two", mid="game"))
+
+        async def respond(**kw):
+            if kw["chat_provider_id"] == "tiny":
+                await self.receive(self.ev("今晚吃啥？", sender="four", mid="food"))
+                return NS(completion_text="help")
+            self.assertIn("FP8", kw["prompt"])
+            self.assertNotIn("排位", kw["prompt"])
+            await self.receive(self.ev("老版本么", sender="three", mid="aside"))
+            return NS(completion_text="前辈用的哪张卡呀？")
+
+        self.ctx.llm_generate.side_effect = respond
+        replies = [v async for v in self.app.maybe_join(e)]
+        self.assertEqual(len(replies), 1)
+        self.assertEqual(replies[0][0].id, "fp8")
+        self.assertEqual(replies[0][1].text, "前辈用的哪张卡呀？")
+        self.assertEqual(self.ctx.llm_generate.await_count, 2)
+        self.assertEqual(len(self.app.social.rooms[e.unified_msg_origin].attempts), 1)
+
+    async def test_answered_question_finishes_draft_before_review_veto(self):
+        self.app.cfg["allow_independent_chime"] = True
+        self.app.social.planner.mode = "llm"
+        self.app.social.planner.provider = "tiny"
+        event = self.ev("这座山几点开放？")
+        await self.receive(event)
+        event.set_extra("_xh_decision", replace(event.get_extra("_xh_decision"), delay=0.001))
+
+        async def answer(**kw):
+            if kw["chat_provider_id"] == "draft":
+                await self.receive(self.ev("山门早上八点开", mid="ans", sender="two"))
+                return NS(completion_text="早上八点就能进去了哦。")
+            return NS(completion_text="pass" if "草稿" in kw["prompt"] else "help")
+
+        self.ctx.llm_generate.side_effect = answer
+        self.assertEqual([v async for v in self.app.maybe_join(event)], [])
+        self.assertEqual(event.get_extra("_xh_review_skip"), "resolved")
+        self.assertIn("早上八点", event.get_extra("_xh_review_draft"))
+        self.assertEqual(self.ctx.llm_generate.await_count, 3)
+
+    async def test_same_speaker_returns_to_an_older_topic_during_cooldown(self):
+        self.app.social.planner.mode = "llm"
+        self.app.social.planner.provider = "tiny"
+        await self.direct(self.ev("配额快过期了", direct=True), "连做梦都在跑推理吧？")
+        await self.direct(self.ev("晚饭呢", direct=True, mid="new"), "你想吃什么？")
+        await self.receive(self.ev("额度更多", mid="aside", sender="other"))
+        event = self.ev("你怎么知道我做的梦", mid="dream")
+        await self.receive(event)
+        self.assertIn("做梦", event.get_extra("_xh_previous").reply)
+        self.assertEqual(len([r async for r in self.app.maybe_join(event)]), 1)
+        self.ctx.llm_generate.assert_not_called()
+
+    async def test_uncertain_join_while_others_chat_keeps_the_original_window(self):
+        planner = self.app.social.planner
+        planner.mode = "llm"
+        planner.provider = "tiny"
+        await self.direct(self.ev("今天吃什么", direct=True), "想吃冰淇淋吗？")
+        join = self.ev("那我呢？", sender="two", mid="join")
+        await self.receive(join)
+
+        async def decide(**kwargs):
+            await self.receive(self.ev("排位开了", sender="three", mid="game"))
+            return NS(completion_text="pass")
+
+        self.ctx.llm_generate.side_effect = decide
+        self.assertFalse([r async for r in self.app.maybe_join(join)])
+        original = self.ev("要", mid="yes")
+        await self.receive(original)
+        self.assertEqual(len([r async for r in self.app.maybe_join(original)]), 1)
+        self.assertEqual(original.get_extra("_xh_previous").remaining, 2)
+
+    async def test_late_caption_can_cross_an_aside_without_including_it(self):
+        photo = self.ev("这张照片在哪儿拍的？", self.comp.Image(file="no"), mid="photo")
+        await self.app.read_room(photo)
+        await self.receive(self.ev("我刚回家", mid="aside", sender="two"))
+        self.app.social.observe_image(photo, "照片里有人站在天台看流星雨")
+        gate = photo.get_extra("_xh_gate")
+        self.assertEqual(gate.target.mid, "photo")
+        self.assertEqual(gate.distance, 1)
+        self.assertIn("流星雨", gate.prompt)
+        self.assertNotIn("刚回家", gate.prompt)
+        self.assertEqual(self.app.social.rooms[photo.unified_msg_origin].lines[-1].mid, "aside")
 
     async def test_ambiguous_short_choice_is_reviewed_with_the_actual_question(self):
         self.app.social.planner.mode = "llm"
@@ -458,7 +577,8 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         async def answer(**kw):
             planner = kw["chat_provider_id"] == "tiny"
             usage = NS(input_other=300 if planner else 900, input_cached=0, output=2 if planner else 30)
-            return NS(completion_text="help" if planner else "山顶那边日出好看呀。", usage=usage)
+            return NS(completion_text="help" if planner else "山顶那边日出好看呀。",
+                      usage=usage, raw_completion={"model": "judge" if planner else "served"})
 
         self.ctx.llm_generate.side_effect = answer
         e, said = await candidate("有人知道这座山几点开放吗", "two")
@@ -467,6 +587,10 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         await self.app.remember_speech(e)
         item = detail("几点开放")
         self.assertEqual(item["kind"], "chime")
+        self.assertEqual(item["model"], "served")
+        self.assertEqual(item["mode"], "casual")
+        self.assertEqual(item["decision"]["配置模型"], "draft")
+        self.assertEqual(item["decision"]["模型依据"], "供应商返回")
         self.assertEqual(set(item["trace"]), {"views", "planner", "requests", "posted"})
         self.assertEqual(item["trace"]["planner"]["tokens"], 302)
         self.assertEqual(item["trace"]["requests"]["tokens"], 930)
@@ -519,7 +643,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
 
         drafting = asyncio.create_task(join())
         await asyncio.wait_for(blocked.wait(), 2)
-        await self.app.read_room(self.ev("坐地铁到东门吧", sender="two"))
+        await self.app.read_room(self.ev("小绘先别说话", direct=True, sender="two"))
         self.assertEqual(await asyncio.wait_for(drafting, 2), [])
         self.assertTrue(stopped.is_set())
         self.ctx.get_provider_by_id.assert_called_once_with("draft")
@@ -624,7 +748,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         )
 
         async def inject(**kw):
-            await self.app.read_room(self.ev("这周开", sender="two"))
+            await self.app.read_room(self.ev("小绘先别说话", direct=True, sender="two"))
             return NS(completion_text="ask")
 
         self.ctx.llm_generate.side_effect = inject

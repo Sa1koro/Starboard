@@ -3,24 +3,28 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from contextlib import aclosing
 
 from .prompt import visible_text
-from .trace import cost
+from .trace import cost, reported_model
 
 
 class PendingChime(asyncio.Event):
     """Set when the opportunity has passed. Only the current request is interrupted."""
 
-    def __init__(self):
+    def __init__(self, target, prompt):
         super().__init__()
         self.reason = ""
-        self.subject = ""
-        self.until = 0.0
-        self.asides_left = 2
+        self.target = target
+        self.prompt = prompt
+        self.updates = deque(maxlen=8)
+        self.judging = False
+        self.distance = 0
         self.draft = ""
         self.complete = False
         self.tokens = 0
+        self.model = ""
 
     async def run(self, request):
         """Stop a blocked provider even if its next chunk never arrives."""
@@ -52,6 +56,7 @@ class PendingChime(asyncio.Event):
                         received = True
                         # Usage on successive frames is cumulative.
                         self.tokens = cost(part) or self.tokens
+                        self.model = reported_model(part) or self.model
                         if not part.is_chunk:
                             self.draft = visible_text(part.completion_text or "")
                             self.complete = True
@@ -73,5 +78,6 @@ class PendingChime(asyncio.Event):
         if not self.is_set():
             result = await context.llm_generate(chat_provider_id=pid, **args)
             self.tokens = cost(result)
+            self.model = reported_model(result)
             self.draft = visible_text(result.completion_text or "")
             self.complete = True

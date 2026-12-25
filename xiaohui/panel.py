@@ -31,7 +31,7 @@ from pathlib import Path
 
 from .observatory import PLUGIN, search_available
 from .retrieval import SOURCES, source_label
-from .review import _FIELDS, _STATUS, _row, scrub
+from .review import activity_page, scrub
 from .status import RESTING
 
 LOOKS = ("paper", "lobby", "tablet")
@@ -147,6 +147,15 @@ class Panel:
         action = body["action"]
         if action == "boot":
             return await self.boot(username)
+        if action == "extension":
+            name = body.get("page")
+            extensions = getattr(self.plugin, "extensions", {})
+            if not isinstance(name, str) or name not in extensions:
+                return {"ok": False, "error": DENIED}
+            _, extension = extensions[name]
+            if not extension.permitted(username):
+                return {"ok": False, "error": DENIED}
+            return await extension.panel(username, body)
         if action in ("counts", "records", "summary", "names", "drafts", "draft"):
             return await asyncio.to_thread(getattr(self, action), username, body)
         if action == "look":
@@ -212,6 +221,10 @@ class Panel:
         return {
             "ok": True,
             "snapshot": {**snapshot, "review_enabled": bool(store)},
+            "pages": [
+                page for page, extension in getattr(self.plugin, "extensions", {}).values()
+                if extension.permitted(username)
+            ],
             "rooms": rooms,
             "window": {
                 "seconds": plugin.social.window_seconds,
@@ -303,6 +316,9 @@ class Panel:
                        FROM activities WHERE room=? GROUP BY kind, moved""",
                     (_IDLE, key),
                 ).fetchall()
+                models = [r[0] for r in db.execute(
+                    "SELECT DISTINCT model FROM activities WHERE room=? AND model!='' ORDER BY model", (key,)
+                )]
             counts = dict.fromkeys(("all", *_KINDS, "near", "idle"), 0)
             totals = dict.fromkeys(("spoke", "reviewed", "approved"), 0)
             for r in rows:
@@ -313,48 +329,24 @@ class Panel:
                     counts["near" if r["moved"] else "idle"] += r["n"]
                 for name in totals:
                     totals[name] += r[name]
-            return {"counts": counts, **totals, "pending": counts["all"] - totals["reviewed"]}
+            return {
+                "counts": counts, **totals, "models": models,
+                "pending": counts["all"] - totals["reviewed"],
+            }
 
         return self._guard(work)
 
     def records(self, username, body):
-        """Silent records, split by whether she considered speaking.
-
-        The review list filters by kind only, so this serves the two halves of
-        `silent` in the same row shape, under the same account and room checks.
-        """
+        """Same query as review/list, for the two subsets of silent records."""
         store = self.store
         if not store or not store.permitted(username):
             return {"ok": False, "error": DENIED}
 
         def work():
-            near = {"near": True, "idle": False}.get(body.get("kind"))
-            status = body.get("status", "all")
-            if near is None or type(status) is not str or status not in _STATUS:
-                raise ValueError("筛选项无效")
-            size = _int(body, "size", 20, 1, 50)
-            offset = (_int(body, "page", 1, 1, 100000) - 1) * size
-            query = scrub(_text(body, "q", 100), 100)
-            where = (
-                " FROM activities WHERE room=? AND kind='silent' AND stage"
-                + ("!=?" if near else "=?")
-                + _STATUS[status]
-            )
             with store._db() as db:
-                params = [self._room(store, db, body.get("group"))["id"], _IDLE]
+                key = self._room(store, db, body.get("group"))["id"]
                 store._expire(db)
-                if query:
-                    where += (
-                        " AND instr(lower(nickname||' '||text||' '||caption||' '||reply"
-                        "||' '||note||' '||preferred),lower(?))"
-                    )
-                    params.append(query)
-                total = db.execute("SELECT COUNT(*)" + where, params).fetchone()[0]
-                rows = db.execute(
-                    "SELECT " + _FIELDS + where + " ORDER BY at DESC,id DESC LIMIT ? OFFSET ?",
-                    (*params, size, offset),
-                ).fetchall()
-            return {"total": total, "items": [_row(r) for r in rows]}
+                return activity_page(db, key, body, split=True)
 
         return self._guard(work)
 

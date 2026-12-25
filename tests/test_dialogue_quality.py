@@ -381,7 +381,7 @@ class DraftTests(unittest.IsolatedAsyncioTestCase):
                 event.get_extra("_xh_review_system"), kwargs["system_prompt"]
             )
             self.assertEqual(event.get_extra("_xh_review_angle"), ANGLES["help"])
-            self.receive("坐地铁到东门吧", sender="乙")
+            self.receive("小绘先别说话", wake=True, sender="乙")
             return NS(completion_text="先看下末班车几点呀。")
 
         self.context.llm_generate.side_effect = generate
