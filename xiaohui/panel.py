@@ -2,13 +2,18 @@
 
 Three POST endpoints, each a small action router like the review endpoint:
 
-    panel   boot (snapshot plus what the overview page needs), counts, records, summary, look
+    panel   boot (snapshot plus what the overview page needs), counts, records, summary, names,
+            look, shade, drafts, draft
     lore    overview, entries, entry, aliases, probe
     memory  members, digests, glossary, forget (registered only while review is on)
 
 Chat-derived text follows the review opt-in: a permitted reviewer and a room in
 review_groups. Counts and the bundled lore library are open to any signed-in
 dashboard user. Nothing here calls a model.
+
+The panel page runs in a sandboxed frame with no storage of its own, so what an
+account chose or left unfinished is kept here, in starboard_panel.json: the room
+look, lights on or off, and review feedback typed but not yet saved.
 """
 
 from __future__ import annotations
@@ -20,6 +25,7 @@ import json
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
@@ -29,11 +35,16 @@ from .review import _FIELDS, _STATUS, _row, scrub
 from .status import RESTING
 
 LOOKS = ("paper", "lobby", "tablet")
+SHADES = ("light", "dark")
 NOTES = "星绘诊疗笔记(主观记忆)"
 DENIED = "当前账号未获审阅权限或功能未开启"
 _KINDS = ("chime", "direct", "followup", "silent")
 # A record that entered the candidate path leaves this stage, even when nothing is sent.
 _IDLE = "旁听"
+# Nicknames handed to the page for one room, newest first.
+_NAMES = 400
+# Unsaved review drafts kept for one account. The oldest go first.
+_DRAFTS = 20
 
 
 def _int(body, key, default, lo, hi):
@@ -59,6 +70,7 @@ class Panel:
     def __init__(self, plugin):
         self.plugin = plugin
         self.prefs = Path(plugin.data_dir) / "starboard_panel.json"
+        self._prefs_lock = threading.Lock()
         # Handles for members and notes are only valid while this process runs,
         # so an account id cannot be recovered from one by guessing.
         self._salt = secrets.token_bytes(16)
@@ -135,10 +147,12 @@ class Panel:
         action = body["action"]
         if action == "boot":
             return await self.boot(username)
-        if action in ("counts", "records", "summary"):
+        if action in ("counts", "records", "summary", "names", "drafts", "draft"):
             return await asyncio.to_thread(getattr(self, action), username, body)
         if action == "look":
             return self._guard(lambda: self._save_look(username, body.get("look")))
+        if action == "shade":
+            return self._guard(lambda: self._save_shade(username, body.get("shade")))
         return {"ok": False, "error": "操作无效"}
 
     async def boot(self, username):
@@ -151,11 +165,11 @@ class Panel:
         heard = list(plugin.metrics.groups)
         now = time.monotonic()
         try:
-            known, stats, library, look = await asyncio.to_thread(
+            known, stats, library, mine = await asyncio.to_thread(
                 self._stored, store if permitted else None, heard, remembers, username
             )
         except sqlite3.Error:
-            known, stats, library, look = {}, {}, {}, ""
+            known, stats, library, mine = {}, {}, {}, {"look": "", "shade": ""}
 
         rooms = []
         labels = {umo: f"群 {i}" for i, umo in enumerate(heard, 1)}
@@ -217,7 +231,7 @@ class Panel:
                 "retention_days": store.days if store else 0,
             },
             "memory_on": remembers,
-            "look": look,
+            **mine,
         }
 
     def _stored(self, store, heard, remembers, username):
@@ -251,8 +265,13 @@ class Panel:
                         "SELECT COUNT(*) FROM member_profiles WHERE umo=?", (umo,)
                     ).fetchone()[0]
                 stats[umo] = numbers
-        look = self._looks().get(username, "") if isinstance(username, str) else ""
-        return known, stats, self._overview()["stats"], look if look in LOOKS else ""
+        look = self._pref("looks", username)
+        shade = self._pref("shades", username)
+        mine = {
+            "look": look if look in LOOKS else "",
+            "shade": shade if shade in SHADES else "",
+        }
+        return known, stats, self._overview()["stats"], mine
 
     async def _chat_provider(self, umo):
         try:
@@ -377,36 +396,217 @@ class Panel:
 
         return self._guard(work)
 
-    def _looks(self):
+    def names(self, username, body):
+        """Nicknames this room has seen, newest first.
+
+        The page covers a nickname wherever it is written, also inside a sentence,
+        and for that it has to know the names before it meets them.
+        """
+        store = self.store
+        if not store or not store.permitted(username):
+            return {"ok": False, "error": DENIED}
+
+        def work():
+            with store._db() as db:
+                room = self._room(store, db, body.get("group"))
+                store._expire(db)
+                found = [
+                    r[0]
+                    for r in db.execute(
+                        """SELECT nickname FROM activities WHERE room=?
+                           GROUP BY nickname ORDER BY MAX(at) DESC LIMIT ?""",
+                        (room["id"], _NAMES),
+                    )
+                ]
+            if store.memory is not None:
+                with store.memory._connect() as db:
+                    found += [
+                        r[0]
+                        for r in db.execute(
+                            """SELECT nickname FROM member_profiles WHERE umo=?
+                               ORDER BY updated_at DESC LIMIT ?""",
+                            (room["umo"], _NAMES),
+                        )
+                    ]
+            names = dict.fromkeys(filter(None, (scrub(n, 48) for n in found)))
+            return {"names": list(names)[:_NAMES]}
+
+        return self._guard(work)
+
+    # ───────── what an account chose or left unfinished ─────────
+
+    def _prefs(self):
         try:
-            looks = json.loads(self.prefs.read_text(encoding="utf8")).get("looks", {})
-        except (OSError, ValueError, AttributeError):
+            prefs = json.loads(self.prefs.read_text(encoding="utf8"))
+        except (OSError, ValueError):
             return {}
+        return prefs if isinstance(prefs, dict) else {}
+
+    def _pref(self, section, username):
+        """One account's entry in a section of the file: looks, shades or drafts."""
+        entries = self._prefs().get(section)
+        if not isinstance(entries, dict) or not isinstance(username, str):
+            return None
+        return entries.get(username)
+
+    def _looks(self):
+        looks = self._prefs().get("looks")
         return looks if isinstance(looks, dict) else {}
 
-    def _save_look(self, username, look):
-        if look not in LOOKS:
-            raise ValueError("没有这套外观")
+    def _keep(self, section, username, change, sorry):
+        """Replace one account's entry in a section and write the file back whole.
+
+        A section keeps its accounts in the order they last wrote. Past 64 the one
+        idle longest goes, so the file cannot grow with every name that signs in.
+        """
         if (
             not isinstance(username, str)
             or not username.strip()
             or username.startswith("api_key:")
         ):
             raise ValueError("请用后台账号登录")
-        looks = self._looks()
-        looks.pop(username, None)
-        looks[username] = look
-        while len(looks) > 64:
-            looks.pop(next(iter(looks)))
-        staged = self.prefs.with_suffix(".tmp")
-        try:
-            staged.write_text(
-                json.dumps({"looks": looks}, ensure_ascii=False), encoding="utf8"
-            )
-            staged.replace(self.prefs)
-        except OSError as exc:
-            raise ValueError("外观没有存下来，这次先这样用") from exc
+        with self._prefs_lock:
+            prefs = self._prefs()
+            entries = prefs.get(section)
+            if not isinstance(entries, dict):
+                entries = {}
+            value = change(entries.pop(username, None))
+            if value:
+                entries[username] = value
+            while len(entries) > 64:
+                entries.pop(next(iter(entries)))
+            prefs[section] = entries
+            staged = self.prefs.with_suffix(".tmp")
+            try:
+                staged.write_text(json.dumps(prefs, ensure_ascii=False), encoding="utf8")
+                self._swap(staged, self.prefs)
+            except OSError as exc:
+                raise ValueError(sorry) from exc
+
+    @staticmethod
+    def _swap(staged, target):
+        """Put the new file in the place of the old one.
+
+        Windows refuses the swap while any other program has the old file open, even
+        for a moment: a virus scanner, a backup tool, an editor. Such a hold is short,
+        so try a few more times before telling the page the choice was not kept.
+        """
+        for pause in (0.02, 0.04, 0.08, None):
+            try:
+                staged.replace(target)
+                return
+            except PermissionError:
+                if pause is None:
+                    raise
+                time.sleep(pause)
+
+    def _save_look(self, username, look):
+        if look not in LOOKS:
+            raise ValueError("没有这套外观")
+        self._keep("looks", username, lambda _: look, "外观没有存下来，这次先这样用")
         return {"look": look}
+
+    def _save_shade(self, username, shade):
+        """Lights on or off for this account. Empty means: go by the dashboard again."""
+        if shade != "" and shade not in SHADES:
+            raise ValueError("只有开灯和关灯两种")
+        self._keep("shades", username, lambda _: shade, "开关灯没有存下来，这次先这样用")
+        return {"shade": shade}
+
+    @staticmethod
+    def _draft(given, now):
+        """The fields of the review form, held to the limits a saved review has."""
+        if type(given) is not dict:
+            raise ValueError("草稿无效")
+        return {
+            "ds": _int(given, "ds", 0, 0, 5),
+            "rs": _int(given, "rs", 0, 0, 5),
+            "preferred": scrub(_text(given, "preferred", 2400), 2400),
+            "note": scrub(_text(given, "note", 800), 800),
+            "approved": given.get("approved") is True,
+            "revision": _int(given, "revision", 0, 0, 2**53),
+            "at": now,
+        }
+
+    def drafts(self, username, body):
+        """Review feedback this account typed in one room and has not saved yet.
+
+        A draft goes when its record does: deleted, expired or pushed out. It is
+        checked here, on the way out, because the records are not this module's.
+        """
+        store = self.store
+        if not store or not store.permitted(username):
+            return {"ok": False, "error": DENIED}
+
+        def work():
+            kept = self._pref("drafts", username)
+            kept = kept if isinstance(kept, dict) else {}
+            with store._db() as db:
+                key = self._room(store, db, body.get("group"))["id"]
+                store._expire(db)
+                mine = {}
+                for slot, value in kept.items():
+                    room, _, record = slot.partition("/")
+                    if room == key and record.isdigit() and type(value) is dict:
+                        mine[int(record)] = value
+                alive = set()
+                if mine:
+                    marks = ",".join("?" for _ in mine)
+                    alive = {
+                        r[0]
+                        for r in db.execute(
+                            f"SELECT id FROM activities WHERE room=? AND id IN ({marks})",
+                            (key, *mine),
+                        )
+                    }
+            gone = {f"{key}/{record}" for record in mine if record not in alive}
+            if gone:
+                self._keep(
+                    "drafts",
+                    username,
+                    lambda old: {k: v for k, v in (old or {}).items() if k not in gone},
+                    "草稿没有存下来",
+                )
+            return {"items": {str(i): v for i, v in mine.items() if i in alive}}
+
+        return self._guard(work)
+
+    def draft(self, username, body):
+        """Keep one unsaved review, or drop it when `draft` is null."""
+        store = self.store
+        if not store or not store.permitted(username):
+            return {"ok": False, "error": DENIED}
+
+        def work():
+            record = _int(body, "id", 0, 1, 2**53)
+            given = body.get("draft")
+            now = time.time()
+            value = None if given is None else self._draft(given, now)
+            with store._db() as db:
+                key = self._room(store, db, body.get("group"))["id"]
+                if value and not db.execute(
+                    "SELECT 1 FROM activities WHERE room=? AND id=?", (key, record)
+                ).fetchone():
+                    raise ValueError("记录不存在或已过期")
+            slot, oldest = f"{key}/{record}", now - 86400 * store.days
+
+            def change(old):
+                # A record lives at most `days`, so a draft older than that has lost its record.
+                kept = {
+                    k: v
+                    for k, v in (old if isinstance(old, dict) else {}).items()
+                    if k != slot and type(v) is dict and v.get("at", 0) > oldest
+                }
+                if value:
+                    kept[slot] = value
+                while len(kept) > _DRAFTS:
+                    kept.pop(next(iter(kept)))
+                return kept
+
+            self._keep("drafts", username, change, "草稿没有存下来，先留在这一页里")
+            return {"kept": value is not None}
+
+        return self._guard(work)
 
     # ───────── memory ─────────
 

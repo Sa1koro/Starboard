@@ -4,7 +4,7 @@
 
    页面脚本只通过 StarboardDemo.post(名字, 内容) 拿数据，和接在面板上时走的 StarboardAPI.post（live.js）是同一个口子，
    返回的形状照着后端写，成功是 {ok: true, …}，不成功是 {ok: false, error: "…"}：
-     post("panel",  {action: boot | counts | records | summary | look})          → xiaohui/panel.py
+     post("panel",  {action: boot | counts | records | summary | names | look | shade | drafts | draft})  → xiaohui/panel.py
      post("review", {action: list | detail | summary | save | delete | export})  → xiaohui/review.py
      post("memory", {action: members | digests | glossary | forget})             → xiaohui/panel.py
      post("lore",   {action: overview | entries | entry | aliases | probe})      → xiaohui/panel.py
@@ -108,7 +108,8 @@
       lore: loreStats(),
       review: { enabled: true, permitted: true, retention_days: 14 },
       memory_on: true,
-      look: ""                                        // 这个后台账号上次选的房间外观。示例里记在浏览器本地，这里就空着
+      look: "",                                       // 这个后台账号上次选的房间外观。示例里记在浏览器本地，这里就空着
+      shade: ""                                       // 特意选过开灯（light）还是关灯（dark）。空着就是跟着外面走，同上
     };
   }
 
@@ -585,11 +586,41 @@
     return { rows: rows, status: status, q: q };
   }
 
+  /* 没保存的复盘。后端按后台账号记在插件的数据目录里；示例里没有后端，记在这台浏览器上，
+     所以单独打开静态稿、在官网的试用页上，刷新整页以后草稿也还在。存不了的时候就只留在这一页里 */
+  var DRAFT_KEY = "starboard.demo.drafts", KEPT = {};
+  try { KEPT = JSON.parse(localStorage.getItem(DRAFT_KEY)) || {}; } catch (e) { KEPT = {}; }
+  function keepDrafts() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(KEPT)); } catch (e) { /* 存不了就只管这一页 */ } }
+  function draftOf(d) {                               // 和后端收的一样：两个分数、两段字、批没批准、当时的版本号
+    function score(v) { return typeof v === "number" && v >= 0 && v <= 5 && v === Math.floor(v); }
+    if (!d || typeof d !== "object" || !score(d.ds) || !score(d.rs) || typeof d.preferred !== "string" || typeof d.note !== "string") return null;
+    if (d.preferred.length > 2400 || d.note.length > 800) return null;
+    return { ds: d.ds, rs: d.rs, preferred: d.preferred.trim(), note: d.note.trim(), approved: d.approved === true, revision: d.revision || 0, at: Date.now() / 1000 };
+  }
+
   function panel(body) {
-    var a = body.action, m;
+    var a = body.action, m, seen = {}, out = {};
     if (a === "boot") return done(bootOf());
     if (a === "look") return ["paper", "lobby", "tablet"].indexOf(body.look) < 0 ? fail("没有这套外观") : done({ look: body.look });
+    if (a === "shade") return ["", "light", "dark"].indexOf(body.shade) < 0 ? fail("只有开灯和关灯两种") : done({ shade: body.shade });
     if (body.group !== ROOM) return fail("群聊不可用");
+    if (a === "names") {                              // 这间分所出现过的昵称：记录里的在前（新的在前），再是群记忆里认识的
+      RECORDS.slice().sort(function (x, y) { return y.at - x.at; }).concat(MEMBERS).forEach(function (x) { seen[x.nickname] = 1; });
+      return done({ names: Object.keys(seen) });
+    }
+    if (a === "drafts") {                             // 记录没了的草稿不给，顺手丢掉
+      Object.keys(KEPT).forEach(function (id) { if (find(Number(id))) out[id] = KEPT[id]; else delete KEPT[id]; });
+      return done({ items: out });
+    }
+    if (a === "draft") {
+      if (body.draft == null) { delete KEPT[body.id]; keepDrafts(); return done({ kept: false }); }
+      m = draftOf(body.draft);
+      if (!m) return fail("草稿无效");
+      if (!find(body.id)) return fail("记录不存在或已过期");
+      KEPT[body.id] = m;
+      keepDrafts();
+      return done({ kept: true });
+    }
     if (a === "counts") {
       return done({ counts: clone(TOTAL), spoke: TOTAL.chime + TOTAL.direct + TOTAL.followup,
                     reviewed: STATUS_TOTAL.reviewed, approved: STATUS_TOTAL.approved, pending: STATUS_TOTAL.pending });

@@ -495,6 +495,182 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(self.boot()["look"], "")
         self.assertFalse(asyncio.run(self.panel.panel("alice", {"action": "other"}))["ok"])
 
+    def test_lights_are_kept_per_account_next_to_the_look(self):
+        def panel(user, **body):
+            return asyncio.run(self.panel.panel(user, body))
+
+        self.assertEqual(self.boot()["shade"], "")
+        self.assertEqual(panel("alice", action="shade", shade="dark"), {"ok": True, "shade": "dark"})
+        self.assertTrue(panel("alice", action="look", look="tablet")["ok"])
+        self.assertTrue(panel("bob", action="shade", shade="light")["ok"])
+        mine = self.boot()
+        self.assertEqual((mine["look"], mine["shade"]), ("tablet", "dark"))
+        self.assertEqual(self.boot("bob")["shade"], "light")
+        # Empty hands the choice back to the dashboard, and nothing is kept for the account.
+        self.assertEqual(panel("alice", action="shade", shade=""), {"ok": True, "shade": ""})
+        mine = self.boot()
+        self.assertEqual((mine["look"], mine["shade"]), ("tablet", ""))
+        kept = json.loads(self.panel.prefs.read_text(encoding="utf8"))
+        self.assertEqual((kept["looks"], kept["shades"]), ({"alice": "tablet"}, {"bob": "light"}))
+        for user, shade in (("alice", "dim"), ("alice", None), ("api_key:alice", "dark"), ("", "dark")):
+            self.assertFalse(panel(user, action="shade", shade=shade)["ok"])
+        # What the file should not hold is not passed on to the page.
+        self.panel.prefs.write_text(
+            json.dumps({"shades": {"alice": ["dark"]}, "looks": "paper"}), encoding="utf8"
+        )
+        mine = self.boot()
+        self.assertEqual((mine["look"], mine["shade"]), ("", ""))
+
+    def test_a_file_held_for_a_moment_does_not_lose_the_choice(self):
+        # Windows refuses to swap a file that another program has open, even briefly.
+        real, refused = Path.replace, []
+
+        def held_twice(staged, target):
+            if len(refused) < 2:
+                refused.append(target)
+                raise PermissionError(13, "held by another program")
+            return real(staged, target)
+
+        with patch.object(Path, "replace", held_twice), patch("xiaohui.panel.time.sleep") as nap:
+            answer = asyncio.run(self.panel.panel("alice", {"action": "shade", "shade": "dark"}))
+        self.assertEqual(answer, {"ok": True, "shade": "dark"})
+        self.assertEqual((refused, nap.call_count), ([self.panel.prefs] * 2, 2))
+        self.assertEqual(self.boot()["shade"], "dark")
+        # Held for good: the page is told, and what was kept before stays as it was.
+        held = PermissionError(13, "still held")
+        with patch.object(Path, "replace", side_effect=held), patch("xiaohui.panel.time.sleep"):
+            answer = asyncio.run(self.panel.panel("alice", {"action": "shade", "shade": "light"}))
+        self.assertEqual(answer, {"ok": False, "error": "开关灯没有存下来，这次先这样用"})
+        self.assertEqual(self.boot()["shade"], "dark")
+
+    def test_names_of_a_room_so_the_page_can_cover_them_inside_a_sentence(self):
+        now = time.time()
+        self.log("A", "早", nickname="阿橘", at=now - 40)
+        self.log("A", "阿橘来了", nickname="咸鱼翻身", at=now - 30)
+        self.log("A", "又是我", nickname="阿橘", at=now - 20)
+        self.log("B", "别的群", nickname="路人", at=now - 10)
+        self.learn(A, "u9", "不吃香菜", ["晚上好"])
+        self.learn(B, "u7", "隔壁的", ["在吗"])
+        key = self.room("A")
+        # Whoever spoke last comes first, each name once, and only this room's names:
+        # first the ones in its records, then the ones group memory knows.
+        names = self.ok(self.panel.names, "names", group=key)["names"]
+        self.assertEqual(names, ["阿橘", "咸鱼翻身", "不吃香菜"])
+        routed = asyncio.run(self.panel.panel("alice", {"action": "names", "group": key}))
+        self.assertEqual(routed["names"], names)
+        # Names come out of the chat, so they sit behind the same door as the records.
+        self.assertFalse(self.ask(self.panel.names, "names", user="bob", group=key)["ok"])
+        for bad in ("f" * 24, "x", None):
+            self.assertFalse(self.ask(self.panel.names, "names", group=bad)["ok"])
+        # Without group memory there are still the names in the records.
+        self.plugin.journal = NS(store=ReviewStore(self.dir, self.cfg, None))
+        self.assertEqual(
+            self.ok(self.panel.names, "names", group=key)["names"], ["阿橘", "咸鱼翻身"]
+        )
+        self.cfg["review_groups"] = ["B"]
+        self.plugin.journal = NS(store=ReviewStore(self.dir, self.cfg, self.memory))
+        self.assertFalse(self.ask(self.panel.names, "names", group=key)["ok"])
+
+    def test_unsaved_reviews_wait_per_account_and_go_with_their_record(self):
+        self.cfg["reviewers"] = ["alice", "carol"]
+        self.plugin.journal = NS(store=ReviewStore(self.dir, self.cfg, self.memory))
+        first, second = self.log("A", "第一句"), self.log("A", "第二句")
+        other = self.log("B", "别的群")
+        key, far = self.room("A"), self.room("B")
+        draft = {"ds": 4, "rs": 0, "preferred": "  晚点再来  ", "note": "", "approved": True, "revision": 0}
+
+        def keep(record, value, user="alice", group=key):
+            return self.ask(self.panel.draft, "draft", user=user, group=group, id=record, draft=value)
+
+        def kept(user="alice", group=key):
+            return self.ok(self.panel.drafts, "drafts", user=user, group=group)["items"]
+
+        self.assertEqual(kept(), {})
+        before = time.time()
+        self.assertEqual(keep(first["id"], draft), {"ok": True, "kept": True})
+        mine = kept()
+        self.assertEqual(list(mine), [str(first["id"])])
+        saved = mine[str(first["id"])]
+        self.assertGreaterEqual(saved.pop("at"), before)
+        self.assertEqual(saved, {**draft, "preferred": "晚点再来"})
+        # One account's drafts are its own, and a room lists only its own records.
+        self.assertTrue(keep(second["id"], {**draft, "ds": 1}, user="carol")["ok"])
+        self.assertTrue(keep(other["id"], draft, group=far)["ok"])
+        self.assertEqual(list(kept()), [str(first["id"])])
+        self.assertEqual(list(kept(user="carol")), [str(second["id"])])
+        self.assertEqual(list(kept(group=far)), [str(other["id"])])
+        # Typing on replaces the draft; null drops it.
+        self.assertTrue(keep(first["id"], {**draft, "note": "再想想"})["ok"])
+        self.assertEqual(kept()[str(first["id"])]["note"], "再想想")
+        self.assertEqual(keep(first["id"], None), {"ok": True, "kept": False})
+        self.assertEqual(kept(), {})
+        routed = asyncio.run(self.panel.panel("alice", {"action": "drafts", "group": far}))
+        self.assertEqual(list(routed["items"]), [str(other["id"])])
+        # Only for a record of this room, in the shape of the form, behind the review door.
+        self.assertFalse(keep(other["id"], draft)["ok"])
+        self.assertFalse(keep(10**6, draft)["ok"])
+        for bad in (
+            {**draft, "ds": 6},
+            {**draft, "rs": "3"},
+            {**draft, "preferred": "长" * 2401},
+            {**draft, "note": 5},
+            {**draft, "revision": -1},
+            "晚点再来",
+        ):
+            self.assertFalse(keep(first["id"], bad)["ok"], bad)
+        for bad in ({}, {"id": 0}, {"id": "1"}):
+            self.assertFalse(self.ask(self.panel.draft, "draft", group=key, draft=draft, **bad)["ok"])
+        self.assertFalse(keep(first["id"], draft, user="bob")["ok"])
+        self.assertFalse(self.ask(self.panel.drafts, "drafts", user="bob", group=key)["ok"])
+        self.assertFalse(self.ask(self.panel.drafts, "drafts", group="f" * 24)["ok"])
+        # A draft goes when its record does: deleted by hand, or past its keeping time.
+        self.assertTrue(keep(first["id"], draft)["ok"])
+        self.assertTrue(keep(second["id"], draft)["ok"])
+        self.store.handle(
+            "alice", {"action": "delete", "group": key, "id": first["id"], "revision": 0}
+        )
+        self.assertEqual(list(kept()), [str(second["id"])])
+        with self.store._db() as db:
+            db.execute(
+                "UPDATE activities SET at=? WHERE id=?", (time.time() - 86400 * 15, second["id"])
+            )
+        self.assertEqual(kept(), {})
+        on_file = json.loads(self.panel.prefs.read_text(encoding="utf8"))["drafts"]
+        self.assertEqual(list(on_file["alice"]), [f"{far}/{other['id']}"])
+        # The oldest give way past the limit, and a draft left for longer than records live is dropped.
+        many = [self.log("A", f"第 {i} 句") for i in range(23)]
+        for row in many:
+            self.assertTrue(keep(row["id"], draft)["ok"])
+        self.assertEqual(list(kept()), [str(row["id"]) for row in many[-20:]])
+        stale = json.loads(self.panel.prefs.read_text(encoding="utf8"))
+        stale["drafts"]["alice"][f"{key}/{many[-1]['id']}"]["at"] = time.time() - 86400 * 15
+        self.panel.prefs.write_text(json.dumps(stale), encoding="utf8")
+        self.assertTrue(keep(many[-2]["id"], draft)["ok"])
+        self.assertNotIn(str(many[-1]["id"]), kept())
+        # With review switched off there is nothing to ask.
+        self.plugin.journal = NS(store=ReviewStore(self.dir / "off", {}, None))
+        self.assertFalse(self.ask(self.panel.drafts, "drafts", group=key)["ok"])
+        self.assertFalse(keep(many[-2]["id"], draft)["ok"])
+
+    def test_page_asks_only_for_what_the_backend_and_the_sample_data_answer(self):
+        page = ROOT / "design" / "pages" / "pages.js"
+        if not page.is_file():
+            self.skipTest("design sources are not part of this checkout")
+        script = page.read_text(encoding="utf-8")
+        asked = set(re.findall(r'call\("panel",\s*\{\s*action:\s*"(\w+)"', script))
+        asked |= set(re.findall(r'"panel" : "review", \{ action: split \? "(\w+)"', script))
+        expected = {"boot", "counts", "records", "summary", "names", "look", "shade", "drafts", "draft"}
+        self.assertEqual(asked, expected)
+        sample = (ROOT / "design" / "pages" / "demo-data.js").read_text(encoding="utf-8")
+        answered = sample[sample.index("function panel(body)") : sample.index("function review(body)")]
+        for action in sorted(asked):
+            with self.subTest(action=action):
+                data = asyncio.run(self.panel.panel("alice", {"action": action}))
+                self.assertNotEqual(data.get("error"), "操作无效")
+                # The static pages and the site's trial page have no backend: the sample data stands in.
+                self.assertIn(f'a === "{action}"', answered)
+        self.assertEqual(asyncio.run(self.panel.panel("alice", {"action": "nope"}))["error"], "操作无效")
+
     def test_routes_and_request_handling(self):
         routes = []
         self.panel.register(NS(register_web_api=lambda *a: routes.append(a)))

@@ -11,6 +11,12 @@
 .st-try a:hover,.st-try-foot a:hover{border-bottom-style:solid}
 .st-try a:focus-visible,.st-try-foot a:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 
+/* 关了灯，--sb-ink 会翻成浅色，这两条就成了一页暗色里最亮的东西。它们得一直是深的，所以关灯时另给颜色，再用一道细线和页面分开 */
+:root[data-shade=dark] .st-try,:root[data-shade=dark] .st-try-foot{background:#0B0C12;color:#DCDFEA}
+:root[data-shade=dark] .st-try{box-shadow:inset 0 -1px 0 rgba(255,255,255,.1)}
+:root[data-shade=dark] .st-try-foot{box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
+:root[data-shade=dark] .st-try-tag{color:#1B1C22}
+
 .st-try{display:flex;flex-wrap:wrap;align-items:center;gap:5px 16px;padding:8px clamp(14px,2.6vw,30px)}
 .st-try p{flex:1 1 24em;min-width:0}
 .st-try-tag{flex:none;padding:0 10px;background:var(--sb-go);color:var(--sb-ink);font-size:12.5px;font-weight:700;letter-spacing:.08em;line-height:23px;clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%)}

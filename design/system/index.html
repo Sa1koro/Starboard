@@ -15,6 +15,16 @@ html,body{margin:0}
 /* 以下几条只是这张展示页自己用的 */
 html:not([data-look="paper"]) .demo-paper-only{display:none}
 .demo-stickers{display:flex;flex-wrap:wrap;align-items:center;gap:22px}
+/* 顶栏上的零件要垫着顶栏的底色才看得出样子 */
+.demo-shelf{display:flex;flex-wrap:wrap;align-items:flex-start;gap:16px 26px;padding:16px 18px}
+.demo-shelf figure{display:flex;flex-direction:column;align-items:center;gap:8px;margin:0;min-width:92px}
+.demo-shelf figcaption{font-size:12.5px;line-height:1.4;text-align:center}
+.demo-shelf figcaption small{display:block;max-width:9em;font-size:11px;opacity:.78}
+.demo-shelf .sb-reload[data-live=wait] .sb-reload-fill,.demo-shelf .sb-reload[data-live=fault] .sb-reload-fill{animation-iteration-count:infinite}
+.demo-shelf .sb-menu.demo-static{position:static;margin-left:auto}
+[data-look=paper] .demo-shelf{background:var(--sb-bg);color:#fff}
+[data-look=lobby] .demo-shelf{background:var(--lb-black);color:#B9B9BE}
+[data-look=tablet] .demo-shelf{background:var(--tb-rail);color:#AEB3DC;border-radius:9px}
 </style>
 </head>
 <body>
@@ -52,7 +62,11 @@ html:not([data-look="paper"]) .demo-paper-only{display:none}
           <button type="button" role="radio" data-set-look="tablet">平板</button>
         </div>
       </div>
-      <button class="sb-icon" type="button" aria-label="刷新"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 8a7.2 7.2 0 1 0-.7 5.6M17 3v5h-5"/></svg></button>
+      <button class="sb-icon sb-reload" type="button" aria-label="刷新"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="sb-reload-track" d="M17 8a7.2 7.2 0 1 0-.7 5.6"/><path class="sb-reload-fill" pathLength="100" d="M17 8a7.2 7.2 0 1 0-.7 5.6"/><path d="M17 3v5h-5"/></svg></button>
+    </div>
+    <div class="sb-flips">
+      <label class="sb-switch sb-lamp" title="关灯是深色模式，三套房间外观各有一份"><input type="checkbox" role="switch" data-flip-shade><span>关灯</span></label>
+      <label class="sb-switch sb-mask" title="盖住这一页所有昵称，方便截图"><input type="checkbox" role="switch" id="sb-mask"><span>遮住昵称</span></label>
     </div>
     <div class="sb-deco" aria-hidden="true"></div>
   </header>
@@ -191,9 +205,9 @@ html:not([data-look="paper"]) .demo-paper-only{display:none}
             <label class="sb-label">环节<select class="sb-select"><option>全部</option><option>主动开口</option><option>点名</option><option>旁听</option></select></label>
             <label class="sb-label is-wide">期望的回答<textarea class="sb-input" rows="2" placeholder="她当时该怎么说"></textarea></label>
             <label class="sb-check"><input type="checkbox" checked><span>只看开了口的</span></label>
-            <label class="sb-switch"><input type="checkbox" role="switch" id="sb-mask"><span>遮住昵称</span></label>
+            <label class="sb-switch"><input type="checkbox" role="switch"><span>只看待复盘的</span></label>
           </div>
-          <p class="sb-note">「遮住昵称」打开后，这一页所有昵称都会盖住，方便截图给别人看。</p>
+          <p class="sb-note">顶栏里的「遮住昵称」打开后，这一页所有昵称都会盖住，方便截图给别人看。</p>
         </section>
         <section class="sb-sec">
           <div class="sb-sec-head"><h2>一句话和她的回答</h2><i class="sb-en">Talk</i><span class="sb-sec-rule"></span></div>
@@ -218,11 +232,12 @@ html:not([data-look="paper"]) .demo-paper-only{display:none}
             <button type="button" role="tab" aria-selected="true" class="is-on">战术短语<small>群内黑话</small></button>
           </div>
           <table class="sb-table">
-            <thead><tr><th>战术短语</th><th>意思</th><th class="is-num">出现</th></tr></thead>
+            <!-- 最后一列只有按钮，表头的字给读屏软件留着（sb-vh），屏幕上不占地方 -->
+            <thead><tr><th>战术短语</th><th>意思</th><th class="is-num">出现</th><th><span class="sb-vh">操作</span></th></tr></thead>
             <tbody>
-              <tr><td>这把稳了</td><td>多半要输</td><td class="is-num">37</td></tr>
-              <tr><td>下把一定</td><td>今晚不睡了</td><td class="is-num">21</td></tr>
-              <tr><td>支援到了</td><td>人到了，技能还没好</td><td class="is-num">9</td></tr>
+              <tr><td>这把稳了</td><td>多半要输</td><td class="is-num">37</td><td><button class="sb-link" type="button">忘掉</button></td></tr>
+              <tr><td>下把一定</td><td>今晚不睡了</td><td class="is-num">21</td><td><button class="sb-link" type="button">忘掉</button></td></tr>
+              <tr><td>支援到了</td><td>人到了，技能还没好</td><td class="is-num">9</td><td><button class="sb-link" type="button">忘掉</button></td></tr>
             </tbody>
           </table>
         </section>
@@ -233,6 +248,140 @@ html:not([data-look="paper"]) .demo-paper-only{display:none}
             <div class="sb-empty"><span class="sb-empty-mark" aria-hidden="true"></span><p>还没有这位引航者的芯片</p></div>
           </div>
           <div class="sb-loading" role="status">正在读取记录</div>
+        </section>
+      </div>
+
+      <!-- 往下这几节是画四个页面的时候添的零件，样子和那四页里的一样 -->
+      <section class="sb-sec">
+        <div class="sb-sec-head"><h2>顶栏上的刷新键和小菜单</h2><i class="sb-en">Shell controls</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">垫在下面的是顶栏的底色</span></div>
+        <div class="demo-shelf">
+          <figure><button class="sb-icon sb-reload" type="button" aria-label="刷新（样品）" data-live="wait" style="--sb-wait:20s"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="sb-reload-track" d="M17 8a7.2 7.2 0 1 0-.7 5.6"/><path class="sb-reload-fill" pathLength="100" d="M17 8a7.2 7.2 0 1 0-.7 5.6"/><path d="M17 3v5h-5"/></svg></button><figcaption>倒计时<small>圆弧走满一圈，就自己读一次</small></figcaption></figure>
+          <figure><button class="sb-icon sb-reload" type="button" aria-label="刷新（样品）" data-live="busy"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="sb-reload-track" d="M17 8a7.2 7.2 0 1 0-.7 5.6"/><path class="sb-reload-fill" pathLength="100" d="M17 8a7.2 7.2 0 1 0-.7 5.6"/><path d="M17 3v5h-5"/></svg></button><figcaption>正在读<small>读得久了才转起来</small></figcaption></figure>
+          <figure><button class="sb-icon sb-reload" type="button" aria-label="刷新（样品）" data-live="held"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="sb-reload-track" d="M17 8a7.2 7.2 0 1 0-.7 5.6"/><path class="sb-reload-fill" pathLength="100" d="M17 8a7.2 7.2 0 1 0-.7 5.6"/><path d="M17 3v5h-5"/></svg></button><figcaption>先停着<small>正在打字、开着菜单的时候</small></figcaption></figure>
+          <figure><button class="sb-icon sb-reload" type="button" aria-label="刷新（样品）" data-live="fault" style="--sb-wait:40s"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="sb-reload-track" d="M17 8a7.2 7.2 0 1 0-.7 5.6"/><path class="sb-reload-fill" pathLength="100" d="M17 8a7.2 7.2 0 1 0-.7 5.6"/><path d="M17 3v5h-5"/></svg></button><figcaption>上回没读到<small>隔得更久再试</small></figcaption></figure>
+          <figure><button class="sb-icon sb-reload" type="button" aria-label="刷新（样品）"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="sb-reload-track" d="M17 8a7.2 7.2 0 1 0-.7 5.6"/><path class="sb-reload-fill" pathLength="100" d="M17 8a7.2 7.2 0 1 0-.7 5.6"/><path d="M17 3v5h-5"/></svg></button><figcaption>不自己刷新<small>就是个刷新键</small></figcaption></figure>
+          <div class="sb-menu demo-static" role="menu" aria-label="分所（样品）">
+            <button class="is-on" type="button" role="menuitemradio" aria-checked="true"><span class="sb-num is-sm" data-digits>NO.01</span><span class="sb-name">八十八区开黑群</span><small>1,846 条记录</small></button>
+            <button type="button" role="menuitemradio" aria-checked="false"><span class="sb-num is-sm" data-digits>NO.02</span><span class="sb-name">群 2 · 尾号 071</span><small>没有记录</small></button>
+          </div>
+        </div>
+        <p class="sb-note">顶栏里还有一排开关 <code>sb-flips</code>：「关灯」换成深色，「遮住昵称」方便截图。这一页顶上的那两个是真的，可以直接试。</p>
+      </section>
+
+      <div class="sb-cols is-even">
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>对照表和状态记号</h2><i class="sb-en">Pairs and states</i><span class="sb-sec-rule"></span></div>
+          <dl class="sb-kv">
+            <div><dt>察言观色</dt><dd>开着<small>没人叫也会看情况接话</small></dd></div>
+            <div><dt>续聊窗口</dt><dd>90 秒<small>最多 2 轮</small></dd></div>
+            <div><dt>对话模型</dt><dd><span class="sb-state" data-state="on">连着</span></dd></div>
+            <div><dt>这条记录</dt><dd><span class="sb-state" data-state="wait">待复盘</span></dd></div>
+            <div><dt>联网预查</dt><dd><span class="sb-state" data-state="off">没开</span></dd></div>
+            <div><dt>第一个来源</dt><dd><span class="sb-state" data-state="fault">额度用完</span></dd></div>
+            <div><dt>上一条记录</dt><dd><span class="sb-state" data-state="star">已批准</span></dd></div>
+            <div class="is-long"><dt>弦能</dt><dd>7,124（新输入 1,840，缓存命中 5,210，输出 74）</dd></div>
+          </dl>
+          <p class="sb-note"><i class="sb-star" aria-hidden="true"></i> 五种记号：实心是正常，空心是等着，虚线是没开，波动用各主题专用的那个，星是挑出来的。句子里要用到那颗四角星，写一个 <code>sb-star</code>，颜色跟着字走。</p>
+        </section>
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>占比条和小时图</h2><i class="sb-en">Shares and hours</i><span class="sb-sec-rule"></span></div>
+          <ul class="sb-bars" style="--sb-bars-key:3em">
+            <li style="--v:100"><span>闲聊</span><i></i><b>36</b></li>
+            <li style="--v:52.8"><span>卡丘</span><i></i><b>19</b></li>
+            <li style="--v:16.7"><span>认真</span><i></i><b>6</b></li>
+          </ul>
+          <div class="sb-hours">
+            <ol aria-label="最近二十四小时，每小时听到的句数"><li style="--a:0.0" title="22 点：听到 0 句，主动开口 0 次"><em></em><i></i><span>22</span></li><li style="--a:0.0" title="23 点：听到 0 句，主动开口 0 次"><em></em><i></i><span>23</span></li><li style="--a:0.0" title="0 点：听到 0 句，主动开口 0 次"><em></em><i></i><span>0</span></li><li style="--a:0.0" title="1 点：听到 0 句，主动开口 0 次"><em></em><i></i><span>1</span></li><li style="--a:0.0" title="2 点：听到 0 句，主动开口 0 次"><em></em><i></i><span>2</span></li><li style="--a:0.0" title="3 点：听到 0 句，主动开口 0 次"><em></em><i></i><span>3</span></li><li style="--a:0.0" title="4 点：听到 0 句，主动开口 0 次"><em></em><i></i><span>4</span></li><li style="--a:0.0" title="5 点：听到 0 句，主动开口 0 次"><em></em><i></i><span>5</span></li><li style="--a:0.0" title="6 点：听到 0 句，主动开口 0 次"><em></em><i></i><span>6</span></li><li style="--a:0.028" title="7 点：听到 3 句，主动开口 0 次"><em></em><i></i><span>7</span></li><li class="has-spoke" style="--a:0.194" title="8 点：听到 21 句，主动开口 1 次"><em>1</em><i></i><span>8</span></li><li style="--a:0.13" title="9 点：听到 14 句，主动开口 0 次"><em></em><i></i><span>9</span></li><li style="--a:0.083" title="10 点：听到 9 句，主动开口 0 次"><em></em><i></i><span>10</span></li><li style="--a:0.157" title="11 点：听到 17 句，主动开口 0 次"><em></em><i></i><span>11</span></li><li class="has-spoke" style="--a:0.38" title="12 点：听到 41 句，主动开口 3 次"><em>3</em><i></i><span>12</span></li><li class="has-spoke" style="--a:0.259" title="13 点：听到 28 句，主动开口 2 次"><em>2</em><i></i><span>13</span></li><li style="--a:0.102" title="14 点：听到 11 句，主动开口 0 次"><em></em><i></i><span>14</span></li><li style="--a:0.074" title="15 点：听到 8 句，主动开口 0 次"><em></em><i></i><span>15</span></li><li style="--a:0.139" title="16 点：听到 15 句，主动开口 0 次"><em></em><i></i><span>16</span></li><li class="has-spoke" style="--a:0.241" title="17 点：听到 26 句，主动开口 1 次"><em>1</em><i></i><span>17</span></li><li class="has-spoke" style="--a:0.361" title="18 点：听到 39 句，主动开口 3 次"><em>3</em><i></i><span>18</span></li><li class="has-spoke" style="--a:0.537" title="19 点：听到 58 句，主动开口 2 次"><em>2</em><i></i><span>19</span></li><li class="has-spoke" style="--a:1.0" title="20 点：听到 108 句，主动开口 5 次"><em>5</em><i></i><span>20</span></li><li class="has-spoke is-now" style="--a:0.426" title="21 点：听到 46 句，主动开口 1 次"><em>1</em><i></i><span>21</span></li></ol>
+            <div class="sb-hours-key"><span><i data-k="heard"></i>听到的句数</span><span><i data-k="spoke"></i>她主动开口，数字是几次</span><span><i data-k="now"></i>现在这个小时</span></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="sb-sec">
+        <div class="sb-sec-head"><h2>清单和详情</h2><i class="sb-en">List and detail</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">锚定巡查那一页的骨架：筛选、清单、选中的那一条</span></div>
+        <div class="sb-toolbar">
+          <label class="sb-label">复盘状态<select class="sb-select"><option>全部</option><option>待复盘</option><option>已复盘</option><option>已批准</option></select></label>
+          <label class="sb-label is-grow">搜索<input class="sb-input" type="search" placeholder="搜昵称或一句话"></label>
+          <div class="sb-toolbar-end"><button class="sb-btn is-sm" type="button"><span>导出已批准</span></button></div>
+        </div>
+        <div class="sb-chips" role="radiogroup" aria-label="类型（样品）">
+          <button class="is-on" type="button" role="radio" aria-checked="true">全部<small>1,846</small></button>
+          <button type="button" role="radio" aria-checked="false">主动开口<small>61</small></button>
+          <button type="button" role="radio" aria-checked="false">点名<small>173</small></button>
+          <button type="button" role="radio" aria-checked="false">续聊<small>58</small></button>
+          <button type="button" role="radio" aria-checked="false">想接没接<small>47</small></button>
+          <button type="button" role="radio" aria-checked="false">旁听<small>1,507</small></button>
+        </div>
+        <div class="sb-split" style="--sb-split:41%">
+          <div class="sb-split-side">
+            <div class="sb-news-row"><button class="sb-news" type="button"><b>有 2 条新记录</b><small>点这里看</small></button></div>
+            <div class="sb-list">
+              <div class="sb-group"><b>今天</b><i class="sb-en">Today</i><span class="sb-group-fill"></span><span class="sb-count"><span class="sb-num" data-digits>15</span><span class="sb-num is-sm" data-digits>/1,846</span></span></div>
+              <ul class="sb-rows">
+                <li class="sb-row is-live"><span class="sb-tag" data-stage="views">想接话</span><b class="sb-row-who sb-name">阿橘</b><span class="sb-row-text">今晚排位有人吗，缺个支援</span><time>21:04</time><i class="sb-row-mark" aria-hidden="true"></i><a class="sb-row-hit" href="#parts" aria-label="看这一条：21:04 想接话"></a></li>
+                <li class="sb-row is-selected"><span class="sb-tag" data-stage="direct">点名</span><b class="sb-row-who sb-name">不吃香菜</b><span class="sb-row-text"><i class="sb-pic">显影</i>一张技能说明截图</span><span class="sb-state is-bare" data-state="on">已复盘</span><time>20:51</time><i class="sb-row-mark" aria-hidden="true"></i><a class="sb-row-hit" href="#parts" aria-label="看这一条：20:51 点名"></a></li>
+                <li class="sb-row"><span class="sb-tag" data-stage="posted">主动开口</span><b class="sb-row-who sb-name">咸鱼翻身</b><span class="sb-row-text">星绘的盾到底怎么算</span><span class="sb-state is-bare" data-state="star">已批准</span><time>20:50</time><i class="sb-row-mark" aria-hidden="true"></i><a class="sb-row-hit" href="#parts" aria-label="看这一条：20:50 主动开口"></a></li>
+                <li class="sb-row"><span class="sb-tag" data-stage="followups">续聊</span><b class="sb-row-who sb-name">白给大师</b><span class="sb-row-text">行吧，那我去倒杯水</span><span class="sb-state is-bare" data-state="wait">没保存</span><time>20:47</time><i class="sb-row-mark" aria-hidden="true"></i><a class="sb-row-hit" href="#parts" aria-label="看这一条：20:47 续聊"></a></li>
+                <li class="sb-row"><span class="sb-tag" data-stage="requests">起草</span><b class="sb-row-who sb-name">路过的鸽子</b><span class="sb-row-text">有人知道今晚几点维护吗</span><span class="sb-state is-bare" data-state="fault">没有下文</span><time>20:05</time><i class="sb-row-mark" aria-hidden="true"></i><a class="sb-row-hit" href="#parts" aria-label="看这一条：20:05 起草"></a></li>
+              </ul>
+            </div>
+            <div class="sb-pager-row"><span>一页 15 条，新的在前</span><div class="sb-pager"><button type="button" aria-label="上一页" disabled>‹</button><span class="sb-num is-sm" data-digits>1 / 124</span><button type="button" aria-label="下一页">›</button></div></div>
+          </div>
+          <div class="sb-split-main">
+            <div class="sb-crumb"><b>第 2 条</b><span>共 1,846 条</span><time>12-24 20:51:33</time><span class="sb-state" data-state="on">已复盘</span><div class="sb-crumb-end"><div class="sb-pager"><button type="button" aria-label="上一条">‹</button><button type="button" aria-label="下一条">›</button></div></div></div>
+            <div class="sb-talk">
+              <div class="sb-msg"><b class="sb-msg-who sb-name">不吃香菜</b><span class="sb-msg-quote"><span class="sb-name">咸鱼翻身</span>：星绘的盾到底怎么算</span><p>小绘，这张图里的盾是多少</p><span class="sb-msg-seen">影像所见：一张技能说明截图，写着临时护甲 35 点</span></div>
+              <div class="sb-msg is-hers"><b class="sb-msg-who">小绘</b><p>图里写的是 35 点临时护甲，能撑 10 秒哦～</p></div>
+            </div>
+            <ol class="sb-flow">
+              <li><details><summary class="sb-flow-head"><b>听到</b><span class="sb-flow-sum">收到一句话</span><span class="sb-flow-meta">20:51:33</span></summary><div class="sb-flow-body"><dl class="sb-kv"><div><dt>时间</dt><dd>12-24 20:51:33</dd></div></dl></div></details></li>
+              <li><details open><summary class="sb-flow-head"><b>显影</b><span class="sb-flow-sum">看了一张图</span><span class="sb-flow-meta">1.3 s</span></summary><div class="sb-flow-body"><dl class="sb-kv"><div><dt>识图模型</dt><dd>claude-haiku-5-5</dd></div><div class="is-long"><dt>影像所见</dt><dd>一张技能说明截图，写着临时护甲 35 点</dd></div></dl></div></details></li>
+              <li><details><summary class="sb-flow-head"><b>起草</b><span class="sb-flow-sum">写好了</span><span class="sb-flow-meta">1.8 s · 7.1K 弦能</span></summary><div class="sb-flow-body"><dl class="sb-kv"><div><dt>回答口吻</dt><dd>卡丘</dd></div><div><dt>模型</dt><dd>claude-sonnet-5-5</dd></div></dl></div></details></li>
+              <li><div class="sb-flow-head"><b>发出</b><span class="sb-flow-sum">发到群里了</span><span class="sb-flow-meta">0.3 s</span></div></li>
+            </ol>
+            <ol class="sb-thread">
+              <li><time>20:50</time><b class="sb-name">咸鱼翻身</b><p>星绘的盾到底怎么算</p></li>
+              <li class="is-focus"><time>20:51</time><b class="sb-name">不吃香菜</b><p>小绘，这张图里的盾是多少</p></li>
+              <li class="is-hers"><time></time><b>小绘</b><p>图里写的是 35 点临时护甲，能撑 10 秒哦～</p></li>
+              <li><time>20:52</time><b class="sb-name">阿橘</b><p>原来是护甲，我一直以为是回血</p></li>
+            </ol>
+            <div class="sb-form">
+              <fieldset class="sb-score"><legend>该不该开口<small>给她的决定打分</small></legend><div class="sb-score-row"><label class="is-none"><input type="radio" name="demo-ds" value="0"><span>没评</span></label><label class="is-lit"><input type="radio" name="demo-ds" value="1"><span>1 分</span></label><label class="is-lit"><input type="radio" name="demo-ds" value="2"><span>2 分</span></label><label class="is-lit"><input type="radio" name="demo-ds" value="3"><span>3 分</span></label><label class="is-lit"><input type="radio" name="demo-ds" value="4"><span>4 分</span></label><label class="is-lit is-on"><input type="radio" name="demo-ds" value="5" checked><span>5 分</span></label></div></fieldset>
+              <fieldset class="sb-score"><legend>说得怎么样<small>给她的回答打分</small></legend><div class="sb-score-row"><label class="is-none"><input type="radio" name="demo-rs" value="0"><span>没评</span></label><label class="is-lit"><input type="radio" name="demo-rs" value="1"><span>1 分</span></label><label class="is-lit"><input type="radio" name="demo-rs" value="2"><span>2 分</span></label><label class="is-lit is-on"><input type="radio" name="demo-rs" value="3" checked><span>3 分</span></label><label class=""><input type="radio" name="demo-rs" value="4"><span>4 分</span></label><label class=""><input type="radio" name="demo-rs" value="5"><span>5 分</span></label></div></fieldset>
+              <label class="sb-label is-wide">备注<textarea class="sb-input sb-private" rows="2" placeholder="给自己或者别的管理员看的">答对了，可以再短一点</textarea></label>
+            </div>
+          </div>
+        </div>
+        <p class="sb-note">清单顶上那张小条是「有新记录」：页面自己刷新的时候不替人挪清单，点一下才换上来。手写的备注带 <code>sb-private</code>，「遮住昵称」打开时一起糊掉。</p>
+      </section>
+
+      <div class="sb-cols is-even">
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>引航者小卡</h2><i class="sb-en">Member cards</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">一格一位</span></div>
+          <div class="sb-minis">
+            <button class="sb-mini is-selected" type="button" aria-pressed="true"><span class="sb-mini-face" aria-hidden="true">白</span><b class="sb-name">白给大师</b><span class="sb-mini-sub">发言 1,284 · 今天</span><span class="sb-mini-note">嘴上说要睡，凌晨一点还在排位。输了先怪网；常打支援位</span></button>
+            <button class="sb-mini" type="button" aria-pressed="false"><span class="sb-mini-face" aria-hidden="true">阿</span><b class="sb-name">阿橘</b><span class="sb-mini-sub">发言 962 · 今天</span><span class="sb-mini-note">群里组队的发起人，晚上九点前后最活跃</span></button>
+            <button class="sb-mini" type="button" aria-pressed="false"><span class="sb-mini-face" aria-hidden="true">不</span><b class="sb-name">不吃香菜</b><span class="sb-mini-sub">发言 811 · 昨天</span><span class="sb-mini-note">问题问得很细，喜欢要具体数字</span></button>
+            <button class="sb-mini" type="button" aria-pressed="false"><span class="sb-mini-face" aria-hidden="true">路</span><b class="sb-name">路过的鸽子</b><span class="sb-mini-sub">发言 203 · 12-19</span><span class="sb-mini-note">常常说完一句就不见了</span></button>
+          </div>
+          <div class="sb-dialog" role="group" aria-label="带正文的确认框">
+            <h3>让小绘忘掉这一条？</h3>
+            <p>忘掉以后，她回答时不会再用到它。</p>
+            <div class="sb-dialog-body"><dl class="sb-kv"><div><dt>印象</dt><dd>说完「这把稳了」多半要输</dd></div><div><dt>类别</dt><dd>群梗<small>印证 4 次</small></dd></div></dl></div>
+            <div class="sb-btn-row"><button class="sb-btn" type="button"><span>取消</span></button><button class="sb-btn is-primary" type="button"><span>忘掉</span></button></div>
+          </div>
+        </section>
+        <section class="sb-sec">
+          <div class="sb-sec-head"><h2>星图</h2><i class="sb-en">Star map</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">一个条目和它牵着的几个</span></div>
+          <div class="sb-map">
+            <button class="sb-map-node is-main" type="button" disabled><span>星绘</span></button>
+            <button class="sb-map-node" type="button" data-kin="同名页面"><span>档案馆</span><small>同名页面</small></button>
+            <button class="sb-map-node" type="button" data-kin="同名页面"><span>誓约</span><small>同名页面</small></button>
+            <button class="sb-map-node" type="button" data-kin="羁绊剧情"><span>《第一颗星》</span><small>羁绊剧情</small></button>
+            <button class="sb-map-node" type="button" data-kin="羁绊剧情"><span>《星尘的间奏》</span><small>羁绊剧情</small></button>
+            <button class="sb-map-node" type="button" data-kin="同一个叫法"><span>北极星</span><small>同一个叫法</small></button>
+          </div>
+          <p class="sb-map-key"><span>一支连线是一种来由：同名页面、羁绊剧情、同一个叫法。</span><span>位置和连线是脚本按宽度排的：把窗口拉窄，它会自己重排。</span></p>
         </section>
       </div>
 
@@ -249,6 +398,12 @@ html:not([data-look="paper"]) .demo-paper-only{display:none}
           <i class="sb-sticker is-lg" data-s="plane" style="--r:-4deg" role="img" aria-label="纸飞机贴纸"></i>
         </div>
         <p class="sb-note">这八枚是自己画的。前三枚是标志：星空板是主标志，第一颗星和望远镜是副标志，星星是它们共用的那颗折纸星。另外两套主题不显示贴纸，所以贴纸只当装饰，不拿来传达信息。</p>
+      </section>
+
+      <section class="sb-sec">
+        <div class="sb-sec-head"><h2>动效</h2><i class="sb-en">Motion</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">都只放一次，放完就是零件本来的样子</span></div>
+        <div class="sb-btn-row"><button class="sb-btn is-sm" type="button" id="demo-enter"><span>再放一遍进场</span></button></div>
+        <p class="sb-note">换到一页时，大块按位置先后进来：纸片是落到桌上，大厅是从左边推进来，平板是一块块亮起来。数字从上一回的数到这一回的，条和柱子从零长出来，星图的线从主星往外走。还在路上的那一环会一直轻轻动着。换外观和开关灯是整页淡过去。自己刷新的时候这些都不重放；系统开了「减少动态效果」，或者根上写了 <code>data-still</code>（拍截图用），就都不放。</p>
       </section>
 
       <section class="sb-sec">
@@ -287,6 +442,38 @@ document.querySelectorAll(".sb-seg:not(.is-sm) button, .sb-tabs button").forEach
       x.classList.toggle("is-on", on);
       if (x.hasAttribute("aria-checked")) x.setAttribute("aria-checked", on);
       if (x.hasAttribute("aria-selected")) x.setAttribute("aria-selected", on);
+    });
+  });
+});
+document.getElementById("demo-enter").addEventListener("click", function () {   // 进场再放一遍：大块、数字、星图
+  var main = document.querySelector(".sb-main");
+  window.scrollTo(0, 0);
+  Starboard.enter(main);
+  [].forEach.call(main.querySelectorAll(".sb-stats .sb-num"), function (n) {
+    Starboard.count(n, 0, Number(String(n.getAttribute("data-digits")).replace(/,/g, "")) || 0);
+  });
+  [].forEach.call(main.querySelectorAll(".sb-map"), function (m) { m.sbBorn = 0; });
+  Starboard.refresh(main);
+});
+document.querySelectorAll(".sb-row-hit, .sb-news").forEach(function (a) {   // 样品里的链接和小条不带人走
+  a.addEventListener("click", function (e) { e.preventDefault(); });
+});
+document.querySelectorAll(".sb-chips button, .sb-menu button, .sb-mini").forEach(function (b) {
+  b.addEventListener("click", function () {
+    [].forEach.call(b.parentElement.children, function (x) {
+      var on = x === b;
+      x.classList.toggle(x.classList.contains("sb-mini") ? "is-selected" : "is-on", on);
+      if (x.hasAttribute("aria-checked")) x.setAttribute("aria-checked", on);
+      if (x.hasAttribute("aria-pressed")) x.setAttribute("aria-pressed", on);
+    });
+  });
+});
+document.querySelectorAll(".sb-score").forEach(function (box) {             // 点到第几颗，前面的都亮
+  box.addEventListener("change", function (e) {
+    var value = Number(e.target.value);
+    [].forEach.call(box.querySelectorAll("label"), function (label, n) {
+      label.classList.toggle("is-lit", n > 0 && n <= value);
+      label.classList.toggle("is-on", n === value);
     });
   });
 });

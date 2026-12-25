@@ -3,6 +3,17 @@
    类名以 pg- 开头，和设计系统的 sb- 分开。 */
 html,body{margin:0}
 
+/* 幕布：还不知道这个账号选的是哪套房间外观的时候盖在最上面，免得先按纸片画一遍再换过去。
+   这时候哪套主题都不能用，所以它不认主题，颜色只分开灯关灯（根上的 data-shade，页面一开头就定好了）。
+   根上的 data-wait 摘掉，它就淡出去 */
+.pg-curtain{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#ECEEF4;color:#5B6178;
+  font:13px/1.5 var(--sb-font);letter-spacing:.06em;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease-out,visibility 0s .22s}
+:root[data-shade=dark] .pg-curtain{background:#15161B;color:#A4AAC0}
+:root[data-wait] .pg-curtain{opacity:1;visibility:visible;pointer-events:auto;transition:none}
+.pg-curtain>i{width:30px;height:30px;background:currentColor;-webkit-mask:var(--sb-star) center/contain no-repeat;mask:var(--sb-star) center/contain no-repeat}
+:root[data-wait] .pg-curtain>i{animation:sb-turn 2.4s linear infinite}
+@media (prefers-reduced-motion:reduce){.pg-curtain,.pg-curtain>i{animation:none!important;transition:none!important}}
+
 /* 头一回还没读到数据：整页只有一块说明。没连上的时候，下面多一个「再试一次」 */
 .pg-boot{min-height:52vh;justify-content:center}
 .pg-boot-again{display:flex;justify-content:center}
