@@ -31,6 +31,7 @@ FILES = (
     "xiaohui/followup.py",
     "xiaohui/lore_db.py",
     "xiaohui/memory.py",
+    "xiaohui/novels.py",
     "xiaohui/observatory.py",
     "xiaohui/panel.py",
     "xiaohui/trace.py",
@@ -46,6 +47,7 @@ FILES = (
     "xiaohui/router.py",
     "xiaohui/social.py",
     "xiaohui/status.py",
+    "xiaohui/tavern.py",
     "xiaohui/vision.py",
     "views/observatory/index.html",
     "views/observatory/style.css",
@@ -108,7 +110,7 @@ def build(output: Path, root: Path = ROOT) -> Path:
         with zipfile.ZipFile(archive, "w") as z:
             for name in FILES:
                 data = (root / name).read_bytes()
-                if name != DATABASE:
+                if name not in (DATABASE, "logo.png"):
                     data = data.replace(b"\r\n", b"\n")
                 # Stable file order, timestamps and permissions across developer machines.
                 info = zipfile.ZipInfo(f"{PLUGIN_ID}/{name}")

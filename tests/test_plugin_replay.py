@@ -1,5 +1,6 @@
 """Replay the installed ZIP through AstrBot's group handlers, without network I/O."""
 
+import asyncio
 import importlib
 import json
 import re
@@ -21,6 +22,7 @@ class Event:
     session_id = "room"
     result = None
     block = False
+    stopped = False
 
     def __init__(self, comp, text, *other, mid="msg", direct=False, sender="one"):
         self.chain = [comp.Plain(text=text), *other]
@@ -29,6 +31,7 @@ class Event:
         self.is_at_or_wake_command = direct
         self.sender = sender
         self.extra = {}
+        self.sent = []
 
     def get_group_id(self):
         return "room"
@@ -49,7 +52,13 @@ class Event:
         return self.result
 
     def is_stopped(self):
-        return False
+        return self.stopped
+
+    def stop_event(self):
+        self.stopped = True
+
+    async def send(self, result):
+        self.sent.append(result)
 
     def get_extra(self, key, default=None):
         return self.extra.get(key, default)
@@ -82,7 +91,7 @@ def guidance(req):
 
 
 class Filters:
-    EventMessageType = NS(GROUP_MESSAGE=1)
+    EventMessageType = NS(GROUP_MESSAGE=1, PRIVATE_MESSAGE=2)
     PermissionType = NS(ADMIN=1)
 
     def __getattr__(self, k):
@@ -199,6 +208,159 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         e.result = NS(chain=[self.comp.Plain(text=answer)], is_llm_result=lambda: True)
         await self.app.remember_speech(e)
         return req
+
+    async def test_tavern_separates_both_sides_from_group_memory_and_review(self):
+        await self.app.terminate()
+        self.cfg.update(
+            enable_review=True, review_groups=["room"], reviewers=["owner"],
+            tavern_provider_id="local/qwen",
+        )
+        self.app = type(self.app)(self.ctx, self.cfg)
+        self.addAsyncCleanup(self.app.terminate)
+        books = self.app.data_dir / "卡丘小说"
+        books.mkdir()
+        (books / "demo.txt").write_text(
+            "“前辈，烟花大会还有一会儿呢。”星绘抖开一张蓝格子野餐布，小心地把四角压在石头底下。",
+            encoding="utf-8",
+        )
+        status = self.ev("酒馆 状态", mid="status", direct=True)
+        await self.app.cmd_tavern(status)
+        self.assertIn("1 篇，1 个片段", status.sent[0])
+        self.ctx.llm_generate.assert_not_called()
+
+        line = "（星绘放低声音）“只剩最后一支仙女棒了。”"
+        self.ctx.llm_generate.return_value = NS(completion_text="<think>hidden</think>" + line)
+        first = self.ev("酒馆 开始 烟花大会 散场以后", mid="open", direct=True)
+        await self.app.cmd_tavern(first)
+        self.assertTrue(first.block and first.is_stopped())
+        self.assertEqual(first.sent, ["【酒馆】\n" + line])
+        args = self.ctx.llm_generate.await_args.kwargs
+        self.assertEqual(args["chat_provider_id"], "local/qwen")
+        self.assertFalse(args["persist"])
+        self.assertEqual(args["contexts"], [])
+        self.assertIn("蓝格子野餐布", args["prompt"])
+        self.assertTrue(args["prompt"].endswith("烟花大会 散场以后"))
+        quote = self.comp.Reply(id="bot-msg", sender_id="bot", message_str=first.sent[0])
+        continuation = self.ev("我把它递给你。", quote, mid="second", direct=True)
+        await self.receive(continuation)
+        self.assertTrue(continuation.is_stopped())
+        self.assertEqual(self.ctx.llm_generate.await_count, 2)
+        self.assertEqual(self.ctx.llm_generate.await_args.kwargs["contexts"], [
+            {"role": "user", "content": "烟花大会 散场以后"},
+            {"role": "assistant", "content": line},
+        ])
+        for e in (first, continuation):
+            await self.app.observe_group_message(e)
+            e.result = NS(chain=[self.comp.Plain(text=line)], is_llm_result=lambda: True)
+            await self.app.remember_speech(e)
+            self.assertIsNone(e.get_extra("_xh_decision"))
+        u = first.unified_msg_origin
+        self.assertFalse(any(self.app.memory.stats(u).values()))
+        self.assertFalse(self.app.social.rooms)
+        self.assertFalse(self.app.social.windows)
+        self.assertFalse(self.app._bg_tasks)
+        self.ctx.conversation_manager.get_curr_conversation_id.assert_not_awaited()
+        self.ctx.get_current_chat_provider_id.assert_not_awaited()
+        self.assertFalse(self.app.journal.store.handle("owner", {"action": "groups"})["groups"])
+
+        # The player can still talk normally in the group between two scene turns.
+        ordinary = self.ev("今天去爬山吗", mid="real", direct=True)
+        req = await self.direct(ordinary, "好呀。")
+        self.assertEqual(self.app.memory.stats(u)["messages"], 1)
+        self.assertNotIn("仙女棒", str(req))
+        self.assertNotIn("蓝格子野餐布", str(req))
+        other = self.ev("rp 去海边", mid="other", direct=True, sender="two")
+        await self.app.cmd_tavern(other)
+        self.assertFalse(self.ctx.llm_generate.await_args.kwargs["contexts"])
+        self.assertNotIn("散场以后", self.ctx.llm_generate.await_args.kwargs["prompt"])
+        await self.app.cmd_tavern(self.ev("酒馆 退出", mid="end", direct=True))
+        self.assertEqual(list(self.app.tavern.scenes), [(u, "two")])
+        for quoted in (quote, self.comp.Reply(id="second", sender_id="one")):
+            stale = self.ev("引用已结束的戏", quoted, mid="stale", direct=True)
+            await self.receive(stale)
+            self.assertTrue(stale.is_stopped())
+        self.assertEqual(self.app.memory.stats(u)["messages"], 1)
+        self.assertEqual(self.ctx.llm_generate.await_count, 3)
+
+    async def test_tavern_private_session_limits_history_and_passes_other_commands(self):
+        def private(text):
+            e = self.ev(text, direct=True)
+            e.unified_msg_origin = "demo:FriendMessage:one"
+            e.get_group_id = lambda: ""
+            return e
+
+        self.app.cfg["tavern_provider_id"] = "local"
+        await self.app.cmd_tavern(self.ev("rp 在群里接戏", direct=True))
+        casual = private("私聊")
+        await self.app.read_room(casual)
+        self.assertFalse(casual.is_stopped())
+        await self.app.cmd_tavern(private("酒馆 开始 车站等人"))
+        self.assertEqual(self.ctx.llm_generate.await_args.kwargs["contexts"], [])
+        status = private("xh_status")
+        status.set_extra("handlers_parsed_params", {"cmd_status": {}})
+        await self.app.read_room(status)
+        self.assertFalse(status.is_stopped())
+        for n in range(14):
+            await self.app.read_room(private(f"第{n}辆车进站了"))
+        args = self.ctx.llm_generate.await_args.kwargs
+        self.assertEqual(len(args["contexts"]), 24)
+        self.assertIn("车站等人", args["prompt"])
+        self.assertNotIn("在群里接戏", str(args))
+        await self.app.cmd_tavern(private("酒馆 重开 星庇所"))
+        args = self.ctx.llm_generate.await_args.kwargs
+        self.assertEqual(args["contexts"], [])
+        self.assertNotIn("车站等人", args["prompt"])
+        await self.app.cmd_tavern(private("酒馆 退出"))
+        after = private("退出后")
+        await self.app.read_room(after)
+        self.assertFalse(after.is_stopped())
+
+    async def test_tavern_exit_cancels_pending_turn_and_suppresses_late_answer(self):
+        self.app.cfg["tavern_provider_id"] = "local"
+        started = asyncio.Event()
+        cancelled = asyncio.Event()
+
+        async def generate(**kw):
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                cancelled.set()
+                return NS(completion_text="迟到的回答")
+
+        self.ctx.llm_generate.side_effect = generate
+        first = self.ev("酒馆 开始 出发", direct=True)
+        pending = asyncio.create_task(self.app.cmd_tavern(first))
+        await asyncio.wait_for(started.wait(), 2)
+        busy = self.ev("rp 另一句", direct=True)
+        await self.app.cmd_tavern(busy)
+        self.assertIn("稍等", busy.sent[0])
+        self.ctx.llm_generate.assert_awaited_once()
+        await self.app.cmd_tavern(self.ev("rp 退出", direct=True))
+        await asyncio.wait_for(pending, 2)
+        self.assertTrue(cancelled.is_set() and first.is_stopped())
+        self.assertFalse(first.sent)
+        self.assertFalse(self.app.tavern.scenes)
+
+    async def test_tavern_unavailable_or_failed_stays_out_of_ordinary_chat(self):
+        disabled = self.ev("rp 开始", direct=True)
+        await self.app.cmd_tavern(disabled)
+        self.assertIn("本地聊天模型", disabled.sent[0])
+        self.app.cfg["tavern_provider_id"] = "local"
+        self.restrictions.return_value = {"provider_settings.enable": False}
+        denied = self.ev("rp 开始", direct=True)
+        await self.app.cmd_tavern(denied)
+        self.assertTrue(denied.is_stopped() and denied.block)
+        self.ctx.llm_generate.assert_not_awaited()
+        self.restrictions.return_value = {}
+        self.ctx.llm_generate.side_effect = TimeoutError("private")
+        failure = self.ev("rp 开始", direct=True)
+        await self.app.cmd_tavern(failure)
+        self.assertTrue(failure.is_stopped() and failure.block)
+        self.assertNotIn("private", failure.sent[0])
+        self.assertFalse(self.app.tavern.scenes)
+        self.ctx.llm_generate.assert_awaited_once()
+        self.ctx.get_current_chat_provider_id.assert_not_awaited()
 
     async def test_quoted_image_search_followup_and_retry(self):
         source = self.ev(

@@ -57,6 +57,7 @@ from .xiaohui.router import (
     sanitize_casual_reply,
 )
 from .xiaohui.status import DETAIL_WORDS, Reading, Source, render
+from .xiaohui.tavern import Tavern
 from .xiaohui.trace import elapsed, mark
 from .xiaohui.vision import VisionBridge
 
@@ -141,6 +142,7 @@ class XiaohuiCorePlugin(Star):
         self.journal = Journal(context, self.data_dir, self.cfg, self.memory)
         self.capabilities = Capabilities()
         self.social = Participation(context, self.cfg, self.metrics, self._glossary)
+        self.tavern = Tavern(context, self.cfg, self.data_dir)
         self.mode_overrides: dict[str, str] = {}
         self.mode_counts: dict[str, int] = {
             MODE_CASUAL: 0,
@@ -205,11 +207,25 @@ class XiaohuiCorePlugin(Star):
                 30, self._prune_pictures
             )
 
-    @filter.event_message_type(filter.EventMessageType.GROUP_MESSAGE, priority=maxsize)
+    @filter.command("酒馆", alias={"rp"}, priority=maxsize + 1)
+    async def cmd_tavern(self, event: AstrMessageEvent) -> None:
+        """和星绘接戏。/酒馆 开始 场景、/rp 台词、/酒馆 重开、/酒馆 退出"""
+        parts = (event.message_str or "").strip().split(maxsplit=1)
+        await self.tavern.handle(event, parts[1] if len(parts) > 1 else "", command=True)
+
+    @filter.event_message_type(
+        filter.EventMessageType.GROUP_MESSAGE | filter.EventMessageType.PRIVATE_MESSAGE,
+        priority=maxsize,
+    )
     async def read_room(self, event: AstrMessageEvent) -> None:
+        quote = _extract_quoted_text(event)
+        if await self.tavern.intercept(event, quote, getattr(_quoted(event), "id", None)):
+            return
+        if not event.get_group_id():
+            return
         # Cancel an older candidate even when this message still needs slow image captioning.
         event.set_extra("_xh_received", time.monotonic())
-        self.social.begin(event, _extract_quoted_text(event))
+        self.social.begin(event, quote)
 
     @filter.event_message_type(
         filter.EventMessageType.GROUP_MESSAGE, priority=maxsize - 1
@@ -264,6 +280,8 @@ class XiaohuiCorePlugin(Star):
         return False
 
     def _remember(self, event, *, streaming):
+        if event.get_extra("_xh_tavern", False):
+            return
         result = event.get_result()
         if not event.get_group_id() or not result or not getattr(result, "chain", None):
             return
@@ -310,6 +328,8 @@ class XiaohuiCorePlugin(Star):
     @filter.event_message_type(filter.EventMessageType.GROUP_MESSAGE, priority=999990)
     async def observe_group_message(self, event: AstrMessageEvent) -> None:
         """Passively record group messages and schedule non-blocking rolling topic digests."""
+        if event.get_extra("_xh_tavern", False):
+            return
         if str(event.get_sender_id()) == str(event.get_self_id()):
             return
         raw_str = (event.message_str or "").strip()
@@ -502,6 +522,8 @@ class XiaohuiCorePlugin(Star):
         self, event: AstrMessageEvent, req: ProviderRequest
     ) -> None:
         """Apply 3-tier group context compaction, lore pre-retrieval, and 3-mode dynamic routing."""
+        if event.get_extra("_xh_tavern", False):
+            return
         umo = event.unified_msg_origin
         user_text = (req.prompt or event.message_str or "").strip()
         quoted_text = _extract_quoted_text(event)
@@ -727,6 +749,8 @@ class XiaohuiCorePlugin(Star):
     @filter.on_llm_response()
     async def on_llm_response(self, event: AstrMessageEvent, resp: LLMResponse) -> None:
         """Sanitize casual replies before persistence so history never accumulates stage-direction slop."""
+        if event.get_extra("_xh_tavern", False):
+            return
         mode = event.get_extra("_xiaohui_turn_mode", None)
         usage = getattr(resp, "usage", None)
         await self.journal.response(event, resp)
@@ -906,6 +930,7 @@ class XiaohuiCorePlugin(Star):
 
     async def terminate(self) -> None:
         self.social.close()
+        await self.tavern.close()
         if self._prune_handle:
             self._prune_handle.cancel()
         self.pictures.items.clear()

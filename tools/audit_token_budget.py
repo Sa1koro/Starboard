@@ -144,7 +144,7 @@ def stub_host() -> None:
             setattr(sys.modules[parent], attr, mod)
 
     class Filters:
-        EventMessageType = NS(GROUP_MESSAGE=1)
+        EventMessageType = NS(GROUP_MESSAGE=1, PRIVATE_MESSAGE=2)
         PermissionType = NS(ADMIN=1)
 
         def __getattr__(self, _):

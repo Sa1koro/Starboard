@@ -142,6 +142,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 | `/xh_status`、`/星空板` | 看本群的星绘弦序列。后面加「详细」看完整读数 |
 | `/xh_mode 闲聊`、`卡丘`、`认真`、`自动` | 管理员临时锁定一种模式，或者恢复自动 |
 | `/xh_digest` | 看本群最近的话题摘要和群友印象 |
+| `/酒馆`、`/rp` | 和星绘轮流写一场戏。可接入[本地同人小说库](docs/usage.md#酒馆-rp-和魔法禁书目录)，剧情单独记忆 |
 
 其余的配置、升级和排错，都在[安装与使用](docs/usage.md)里。
 

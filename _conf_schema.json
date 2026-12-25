@@ -73,6 +73,14 @@
     "description": "每群滚动一小时的主动起草上限（0–20）。起草后放弃或失败也计入。0 关闭。",
     "type": "int", "default": 2
   },
+  "tavern_provider_id": {
+    "description": "酒馆 RP 专用聊天模型。请选择本地模型，小说片段和本场对话只发给这个提供商。留空关闭酒馆生成。",
+    "type": "string", "default": "", "_special": "select_provider"
+  },
+  "tavern_novel_dir": {
+    "description": "茵蒂克丝 · 魔法禁书目录。填写 AstrBot 能读取的小说文件夹绝对路径，留空使用小绘运行数据目录下的「卡丘小说」。读取 TXT 文件，更新后重载插件。",
+    "type": "string", "default": ""
+  },
   "enable_auto_router": {
     "description": "启用三态路由，按每句话自动选闲聊、卡丘或认真模式",
     "type": "bool",
