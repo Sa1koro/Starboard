@@ -246,6 +246,15 @@ class ConsistencyTests(unittest.TestCase):
             for word in self.RETIRED:
                 self.assertNotIn(word, text, f"{name} 用了旧叫法「{word}」，见 docs/glossary.md")
 
+    def test_a_changed_manual_has_the_site_published_again(self):
+        manual, site = (self.read(f".github/workflows/{name}.yml") for name in ("manual", "pages"))
+        self.assertIn("branches: [rp]", manual)
+        guide = re.search(r"paths: \[(.+)\]", manual)[1]
+        self.assertTrue((ROOT / guide).is_file())
+        self.assertIn(f"FETCH_HEAD:{guide} ", site)
+        self.assertIn("gh workflow run pages.yml --ref main ", manual)
+        self.assertIn("\n  workflow_dispatch:\n", site)
+
     def test_guide_repeats_the_settings_form(self):
         """docs/usage.md lists every setting under the title and hint the form shows."""
         guide = self.read("docs/usage.md").partition("## 插件配置参考\n")[2]

@@ -25,7 +25,7 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | `theme-tablet.css` | 平板 |
 | `starboard.js` | 切换外观并记住选择；把数字画成线条；给弦能回路画线和节点、做回放；给星图排位置和连线；评分点亮到第几颗；几选一里的方向键 |
 | `index.html` | 展示页 |
-| `bundle.py` | 把展示页、四个页面的静态稿、AstrBot 里的面板和酒馆说明书各自连同样式和脚本合成一个文件。官网的两页也是用它合的，由 `tools/site_build.py` 来调 |
+| `bundle.py` | 把展示页、四个页面的静态稿、AstrBot 里的面板和朝露公馆说明书各自连同样式和脚本合成一个文件。官网的两页也是用它合的，由 `tools/site_build.py` 来调 |
 
 `design/pages/`：四个页面。
 
@@ -56,7 +56,7 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | `lore.js` | 星图的检索，照 `xiaohui/lore_db.py` 和 `xiaohui/panel.py` 抄成 JavaScript，在访客的浏览器里查 |
 | `dew.js`、`dew.css`、`dew-bar.html` | 官网藏着的那一页：怎么进去，和它最上面的一条，见[官网](#官网) |
 
-`design/tavern/`：酒馆说明书，只有 RP 特别版有。
+`design/tavern/`：朝露公馆说明书，只有 RP 特别版有。面板、离线分享和官网藏着的那一页用的是同一份。
 
 | 文件 | 管什么 |
 | --- | --- |

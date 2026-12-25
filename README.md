@@ -9,13 +9,15 @@
 
 **RP 特别版** · 插件 ID `astrbot_plugin_xiaohui_core` · 当前版本 **v0.6.3** · 支持 AstrBot 4.29.4 和 4.30.x · [AGPL-3.0-or-later](LICENSE)
 
-[官网](https://sa1koro.github.io/Starboard/) · [下载](https://github.com/Sa1koro/Starboard/releases/latest) · [装进你的群](#装进你的群) · [安装与使用](docs/usage.md) · [术语表](docs/glossary.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) · [全部文档](#文档)
+[官网](https://sa1koro.github.io/Starboard/) · [朝露公馆说明书](docs/tavern.md) · [装进你的群](#装进你的群) · [安装与使用](docs/usage.md) · [术语表](docs/glossary.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) · [全部文档](#文档)
 
 </div>
 
 > “那您知道吗，星庇所的屋顶，可是本地区第二好的观星场地。虽然是我自己自封的啦。”
 >
 > —— 星绘，[卡丘通讯 · 好感度 8](wiki/readable/角色/星绘_档案馆.md)
+
+你找到的是 `rp` 分支。比起[正式版](https://github.com/Sa1koro/Starboard)，这里多一间**朝露公馆**（角色扮演玩法）：星绘家的老宅，群友可以在这里和她轮流写一场戏，一个人来也行。它不发 Release，要[自己打包](#装进你的群)。
 
 Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrBot) 插件，给《卡拉彼丘》玩家的 QQ 群接上一位「星绘」。星绘是游戏里的角色，群里叫她小绘。她用的模型由你来选，这个插件管的是另外几件事：什么时候开口，用哪种口气，记得谁，设定从哪查。这是玩家自己做的项目，和游戏官方没有关系。
 
@@ -142,7 +144,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 3. **导入人格。** 打开 [persona.json](persona.json)，在 AstrBot 人格管理里新建或更新星绘人格，`begin_dialogs` 保持为空，再给目标群选好人格和聊天模型。
 4. **验收。** 在群里发 `/xh_status`，确认「卡丘设定」一行是 `2,307 条`。再各试一句闲聊、一句卡丘技能问题和一句技术提问，然后再发一次 `/xh_status`，看「模式」一栏三个计数的变化。
 
-刚装好时，她只在被 @ 的时候回话。想要免 @ 续聊和主动搭话，按[群聊参与设置](docs/usage.md#群聊参与设置)打开察言观色并填好白名单。后台提供十组通用设置和一组[酒馆与禁书库设置](docs/usage.md#酒馆-rp-和魔法禁书目录)，详见[插件配置参考](docs/usage.md#插件配置参考)。只有主动起草需要另外指定 `chime_provider_id`。
+刚装好时，她只在被 @ 的时候回话。想要免 @ 续聊和主动搭话，按[群聊参与设置](docs/usage.md#群聊参与设置)打开察言观色并填好白名单。后台提供十组通用设置和一组[朝露公馆与禁书库设置](docs/usage.md#朝露公馆和魔法禁书目录)，详见[插件配置参考](docs/usage.md#插件配置参考)。只有主动起草需要另外指定 `chime_provider_id`。
 
 **数据与费用提醒：** 群聊记忆（`enable_group_memory`）默认开启，会在插件运行数据目录里记下群消息、图注和群友印象，并按阈值调用摘要模型。打开框架的被动识图也会产生模型调用。部署到群里之前，请确认群成员知情，并按预算选好主模型、摘要模型和识图模型。见[数据、费用与清理](docs/usage.md#数据费用与清理)和[后台配置核查清单](docs/token-budget.md#后台配置核查清单)。
 
@@ -151,9 +153,9 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 | `/xh_status`、`/星空板` | 看本群的星绘弦序列。后面加「详细」看完整读数 |
 | `/xh_mode 闲聊`、`卡丘`、`认真`、`自动` | 管理员临时锁定一种模式，或者恢复自动 |
 | `/xh_digest` | 看本群最近的话题摘要和群友印象 |
-| `/酒馆`、`/rp` | `/酒馆 共演 场景` 邀请群友一起接戏，`/酒馆 开始 场景` 单人开场，玩法见[酒馆说明书](docs/tavern.md)。可接入[本地同人小说库](docs/usage.md#酒馆-rp-和魔法禁书目录) |
+| `/朝露公馆`、`/公馆`、`/rp` | `/公馆 共演 场景` 邀请群友一起接戏，`/公馆 开始 场景` 单人开场，玩法见[朝露公馆说明书](docs/tavern.md)。可接入[本地同人小说库](docs/usage.md#朝露公馆和魔法禁书目录) |
 
-其余的配置、升级和排错，还有[从链接装、自己打包这些装法](docs/usage.md#别的装法)，都在[安装与使用](docs/usage.md)里。
+其余的配置、升级和排错都在[安装与使用](docs/usage.md)里。想挂源码目录或者从链接装，先看[别的装法](docs/usage.md#别的装法)。
 
 ## <img src="docs/assets/art/sticker-star.png" width="44" align="absmiddle" alt="">为什么做这个
 
@@ -178,7 +180,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 | 你是 | 先看 |
 |---|---|
 | 路过，想知道这是什么 | 这一页 · [官网](https://sa1koro.github.io/Starboard/) · [命名与设定彩蛋](docs/brand.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) |
-| 要把小绘装进自己的群 | [下载](https://github.com/Sa1koro/Starboard/releases/latest) · [安装与使用](docs/usage.md) · [省 token 与后台核查](docs/token-budget.md) · [术语表](docs/glossary.md) |
+| 要把小绘装进自己的群 | [朝露公馆说明书](docs/tavern.md) · [安装与使用](docs/usage.md) · [省 token 与后台核查](docs/token-budget.md) · [术语表](docs/glossary.md) |
 | 要改代码或者改文档 | [参与开发](CONTRIBUTING.md) · [架构设计](docs/architecture.md) · [设计系统](design/system/README.md) · [文档怎么写](docs/writing.md) · [Wiki 维护](wiki/README.md) |
 | 要做测评、选模型 | [测评档案](docs/evaluations/README.md) · [测评方法与回归验收](docs/evaluation.md) · [同题盲评](docs/compare-replies.md) · [群日报设置](docs/evaluations/daily-settings.md) · [长期角色扮演实践](docs/roleplay-research.md) |
 
@@ -192,7 +194,7 @@ _conf_schema.json     后台配置与默认值
 persona.json          星绘人格模板
 caption_prompt.txt    可选的群聊识图提示词
 xiaohui/              三态路由、设定检索、发言时机、续聊、群记忆、图片关联
-extensions/library/   RP 特别版的酒馆和禁书库
+extensions/library/   RP 特别版的朝露公馆和禁书库
 views/starboard/      星空板面板，由 design/ 生成
 views/observatory/    星空板（旧版）
 data/                 随包发布的离线设定库 strinova_lore.sqlite3
@@ -201,7 +203,7 @@ design/               面板的设计系统、页面源文件、官网的源文�
 docs/                 使用指南、术语表、架构、测评、路线图，配图在 docs/assets/
 tools/                打包、测评汇总、token 审计、面板预览、拍配图、导出标志、生成官网
 tests/                离线回归测试
-.github/workflows/    合并进 main 以后检查、生成并发布官网
+.github/workflows/    检查、生成并发布官网。RP 版的说明书改了，官网也跟着重新发布一次
 LICENSE、NOTICE.md    代码许可全文；设定资料的许可与署名
 ```
 

@@ -20,7 +20,10 @@ body { margin: 0; }
   line-height: 1.25;
   text-shadow: 3px 4px var(--pp-desk-shadow);
 }
+.guide h1 small { font-size: .46em; letter-spacing: .1em; white-space: nowrap; }
 .guide .cover p { margin-top: 9px; }
+.guide .cover .tale { font-weight: 700; }
+.guide .cover .tale + p { margin-top: 2px; }
 .guide .cover p span { display: inline-block; }
 .guide .sky {
   width: 34%;

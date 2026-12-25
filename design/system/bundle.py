@@ -1,4 +1,4 @@
-"""把展示页、四个页面的静态稿、插件面板和酒馆说明书各打包成一个 HTML。
+"""把展示页、四个页面的静态稿、插件面板和朝露公馆说明书各打包成一个 HTML。
 
 源文件分开放（样式表、脚本、示例数据各是各的），页面用相对路径引用它们。有些预览器
 （比如桌面应用里的文件预览）不加载外部脚本，所以另外生成全部内嵌的单文件，在哪里都能打开：
@@ -6,7 +6,7 @@
     design/system/index.html  ->  design/design-system.html    设计系统展示页
     design/pages/index.html   ->  design/starboard-pages.html  四个页面的静态稿，带编的示例数据
     design/pages/index.html   ->  views/starboard/index.html   AstrBot 里的星空板面板，读真实后端
-    design/tavern/index.html  ->  extensions/library/guide.html  酒馆说明书，禁书库和离线分享用同一份
+    design/tavern/index.html  ->  extensions/library/guide.html  朝露公馆说明书，禁书库和离线分享用同一份
 
 静态稿和面板是同一份页面，只差一个脚本：静态稿带 demo-data.js，面板带 live.js。
 面板那一份会跟着插件发布，所以改了 design/ 里的东西要重新生成，测试会检查它是不是最新的。

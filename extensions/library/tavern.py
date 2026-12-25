@@ -16,9 +16,10 @@ from ...xiaohui.observatory import PLUGIN
 from ...xiaohui.prompt import visible_text
 from .novels import NovelIndex
 
-TAG = "【酒馆】"
-_SHARED_TAG = re.compile(r"^【酒馆】共演 #([0-9A-F]{6})")
-_COMMAND = re.compile(r"^/(?:rp|酒馆)(?:\s|$)")
+TAG = "【朝露公馆】"
+_TAGS = (TAG, "【酒馆】")  # The former name. Replies from then may still be quoted.
+_SHARED_TAG = re.compile(r"^【(?:朝露公馆|酒馆)】共演 #([0-9A-F]{6})")
+_COMMAND = re.compile(r"^/(?:rp|朝露公馆|公馆|酒馆)(?:\s|$)")
 _OPENING = "夜班刚结束，星庇所屋顶的门被风推开了。星绘正在调试望远镜，我提着两杯热饮走上来。"
 _SYSTEM = """你在和玩家合写《卡拉彼丘》的中文互动小说。你扮演星绘，是乌尔比诺的疗愈师、星庇所所长。
 星绘温柔，有主见，忙着照顾别人时也会有自己的小心思。心夏是挚友。她喜欢观星，在意患者的记忆。单人时默认玩家是引航者，偶尔叫前辈，玩家另定身份时尊重设定。
@@ -141,7 +142,7 @@ class Tavern:
             code = self._recent_ids.get((scope, str(reply_id)))
             if code is not None:
                 return code
-        if quote.startswith(TAG) or _COMMAND.match(quote):
+        if quote.startswith(_TAGS) or _COMMAND.match(quote):
             return ""
         return None
 
@@ -151,7 +152,7 @@ class Tavern:
         sender = str(event.get_sender_id())
         text = (event.message_str or "").strip()
         if sender == str(event.get_self_id()):
-            if text.startswith(TAG):
+            if text.startswith(_TAGS):
                 event.stop_event()
                 return True
             return False
@@ -206,15 +207,15 @@ class Tavern:
         if shared and shared.players:
             status = f"共演进行中 · 主持 {shared.players[shared.host]}\n在场 {shared.roster()}"
         help_text = (
-            "/酒馆 共演 场景　/酒馆 加入 角色名\n"
-            "用 /rp 加台词或引用共演回复接戏。/酒馆 退出 离场，主持可用 /酒馆 结束 收场。"
-            if event.get_group_id() else "私聊直接接戏。/酒馆 重开 新场景　/酒馆 退出"
+            "/公馆 共演 场景　/公馆 加入 角色名\n"
+            "用 /rp 加台词或引用共演回复接戏。/公馆 退出 离场，主持可用 /公馆 结束 收场。"
+            if event.get_group_id() else "私聊直接接戏。/公馆 重开 新场景　/公馆 退出"
         )
         await self._send(
             event,
             f"{status}\n茵蒂克丝 · 魔法禁书目录\n"
             f"已读 {index.books} 篇，{len(index.passages)} 个片段，跳过 {index.skipped} 个文件。\n"
-            "/酒馆 开始 沐春节的烟花大会\n" + help_text,
+            "/公馆 开始 沐春节的烟花大会\n" + help_text,
             shared,
         )
 
@@ -230,10 +231,10 @@ class Tavern:
         shared = self.scenes.get(room)
         if reference and (not shared or shared.code != reference):
             self._track(event, reference)
-            await self._send(event, "引用的共演已结束，请用 /酒馆 状态 查看当前场次。")
+            await self._send(event, "引用的共演已结束，请用 /公馆 状态 查看当前场次。")
             return
         if action in {"共演", "多人", "加入"} and not room:
-            await self._send(event, "请在群里发 /酒馆 共演 加场景，邀请群友一起接戏。")
+            await self._send(event, "请在群里发 /公馆 共演 加场景，邀请群友一起接戏。")
             return
         # A quote explicitly selects its original scene. Unquoted /rp preserves
         # an existing solo story until the player joins the group performance.
@@ -244,28 +245,28 @@ class Tavern:
         self._track(event, shared.code if use_shared else "")
         provider = (self.cfg.get("tavern_provider_id") or "").strip()
         if not provider:
-            await self._send(event, "请先在小绘插件设置里选择酒馆专用的本地聊天模型。")
+            await self._send(event, "请先在小绘插件设置里选好朝露公馆专用的本地聊天模型。")
             return
         if not text or (command and text in {"状态", "帮助"}):
             await self._status(event, shared, key in self.scenes)
             return
         if action in {"共演", "多人"}:
             if shared:
-                await self._send(event, "本群已有共演，引用这条消息或用 /酒馆 加入 角色名 接戏。", shared)
+                await self._send(event, "本群已有共演，引用这条消息或用 /公馆 加入 角色名 接戏。", shared)
                 return
             text = detail or _OPENING
             shared = self.scenes[room] = Ensemble(text[:1200])
             use_shared = True
         if action == "加入":
             if not shared:
-                await self._send(event, "本群还没开场，发 /酒馆 共演 加场景即可。")
+                await self._send(event, "本群还没开场，发 /公馆 共演 加场景即可。")
                 return
             label = shared.join(event, detail)
             self._track(event, shared.code)
             await self._send(event, f"你在本场是{label}，用 /rp 或引用共演回复接戏。", shared)
             return
         if action == "开始" and in_cast:
-            await self._send(event, "你正在共演。先用 /酒馆 退出 离场，再开单人剧情。", shared)
+            await self._send(event, "你正在共演。先用 /公馆 退出 离场，再开单人剧情。", shared)
             return
         if shared and action == "结束" and text == "结束" and event.is_admin():
             use_shared = True

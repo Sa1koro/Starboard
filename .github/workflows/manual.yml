@@ -1,0 +1,22 @@
+# 朝露公馆的说明书改了，就让官网重新发布一次，把新的那份带上。
+#
+# 只有 rp 分支有这个文件。官网从 main 发布（pages.yml），发布时会来这条分支取说明书的成品。
+name: 朝露公馆说明书
+
+on:
+  push:
+    branches: [rp]
+    paths: [extensions/library/guide.html]
+
+permissions:
+  actions: write
+
+jobs:
+  publish:
+    name: 通知官网
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

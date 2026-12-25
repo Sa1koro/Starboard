@@ -1,17 +1,17 @@
 {
   "tavern": {
     "type": "object",
-    "description": "酒馆与禁书库",
-    "hint": "酒馆使用单独的本地模型和小说目录。星空板的禁书库有独立的查看权限。",
+    "description": "朝露公馆与禁书库",
+    "hint": "朝露公馆使用单独的本地模型和小说目录。星空板的禁书库有独立的查看权限。",
     "collapsed": true,
     "default": {},
     "items": {
       "tavern_provider_id": {
-        "description": "酒馆专用聊天模型",
+        "description": "朝露公馆专用聊天模型",
         "type": "string",
         "default": "",
         "_special": "select_provider",
-        "hint": "选择本地模型，小说片段和本场剧情会交给这个提供商。留空关闭酒馆生成。"
+        "hint": "选择本地模型，小说片段和本场剧情会交给这个提供商。留空时不能开场接戏。"
       },
       "tavern_novel_dir": {
         "description": "本地小说目录",
@@ -35,7 +35,7 @@
     }
   },
   "tavern_provider_id": {
-    "description": "酒馆专用聊天模型",
+    "description": "朝露公馆专用聊天模型",
     "type": "string",
     "default": "",
     "invisible": true

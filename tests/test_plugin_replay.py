@@ -1,5 +1,6 @@
 """Replay the installed ZIP through AstrBot's group handlers, without network I/O."""
 
+import ast
 import asyncio
 import importlib
 import json
@@ -269,7 +270,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(result), {"ok", "guide"})
         html = result["guide"]
         self.assertIn('data-look="paper"', html)
-        for command in ("/酒馆 共演", "/酒馆 加入", "/酒馆 开始", "/rp ", "/酒馆 退出"):
+        for command in ("/公馆 共演", "/公馆 加入", "/公馆 开始", "/rp ", "/公馆 退出"):
             self.assertIn(command, html)
         self.assertNotRegex(html, r'<(?:link|script|img|iframe)\b[^>]*\b(?:href|src)=')
         self.app.cfg["tavern_readers"] = []
@@ -289,17 +290,17 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
             "“前辈，烟花大会还有一会儿呢。”星绘抖开一张蓝格子野餐布，小心地把四角压在石头底下。",
             encoding="utf-8",
         )
-        status = self.ev("酒馆 状态", mid="status", direct=True)
+        status = self.ev("公馆 状态", mid="status", direct=True)
         await self.app.cmd_tavern(status)
         self.assertIn("1 篇，1 个片段", status.sent[0])
         self.ctx.llm_generate.assert_not_called()
 
         line = "（星绘放低声音）“只剩最后一支仙女棒了。”"
         self.ctx.llm_generate.return_value = NS(completion_text="<think>hidden</think>" + line)
-        first = self.ev("酒馆 开始 烟花大会 散场以后", mid="open", direct=True)
+        first = self.ev("公馆 开始 烟花大会 散场以后", mid="open", direct=True)
         await self.app.cmd_tavern(first)
         self.assertTrue(first.block and first.is_stopped())
-        self.assertEqual(first.sent, ["【酒馆】\n" + line])
+        self.assertEqual(first.sent, ["【朝露公馆】\n" + line])
         args = self.ctx.llm_generate.await_args.kwargs
         self.assertEqual(args["chat_provider_id"], "local/qwen")
         self.assertFalse(args["persist"])
@@ -339,7 +340,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         await self.app.cmd_tavern(other)
         self.assertFalse(self.ctx.llm_generate.await_args.kwargs["contexts"])
         self.assertNotIn("散场以后", self.ctx.llm_generate.await_args.kwargs["prompt"])
-        await self.app.cmd_tavern(self.ev("酒馆 退出", mid="end", direct=True))
+        await self.app.cmd_tavern(self.ev("公馆 退出", mid="end", direct=True))
         self.assertEqual(list(self.app.tavern.scenes), [(u, "two")])
         for quoted in (quote, self.comp.Reply(id="second", sender_id="one")):
             stale = self.ev("引用已结束的戏", quoted, mid="stale", direct=True)
@@ -353,11 +354,11 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         old = self.ev("rp 开始 私人雪山", sender="b", mid="solo", direct=True)
         old.unified_msg_origin += ":b"
         await self.app.cmd_tavern(old)
-        host = self.ev("酒馆 共演 星庇所屋顶，我端来热茶", sender="a", mid="tea", direct=True)
+        host = self.ev("公馆 共演 星庇所屋顶，我端来热茶", sender="a", mid="tea", direct=True)
         host.unified_msg_origin += ":a"
         host.get_sender_name = lambda: "前辈"
         await self.app.cmd_tavern(host)
-        self.assertTrue(host.sent[0].startswith("【酒馆】共演 #"))
+        self.assertTrue(host.sent[0].startswith("【朝露公馆】共演 #"))
         quote = self.comp.Reply(id="answer", sender_id="bot", message_str=host.sent[0])
         join = self.ev("我推门进来", quote, sender="b", mid="door", direct=True)
         join.unified_msg_origin = old.unified_msg_origin
@@ -370,7 +371,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertIn("多人共演", args["system_prompt"])
         self.assertTrue(join.block and join.stopped)
 
-        alias = self.ev("酒馆 加入 心夏", sender="c", mid="alias", direct=True)
+        alias = self.ev("公馆 加入 心夏", sender="c", mid="alias", direct=True)
         await self.app.cmd_tavern(alias)
         self.assertIn("心夏", alias.sent[0])
         by_id = self.ev("晚上好", self.comp.Reply(id="door", sender_id="b"), sender="c", mid="reply")
@@ -401,7 +402,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
 
     async def test_ensemble_host_transfer_restart_and_old_quotes(self):
         self.app.cfg["tavern_provider_id"] = "local"
-        opening = self.ev("酒馆 共演 海边", sender="a", mid="begin")
+        opening = self.ev("公馆 共演 海边", sender="a", mid="begin")
         await self.app.cmd_tavern(opening)
         await self.app.cmd_tavern(self.ev("rp 我递给你贝壳", sender="b", mid="shell"))
         self.assertIn("海边", str(self.ctx.llm_generate.await_args.kwargs["contexts"]))
@@ -424,7 +425,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(stale.stopped)
             self.assertIn("已结束", stale.sent[0])
         self.assertEqual(self.ctx.llm_generate.await_count, 3)
-        admin = self.ev("酒馆 结束", sender="admin")
+        admin = self.ev("公馆 结束", sender="admin")
         admin.is_admin = lambda: True
         await self.app.cmd_tavern(admin)
         self.assertFalse(self.app.tavern.scenes)
@@ -478,7 +479,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         casual = private("私聊")
         await self.app.read_room(casual)
         self.assertFalse(casual.is_stopped())
-        await self.app.cmd_tavern(private("酒馆 开始 车站等人"))
+        await self.app.cmd_tavern(private("公馆 开始 车站等人"))
         self.assertEqual(self.ctx.llm_generate.await_args.kwargs["contexts"], [])
         status = private("xh_status")
         status.set_extra("handlers_parsed_params", {"cmd_status": {}})
@@ -490,11 +491,11 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(args["contexts"]), 24)
         self.assertIn("车站等人", args["prompt"])
         self.assertNotIn("在群里接戏", str(args))
-        await self.app.cmd_tavern(private("酒馆 重开 星庇所"))
+        await self.app.cmd_tavern(private("公馆 重开 星庇所"))
         args = self.ctx.llm_generate.await_args.kwargs
         self.assertEqual(args["contexts"], [])
         self.assertNotIn("车站等人", args["prompt"])
-        await self.app.cmd_tavern(private("酒馆 退出"))
+        await self.app.cmd_tavern(private("公馆 退出"))
         after = private("退出后")
         await self.app.read_room(after)
         self.assertFalse(after.is_stopped())
@@ -513,7 +514,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
                 return NS(completion_text="迟到的回答")
 
         self.ctx.llm_generate.side_effect = generate
-        first = self.ev("酒馆 开始 出发", direct=True)
+        first = self.ev("公馆 开始 出发", direct=True)
         pending = asyncio.create_task(self.app.cmd_tavern(first))
         await asyncio.wait_for(started.wait(), 2)
         busy = self.ev("rp 另一句", direct=True)
@@ -525,6 +526,42 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(cancelled.is_set() and first.is_stopped())
         self.assertFalse(first.sent)
         self.assertFalse(self.app.tavern.scenes)
+
+    async def test_manor_answers_to_its_former_name_and_leaves_lore_questions_alone(self):
+        tree = ast.parse((Path(self.folder.name) / PLUGIN_ID / "main.py").read_text("utf8"))
+        handler = next(n for n in ast.walk(tree) if getattr(n, "name", "") == "cmd_tavern")
+        command = handler.decorator_list[0]
+        alias = next(k.value for k in command.keywords if k.arg == "alias")
+        names = {ast.literal_eval(command.args[0]), *ast.literal_eval(alias)}
+        self.assertEqual(names, {"朝露公馆", "公馆", "酒馆", "rp"})
+        self.app.cfg["tavern_provider_id"] = "local"
+        # Whatever the command was called, a quote of it or of its answer stays out of the group's record.
+        quotes = [f"/{name} 开始 一场旧戏" for name in sorted(names)]
+        quotes += ["【酒馆】\n从前的一句台词", "【朝露公馆】\n一句台词", "【酒馆】共演 #A1B2C3\n从前的共演"]
+        for n, said in enumerate(quotes):
+            quote = self.comp.Reply(id=f"old{n}", sender_id="bot", message_str=said)
+            e = self.ev("接着说", quote, mid=f"quote{n}", direct=True)
+            await self.receive(e)
+            self.assertTrue(e.is_stopped(), said)
+        self.assertTrue(e.sent[0].startswith("【朝露公馆】\n引用的共演已结束"))
+        self.assertFalse(any(self.app.memory.stats(e.unified_msg_origin).values()))
+        self.ctx.llm_generate.assert_not_called()
+
+        # The manor is a place in the lore as well. Without a slash, its name asks about the place.
+        for n, text in enumerate(("朝露公馆", "朝露公馆 是谁家的")):
+            ask = self.ev(text, mid=f"ask{n}", direct=True)
+            ask.set_extra("handlers_parsed_params", {"cmd_tavern": {}})
+            await self.app.cmd_tavern(ask)
+            self.assertFalse(ask.sent or ask.is_stopped() or ask.get_extra("_xh_extension"))
+            await self.receive(ask)
+        self.assertEqual(self.app.memory.stats(ask.unified_msg_origin)["messages"], 2)
+        slash = self.ev("/朝露公馆", mid="slash", direct=True)
+        slash.message_str = "朝露公馆"
+        await self.app.cmd_tavern(slash)
+        self.assertIn("尚未开场", slash.sent[0])
+        start = self.ev("朝露公馆 共演 海边", mid="start", direct=True)
+        await self.app.cmd_tavern(start)
+        self.assertRegex(start.sent[0], r"^【朝露公馆】共演 #[0-9A-F]{6}\n")
 
     async def test_tavern_unavailable_or_failed_stays_out_of_ordinary_chat(self):
         disabled = self.ev("rp 开始", direct=True)

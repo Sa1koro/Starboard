@@ -63,6 +63,7 @@ from .xiaohui.trace import elapsed, mark
 from .xiaohui.vision import VisionBridge
 
 JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
+MANOR_ACTIONS = ("状态", "帮助", "共演", "多人", "加入", "开始", "重开", "退出", "结束")
 
 
 def _quoted(event):
@@ -209,17 +210,22 @@ class XiaohuiCorePlugin(Star):
                 30, self._prune_pictures
             )
 
-    @filter.command("酒馆", alias={"rp"}, priority=maxsize + 1)
+    @filter.command("朝露公馆", alias={"公馆", "酒馆", "rp"}, priority=maxsize + 1)
     async def cmd_tavern(self, event: AstrMessageEvent) -> None:
-        """和星绘接戏。/酒馆 共演 场景、/酒馆 加入 角色名、/rp 台词、/酒馆 退出"""
+        """在朝露公馆和星绘接戏。/公馆 共演 场景、/公馆 加入 角色名、/rp 台词、/公馆 退出"""
+        text = "".join((event.message_str or "").strip().split(maxsplit=1)[1:])
+        typed = "".join(c.text for c in event.get_messages() if isinstance(c, Comp.Plain)).strip()
+        if typed.startswith("朝露公馆") and "".join(text.split()[:1]) not in MANOR_ACTIONS:
+            # The manor is also a place in the lore: "@小绘 朝露公馆" without a slash asks about it.
+            event.set_extra("handlers_parsed_params", {})
+            return
         event.set_extra("_xh_extension", "library")
         if not self.tavern:
             event.stop_event()
-            await event.send(event.plain_result("请安装打包后的 RP 版，以加载酒馆和禁书库。"))
+            await event.send(event.plain_result("请安装打包后的 RP 版，以加载朝露公馆和禁书库。"))
             return
-        parts = (event.message_str or "").strip().split(maxsplit=1)
         await self.tavern.command(
-            event, parts[1] if len(parts) > 1 else "",
+            event, text,
             _extract_quoted_text(event), getattr(_quoted(event), "id", None),
         )
 
