@@ -256,6 +256,25 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await panel.panel("owner", {**body, "query": "a" * 161}))["ok"])
         self.ctx.llm_generate.assert_not_called()
 
+    async def test_tavern_guide_is_a_private_page_with_a_standalone_copy(self):
+        panel = self.app.panel
+        body = {"action": "extension", "page": "library", "guide": True}
+        self.app.cfg["tavern_readers"] = ["owner", "api_key:example"]
+        self.assertEqual([p["id"] for p in (await panel.boot("owner"))["pages"]], ["library"])
+        for user in ("other", "api_key:example"):
+            self.assertFalse((await panel.panel(user, body))["ok"])
+        with patch.object(self.app.tavern, "library") as books:
+            result = await panel.panel("owner", body)
+            books.assert_not_called()
+        self.assertEqual(set(result), {"ok", "guide"})
+        html = result["guide"]
+        self.assertIn('data-look="paper"', html)
+        for command in ("/酒馆 共演", "/酒馆 加入", "/酒馆 开始", "/rp ", "/酒馆 退出"):
+            self.assertIn(command, html)
+        self.assertNotRegex(html, r'<(?:link|script|img|iframe)\b[^>]*\b(?:href|src)=')
+        self.app.cfg["tavern_readers"] = []
+        self.assertFalse((await panel.panel("owner", body))["ok"])
+
     async def test_tavern_separates_both_sides_from_group_memory_and_review(self):
         await self.app.terminate()
         self.cfg.update(

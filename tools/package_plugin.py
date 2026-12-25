@@ -103,7 +103,7 @@ def validate(root: Path) -> str:
 
 
 def extension_files(root: Path):
-    """Only declared code, settings and the panel renderer may enter a release."""
+    """Only declared code, settings, panel renderer and optional guide may enter a release."""
     files = {}
     scripts = []
     pages = []
@@ -125,7 +125,10 @@ def extension_files(root: Path):
             for item in modules
         ):
             raise ValueError(f"Expected Python module names: {name}")
-        for asset in ["manifest.json", "config.json", "module.py", "page.js", *modules]:
+        assets = ["manifest.json", "config.json", "module.py", "page.js", *modules]
+        if meta.get("guide") is True:
+            assets.append("guide.html")
+        for asset in assets:
             file = folder / asset
             if not file.is_file() or file.resolve() != file:
                 raise ValueError(f"Invalid extension file: {asset}")

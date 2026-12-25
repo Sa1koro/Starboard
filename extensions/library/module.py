@@ -1,5 +1,8 @@
 """Starboard access to the same in-memory library used by the tavern."""
 
+import asyncio
+from pathlib import Path
+
 from .tavern import Tavern
 
 
@@ -20,6 +23,9 @@ class Extension(Tavern):
     async def panel(self, username, body):
         if not self.permitted(username):
             return {"ok": False, "error": "无权查看禁书库"}
+        if body.get("guide") is True:
+            page = Path(__file__).with_name("guide.html")
+            return {"ok": True, "guide": await asyncio.to_thread(page.read_text, encoding="utf-8")}
         query = body.get("query", "")
         if not isinstance(query, str) or len(query) > 160:
             return {"ok": False, "error": "场景限 160 字"}

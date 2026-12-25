@@ -1,0 +1,221 @@
+body { margin: 0; }
+[data-look=paper] .guide {
+  max-width: 1100px;
+  margin: auto;
+  padding: 18px clamp(16px, 4vw, 40px) 50px;
+  font-size: 16px;
+  line-height: 1.75;
+}
+.guide .cover {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0 18px;
+  color: #fff;
+}
+.guide h1 {
+  font-size: clamp(34px, 5vw, 52px);
+  letter-spacing: .06em;
+  line-height: 1.25;
+  text-shadow: 3px 4px var(--pp-desk-shadow);
+}
+.guide .cover p { margin-top: 9px; }
+.guide .cover p span { display: inline-block; }
+.guide .sky {
+  width: 34%;
+  height: 120px;
+  position: relative;
+  flex: none;
+}
+.guide .sky > * { position: absolute; }
+.guide .sky [data-s=scope] {
+  --r: -4deg;
+  width: 148px;
+  height: 148px;
+  left: 0;
+  top: -7px;
+}
+.guide .sky [data-s=moon] {
+  --r: 12deg;
+  width: 84px;
+  height: 84px;
+  right: 4%;
+  top: 4px;
+}
+.guide .sky i:nth-child(3) { left: 52%; top: 15%; font-size: 19px; }
+.guide .sky i:nth-child(4) { left: 62%; top: 74%; font-size: 12px; }
+.guide .sky i:nth-child(5) { left: 44%; top: 61%; font-size: 9px; }
+
+[data-look=paper] .guide .sb-main {
+  padding: clamp(20px, 3.5vw, 40px);
+  gap: 32px;
+}
+.guide .spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(28px, 5vw, 64px);
+  align-items: start;
+}
+.guide .paths section:not([hidden]) + section,
+.guide .script figure:not([hidden]) + figure { margin-top: 28px; }
+.guide .sb-sec-head h2 {
+  line-height: 34px;
+  padding-inline: 22px;
+  font-size: 18px;
+}
+.guide .paths p { margin-top: 14px; }
+.guide h3 { font-size: 17px; }
+.guide .paths h3 + p { margin-top: 4px; }
+.guide .tip {
+  color: var(--sb-ink2);
+  font-size: 14px;
+  padding-left: 12px;
+  border-left: 4px solid var(--pp-lilac);
+}
+.guide code {
+  font: inherit;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* 开场便签。下面的红色边线和横线沿用星空板的观测记录。 */
+.guide .slip {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  margin: 25px 3px 24px 0;
+  padding: 15px 16px 14px 32px;
+  background: var(--pp-note) repeating-linear-gradient(transparent 0 27px, var(--pp-note-line) 27px 28px) 0 15px;
+  box-shadow: 3px 3px var(--pp-shadow);
+}
+.guide .slip::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 19px;
+  width: 1px;
+  background: var(--pp-note-margin);
+}
+.guide .slip::after {
+  content: "";
+  position: absolute;
+  left: 40%;
+  top: -8px;
+  width: 70px;
+  height: 16px;
+  background: var(--pp-tape);
+  transform: rotate(-4deg);
+}
+.guide .slip code { font-weight: 700; line-height: 28px; }
+[data-look=paper] .slip .sb-btn.is-go {
+  justify-self: end;
+  min-width: 128px;
+  height: 38px;
+  font-size: 15px;
+  letter-spacing: .06em;
+}
+.guide #feedback:not(:empty) {
+  position: fixed;
+  z-index: 10;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  background: var(--pp-graphite);
+  color: #fff;
+  padding: 7px 18px;
+  border-radius: 3px;
+  box-shadow: 3px 3px var(--pp-cast);
+}
+
+/* 群聊示例 */
+.guide .script {
+  position: relative;
+  padding: 18px 22px 22px;
+  background: var(--pp-board);
+}
+.guide .script .sb-sticker {
+  --r: 8deg;
+  position: absolute;
+  top: -18px;
+  right: 12px;
+  width: 64px;
+  height: 64px;
+}
+.guide .script figure { display: flex; flex-direction: column; gap: 11px; }
+.guide figcaption {
+  padding: 0 48px 10px 0;
+  border-bottom: 2px dotted var(--sb-line2);
+  font-weight: 700;
+}
+.guide figcaption span {
+  margin-left: 7px;
+  color: var(--sb-ink2);
+  font-size: 13px;
+  font-weight: 400;
+}
+.guide .sb-msg:not(.is-hers) p { background: var(--sb-surface); }
+.guide .sb-msg p span { display: block; font-weight: 700; }
+
+/* 常用命令和按需展开的说明 */
+.guide .shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+.guide .command {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 14px;
+  background: var(--pp-ticket);
+  font-size: 15px;
+}
+.guide .command b { border-right: 2px dashed var(--pp-perf); padding-right: 16px; }
+.guide .command button {
+  margin-left: auto;
+  min-height: 36px;
+  font-weight: 700;
+  color: var(--pp-accent-ink);
+}
+.guide p + .command, .guide details .command + .command { margin-top: 12px; }
+.guide details { border-top: 1px solid var(--sb-line); }
+.guide details[open] { padding-bottom: 18px; }
+.guide summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  cursor: pointer;
+  font-weight: 700;
+}
+.guide summary::-webkit-details-marker { display: none; }
+.guide summary::after { content: "+"; font: 22px var(--sb-lat); }
+.guide details[open] summary::after { content: "−"; }
+.guide summary:hover, .guide details[open] summary { color: var(--pp-accent-ink); }
+.guide details p { max-width: 46em; color: var(--sb-ink2); }
+.guide details p + p, .guide .command + p { margin-top: 8px; }
+
+@media (max-width: 800px) {
+  .guide .spread, .guide .shortcuts { grid-template-columns: minmax(0, 1fr); }
+  .guide .sky { width: 24%; }
+  .guide .sky [data-s=scope] { left: auto; right: 0; }
+  .guide .sky i:not([data-s=scope]) { display: none; }
+}
+@media (max-width: 560px) {
+  [data-look=paper] .guide { padding: 14px 16px 35px 12px; font-size: 15px; }
+  .guide .cover { padding: 10px 0 16px 4px; }
+  .guide .cover p { max-width: 15em; margin-top: 6px; line-height: 1.55; }
+  .guide .sky { height: 90px; }
+  .guide .sky [data-s=scope] { width: min(28vw, 104px); height: 100%; top: 0; }
+  .guide .script { padding: 12px 14px 16px; }
+  .guide .script .sb-sticker { width: 52px; height: 52px; right: 2px; }
+  .guide figcaption span { display: inline-block; }
+  .guide .sb-msg { max-width: 95%; }
+  .guide .command { gap: 10px; padding: 5px 10px; }
+  .guide .command b { padding-right: 10px; }
+}

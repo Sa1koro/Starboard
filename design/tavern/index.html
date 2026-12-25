@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-look="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#5C6C9C">
+  <title>酒馆说明书 · 小绘精灵</title>
+  <link rel="stylesheet" href="../system/starboard.css">
+  <link rel="stylesheet" href="../system/theme-paper.css">
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<div class="sb-app guide">
+  <header class="cover">
+    <div>
+      <h1>酒馆说明书</h1>
+      <p>你写自己的动作和台词，<span>星绘接着写下一段。</span></p>
+    </div>
+    <div class="sky" aria-hidden="true">
+      <i class="sb-sticker" data-s="scope"></i>
+      <i class="sb-sticker" data-s="moon"></i>
+      <i class="sb-star"></i><i class="sb-star"></i><i class="sb-star"></i>
+    </div>
+  </header>
+
+  <nav class="sb-nav" aria-label="选择玩法">
+    <a href="#host" id="tab-host"><b>发起共演</b></a>
+    <a href="#join" id="tab-join"><b>加入共演</b></a>
+    <a href="#solo" id="tab-solo"><b>单人剧情</b></a>
+  </nav>
+  <main class="sb-main">
+    <div class="spread">
+      <div class="paths">
+        <section id="host" aria-labelledby="tab-host">
+          <div class="sb-sec-head">
+            <h2>在群里开一场戏</h2><span class="sb-sec-rule"></span>
+          </div>
+          <p>一个人发开场就够了。你是主持，群友和你共用一段剧情。</p>
+          <div class="slip">
+            <code>/酒馆 共演 沐春节的烟花大会快开始了，我拿着两张票跑上屋顶。</code>
+          </div>
+          <h3>等星绘回话，邀请群友接戏</h3>
+          <p>让群友引用带 <b>【酒馆】共演 #</b> 的回复写下一句。接下来，你们都可以发 <b>/rp 台词</b>，小绘会按顺序接戏。</p>
+          <p class="tip">每群同时开一场。已经有人开场了？选上面的「加入共演」。</p>
+        </section>
+
+        <section id="join" aria-labelledby="tab-join">
+          <div class="sb-sec-head">
+            <h2>引用本场回复</h2><span class="sb-sec-rule"></span>
+          </div>
+          <p>找到小绘带 <b>【酒馆】共演 #</b> 的回复。点「引用」，直接写动作或台词，就会用群昵称加入。之后发 <b>/rp 台词</b> 就能继续。</p>
+          <div class="slip">
+            <code>我推开屋顶的门。“给我的那张还在吗？”</code>
+          </div>
+          <h3>想用角色名登场？</h3>
+          <p>在第一句台词之前先发下面这条，把心夏换成想演的角色。等小绘确认，再发 <b>/rp</b> 加台词。</p>
+          <div class="command"><code>/酒馆 加入 心夏</code></div>
+        </section>
+
+        <section id="solo" aria-labelledby="tab-solo">
+          <div class="sb-sec-head">
+            <h2>和星绘单独写</h2><span class="sb-sec-rule"></span>
+          </div>
+          <p>私聊或群里都能开场。群里的消息大家都看得到，只有你能续写这段剧情。</p>
+          <div class="slip">
+            <code>/酒馆 开始 我抱着望远镜上了屋顶，想和星绘一起找流星。</code>
+          </div>
+          <h3>等星绘回话，再写下一句</h3>
+          <p><b>私聊</b>直接发文字，<b>群里</b>用 <b>/rp</b> 加台词，或引用自己的酒馆回复。</p>
+          <p class="tip">想从共演换到单人？先发 /酒馆 退出，再开单人场。</p>
+        </section>
+      </div>
+
+      <aside class="script" aria-label="接戏示例">
+        <i class="sb-sticker" data-s="plane" aria-hidden="true"></i>
+        <figure id="cast">
+          <figcaption>群聊示例 <span>沐春节的烟花大会</span></figcaption>
+          <div class="sb-msg is-hers">
+            <b class="sb-msg-who">星绘</b>
+            <p><span>【酒馆】共演 #A1B2C3</span>星绘按住快被风吹跑的票角。“还有一张，是留给谁的？”</p>
+          </div>
+          <div class="sb-msg">
+            <b class="sb-msg-who">心夏 · 引用星绘的回复</b>
+            <p>我推开屋顶的门。“给我的那张还在吗？”</p>
+          </div>
+          <div class="sb-msg is-hers">
+            <b class="sb-msg-who">星绘</b>
+            <p>“来得正好！”星绘往旁边挪了挪，空出一块坐垫。</p>
+          </div>
+          <div class="sb-msg">
+            <b class="sb-msg-who">引航者 · 主持</b>
+            <p>/rp 我把第二张票递给心夏，指了指第一朵烟花。</p>
+          </div>
+        </figure>
+        <figure id="private">
+          <figcaption>私聊示例 <span>屋顶的流星</span></figcaption>
+          <div class="sb-msg is-hers">
+            <b class="sb-msg-who">星绘</b>
+            <p><span>【酒馆】</span>星绘伸手接过望远镜。“前辈，愿望想好了吗？”</p>
+          </div>
+          <div class="sb-msg">
+            <b class="sb-msg-who">你</b>
+            <p>“等第一颗流星划过去，我们交换愿望吧。”</p>
+          </div>
+          <div class="sb-msg is-hers">
+            <b class="sb-msg-who">星绘</b>
+            <p>星绘从口袋里摸出两张便签，把笔递给你。“那就先写下来，谁都不许偷看。”</p>
+          </div>
+        </figure>
+      </aside>
+    </div>
+
+    <section class="reference" aria-labelledby="quick">
+      <div class="sb-sec-head">
+        <h2 id="quick">随手查</h2><span class="sb-sec-rule"></span>
+      </div>
+      <div class="shortcuts">
+        <div class="command"><b>查场次</b><code>/酒馆 状态</code></div>
+        <div class="command"><b>我先走</b><code>/酒馆 退出</code></div>
+      </div>
+      <details>
+        <summary>我的 /rp 会接到哪一场？</summary>
+        <p>已经加入共演，发 /rp 加台词就能接上大家的剧情。还没加入时，有单人剧情就先续单人，只有共演就自动加入共演。</p>
+        <p>想从单人切进共演，引用带当前场次号的回复。离开共演后，发 /rp 加台词就能接回原来的单人剧情。群里直接发的普通文字照常聊天。</p>
+      </details>
+      <details>
+        <summary>我退出了，其他人还能继续吗？</summary>
+        <p>能。主持离开后，下一位加入的玩家接手。最后一人离开，共演才会自动结束。退出单人场会清空自己的剧情，私聊也会恢复普通聊天。</p>
+      </details>
+      <details>
+        <summary>怎么换场，或者让大家一起收场？</summary>
+        <p>单人场可以直接重开。共演由主持或 AstrBot 管理员重开或结束。两条命令都会清空本场记录。</p>
+        <div class="command"><code>/酒馆 重开 暴雨停电，备用灯亮了。</code></div>
+        <div class="command"><code>/酒馆 结束</code></div>
+        <p>重开共演后，场次号会变，其他玩家需要重新加入。想找新场次，发 /酒馆 状态，再引用新的回复。</p>
+      </details>
+      <details>
+        <summary>星绘会记得这段剧情吗？</summary>
+        <p>酒馆在内存里保留开场和最近最多 12 轮互动，约 6,000 字后逐轮舍弃较早的对话。重载插件会清空所有场次。</p>
+        <p>小绘会跳过酒馆消息的群聊审阅、摘要、群友印象、黑话学习和主动搭话。</p>
+      </details>
+    </section>
+  </main>
+  <div id="feedback" role="status" aria-live="polite"></div>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 {
   "title": "禁书库",
   "subtitle": "Index",
+  "guide": true,
   "python": ["novels.py", "tavern.py"]
 }
