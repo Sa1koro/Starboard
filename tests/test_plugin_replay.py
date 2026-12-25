@@ -775,7 +775,9 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
     async def test_late_caption_can_cross_an_aside_without_including_it(self):
         photo = self.ev("这张照片在哪儿拍的？", self.comp.Image(file="no"), mid="photo")
         await self.app.read_room(photo)
-        await self.receive(self.ev("我刚回家", mid="aside", sender="two"))
+        # Even if observation selects the aside, let the earlier photo finish.
+        with patch("random.random", return_value=0):
+            await self.receive(self.ev("我刚回家", mid="aside", sender="two"))
         self.app.social.observe_image(photo, "照片里有人站在天台看流星雨")
         gate = photo.get_extra("_xh_gate")
         self.assertEqual(gate.target.mid, "photo")

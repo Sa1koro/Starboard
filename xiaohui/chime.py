@@ -18,6 +18,9 @@ class PendingChime(asyncio.Event):
         self.reason = ""
         self.target = target
         self.prompt = prompt
+        self.picture = None
+        self.caption_pending = set()
+        self.caption_ready = asyncio.Event()
         self.updates = deque(maxlen=8)
         self.judging = False
         self.distance = 0
@@ -25,6 +28,23 @@ class PendingChime(asyncio.Event):
         self.complete = False
         self.tokens = 0
         self.model = ""
+
+    def expect_caption(self, token):
+        self.caption_pending.add(token)
+        self.caption_ready.clear()
+
+    def finish_caption(self, token):
+        self.caption_pending.discard(token)
+        if not self.caption_pending:
+            self.caption_ready.set()
+
+    async def wait_for_caption(self):
+        if not self.caption_pending:
+            return
+        try:
+            await asyncio.wait_for(self.run(self.caption_ready.wait()), 8)
+        except asyncio.TimeoutError:
+            pass
 
     async def run(self, request):
         """Stop a blocked provider even if its next chunk never arrives."""

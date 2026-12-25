@@ -205,6 +205,12 @@ class Journal:
                 row["decision"]["回复方式"] = "引用原消息"
         if angle:
             row["decision"]["接话方向"] = angle
+        if get("_xh_picture_reason", ""):
+            row["decision"]["话题理解"] = get("_xh_picture_reason")
+        if get("_xh_review_prompt", ""):
+            row["evidence"] = get("_xh_review_prompt")
+            if get("_xh_picture_reason", ""):
+                row["evidence"] += "\n【判断时的理解，供复盘】" + get("_xh_picture_reason")
         if system:
             row["prompt_version"] = _fingerprint(system)
             configured = self.cfg.get("chime_provider_id", "")
@@ -214,7 +220,6 @@ class Journal:
             row["decision"]["模型依据"] = "供应商返回" if model else "搭话配置"
             if model and model != configured:
                 row["decision"]["配置模型"] = configured
-            row["evidence"] = get("_xh_review_prompt", "")
         cancelled = bool(gate and gate.is_set() and not text)
         draft = get("_xh_review_draft", "") or text
         reason = get("_xh_review_skip", "")
