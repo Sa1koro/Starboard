@@ -18,6 +18,7 @@ python tools/panel_shots.py --bridge <AstrBot 目录>/astrbot/dashboard/plugin_p
 - 装了 ffmpeg 才有动图，静态图也会压到 256 色，体积减半，肉眼看不出差别。没装的话动图和从动图里取的那张 `route-replay.png` 跳过，静态图是浏览器给的原样。
 - 装了 astrbot 包的环境不用写 `--bridge`。
 - 图上有时间，所以每拍一次所有文件都会变。界面没改就不用重拍。
+- 页面平时会动：换页时大块依次进来，数字数上去，还在路上的那一环轻轻晃。拍静态图时脚本让页面先别动（在页面的根上写 `data-still`），所以同一个画面每次拍出来都一样；只有「回放」那一段是开着动效拍的。
 
 脚本做的事和人复盘时一样：给九条记录打分，其中六条写了期望回复并批准，然后打开一条记录，点「回放」。所以图上的「已复盘」「已批准」和评分对比里都有数。
 
@@ -39,6 +40,8 @@ python tools/panel_shots.py --bridge <AstrBot 目录>/astrbot/dashboard/plugin_p
 | `home-paper.png` | 星庇所（总览）的第一屏，纸片外观 | README「星空板」一节的第一张截图，官网 |
 | `home-lobby.png`、`home-tablet.png` | 同一屏，大厅外观和平板外观 | 三套外观并排对比 |
 | `looks.gif` | 同一屏在三套外观之间轮流切换，从大厅开始，每套停 1.7 秒 | README 讲外观的地方，官网 |
+| `home-dark-paper.png` | 同一屏关了灯，纸片外观 | 导览里讲关灯的地方；不放动图的地方用它代替 `lights.gif` |
+| `lights.gif` | 同一屏先亮着（纸片），然后关灯，再在关着灯的纸片、大厅、平板之间轮流切换，每套停 1.7 秒 | README 讲关灯的地方 |
 | `home-full-paper.png` | 星庇所从头到尾一整页 | 星空板导览 |
 | `home-phone-paper.png` | 星庇所在手机宽度下的样子 | 官网，导览里讲窄屏的地方 |
 | `patrol-record-paper.png`、`patrol-record-lobby.png`、`patrol-record-tablet.png` | 锚定巡查：左边是记录列表，右边是一条点名记录的原话、回答、弦能回路和每一环的流水 | README「星空板」一节，导览 |

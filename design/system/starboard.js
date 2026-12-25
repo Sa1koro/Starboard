@@ -2,6 +2,7 @@
    不依赖任何库，用一个 script 标签引入就行。管这几件事：
    1. 房间外观：<html data-look="paper|lobby|tablet">，选了哪套记在这台浏览器里。
       不叫 data-theme，是因为 AstrBot 会把面板页面根上的 data-theme 改写成 light / dark
+      开灯关灯：<html data-shade="light|dark">，三套外观各有一份关了灯的样子。没人特意选过就跟着外面走
    2. 宽体数字：<span class="sb-num" data-digits>412</span> 画成线条，不需要字体文件
    3. 弦能回路：给 <figure class="sb-route"> 按当前主题画连线和节点；Starboard.replay() 把一条回路从头走一遍
    4. 星图：给 <div class="sb-map"> 排位置、画连线
@@ -13,6 +14,8 @@
 
   var LOOKS = ["paper", "lobby", "tablet"];
   var KEY = "starboard.look";
+  var SHADES = ["light", "dark"];
+  var SHADE_KEY = "starboard.shade";
   var html = document.documentElement;
   var STAR = "M0-10C1.2-3.5 3.5-1.2 10 0 3.5 1.2 1.2 3.5 0 10-1.2 3.5-3.5 1.2-10 0-3.5-1.2-1.2-3.5 0-10Z";
 
@@ -25,12 +28,34 @@
     var v = html.getAttribute("data-look");
     return LOOKS.indexOf(v) < 0 ? LOOKS[0] : v;
   }
-  function setLook(name) {
+  // 不放动效的时候：系统设了「减少动态效果」，或者根上写了 data-still（拍截图用）
+  function calm() {
+    return html.hasAttribute("data-still") || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion:reduce)").matches);
+  }
+  // 换外观、开关灯是整页一起变：浏览器会的话，旧的样子淡出去、新的淡进来；不会就直接换
+  function fade(work) {
+    if (calm() || !document.startViewTransition) { work(); return; }
+    try {
+      var vt = document.startViewTransition(work);
+      // 连着点两下，前一次会被后一次打断：浏览器用一个没人接的拒绝来说这件事，接住它，免得在控制台里报成错
+      each([vt && vt.ready, vt && vt.finished], function (p) { if (p && p.catch) p.catch(function () {}); });
+    } catch (e) { work(); }
+  }
+  // soft：人自己点的，整页淡过去。脚本照着记下的摆回来不用淡，当场就换好
+  var going = "";                                     // 正淡过去、还没换上的那一套。连着点的时候，只有最后点的那一套算数
+  function setLook(name, soft) {
     if (LOOKS.indexOf(name) < 0) name = LOOKS[0];
-    html.setAttribute("data-look", name);
+    var from = going || look();
+    var put = function () {
+      if (going !== name) return;                     // 淡到一半又点了别的：这一次就不换了
+      going = "";
+      html.setAttribute("data-look", name);
+      syncLooks();
+      refresh();
+    };
+    going = name;
+    if (soft && name !== from) fade(put); else put();
     try { localStorage.setItem(KEY, name); } catch (e) { /* 存不了就只管这一次 */ }
-    syncLooks();
-    refresh();
     // 面板嵌在沙盒里存不了本地，页面可以听这个事件，把选择记到别处
     try { document.dispatchEvent(new CustomEvent("starboard:look", { detail: name })); } catch (e) { /* 老浏览器没有 CustomEvent 构造器 */ }
   }
@@ -42,6 +67,41 @@
       b.setAttribute("aria-checked", on ? "true" : "false");
       b.tabIndex = on ? 0 : -1;   // 一组只占一个 Tab 位，组内用方向键换
     });
+  }
+
+  /* ── 开灯关灯 ──
+     没人特意选过，就跟着外面走：AstrBot 面板会在根上写 data-theme="light|dark"，换主题时还会改它；
+     单独打开的页面看系统是不是深色。选过以后照选的来，直到又选回和外面一样（那就继续跟着走）。 */
+  var chosen = "";
+  try { chosen = localStorage.getItem(SHADE_KEY) || ""; } catch (e) { /* 读不了就当没选过 */ }
+  if (SHADES.indexOf(chosen) < 0) chosen = "";
+  var dusk = window.matchMedia ? window.matchMedia("(prefers-color-scheme:dark)") : null;
+  function hostShade() {
+    var t = html.getAttribute("data-theme");
+    return SHADES.indexOf(t) >= 0 ? t : dusk && dusk.matches ? "dark" : "light";
+  }
+  // 页面上没有关灯的开关，就一直开着灯：关了总得有地方开回来。官网首页就是这样，它只有开灯的样子
+  function canFlip() { return !!document.querySelector("[data-flip-shade]"); }
+  function shade() { return canFlip() ? chosen || hostShade() : "light"; }
+  function syncShade() {
+    var now = shade();
+    if (html.getAttribute("data-shade") !== now) html.setAttribute("data-shade", now);
+    each(document.querySelectorAll("[data-flip-shade]"), function (b) {
+      if (b.type === "checkbox") b.checked = now === "dark";
+      else b.setAttribute("aria-pressed", now === "dark" ? "true" : "false");
+    });
+  }
+  // name 是 light、dark，或者空（不特意选，跟着外面走）。quiet：只是照别处记着的摆回来，不用再往外说。soft：整页淡过去
+  function setShade(name, quiet, soft) {
+    chosen = SHADES.indexOf(name) < 0 ? "" : name;
+    try { if (chosen) localStorage.setItem(SHADE_KEY, chosen); else localStorage.removeItem(SHADE_KEY); } catch (e) { /* 存不了就只管这一次 */ }
+    if (soft) fade(syncShade); else syncShade();
+    if (quiet) return;
+    try { document.dispatchEvent(new CustomEvent("starboard:shade", { detail: chosen })); } catch (e) { /* 老浏览器没有 CustomEvent 构造器 */ }
+  }
+  function flipShade() {                              // 按一下开关：换到另一边。换完正好和外面一样，就不算特意选的
+    var want = shade() === "dark" ? "light" : "dark";
+    setShade(want === hostShade() ? "" : want, false, true);
   }
 
   /* ── 2. 宽体数字：按七段的走法画线，圆角靠 stroke-linejoin ── */
@@ -285,7 +345,8 @@
       };
     });
     var art = (ROUTE[look()] || ROUTE.paper)(p, W, H, fig);
-    fig.insertAdjacentHTML("beforeend", '<svg class="sb-route-art"' + (fits ? ' style="max-width:100%"' : "") + ' width="' + W + '" height="' + H +
+    var beat = -(Math.round(window.performance && performance.now ? performance.now() : 0) % 18000);   // 在路上的那一环一直在动：重画以后接着原来的拍子，不从头来
+    fig.insertAdjacentHTML("beforeend", '<svg class="sb-route-art" style="--sb-t:' + beat + "ms" + (fits ? ";max-width:100%" : "") + '" width="' + W + '" height="' + H +
       '" viewBox="0 0 ' + W + " " + H + '" aria-hidden="true" focusable="false">' + art.svg + "</svg>");
     art.costs.forEach(function (c) {
       var tag = document.createElement("span");
@@ -308,7 +369,7 @@
     if (fig.sbStop) fig.sbStop();
     var items = Array.prototype.slice.call(list.children);
     var finals = items.map(stateOf);
-    var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion:reduce)").matches;
+    var still = calm();
     var gap = opt.gap || 700, timer = 0, at = 0, grown = 0, last = -1, i;
     for (i = 0; i < finals.length; i++) if (finals[i] !== "todo") last = i;
 
@@ -337,17 +398,19 @@
     }
     function tick() {
       paint(at);
-      if (at > last) { fig.sbStop = null; return; }
+      if (at > last) { fig.sbStop = null; fig.classList.remove("is-replaying"); return; }
       at += 1;
       timer = window.setTimeout(tick, gap);
     }
     function stop() {
       window.clearTimeout(timer);
       fig.sbStop = null;
+      fig.classList.remove("is-replaying");
       if (at <= last + 1) { at = last + 1; paint(at); }
     }
     if (still || last < 0) { at = last + 1; paint(at); return function () {}; }
     fig.sbStop = stop;
+    fig.classList.add("is-replaying");                // 回放时亮着的那一环只是「回放走到哪儿了」，主题给「还在路上」的小动作这时候不放
     tick();
     return stop;
   }
@@ -369,19 +432,19 @@
     var rest = Array.prototype.filter.call(el.querySelectorAll(".sb-map-node"), function (b) { return b !== main; });
     var n = rest.length, half = Math.max(70, W / 2 - 72);
     var kx = Math.floor(half / 118), px = kx ? half / kx : half * 2, py = 72;      // 一格最窄 118，名字最宽 132
-    el.style.setProperty("--sb-map-label", Math.min(132, Math.floor(px) - 8) + "px");
-    var free = [], groups = [], seen = {}, r, j, odd, u, going, up = 0, down = 0, svg = "";
+    el.style.setProperty("--sb-map-label", Math.min(132, Math.floor(px) - 8, Math.floor(W - 2 * half) - 8) + "px");
+    var free = [], groups = [], seen = {}, r, edge, odd, u, going, up = 0, down = 0, svg = "";
 
     function near(a) { return a.u * a.u + a.r * a.r + Math.abs(a.r) * 0.01; }      // 离主星多远。一样远时先用中间那一行
     function angle(a) { return (Math.atan2(a.r * py, a.u * px) + Math.PI) % (2 * Math.PI); }   // 从正左边起，顺时针
     function take(grp, slot) { grp.at.push(slot); free.splice(free.indexOf(slot), 1); }
 
+    // 窄到一整格都放不下（kx 是 0）时：偶数行只有正中一个位置，奇数行左右各半格。
+    // 这两个半格不能省：省了，星是单数颗时位置不够用，整张图就画不出来
     for (r = -n; r <= n; r++) {
       odd = Math.abs(r) % 2;
-      for (j = -kx; j <= kx - odd; j++) {
-        u = j + odd / 2;
-        if (r || u) free.push({ u: u, r: r });
-      }
+      edge = odd ? Math.max(kx, 1) - 0.5 : kx;
+      for (u = -edge; u <= edge; u++) if (r || u) free.push({ u: u, r: r });
     }
     free.sort(function (a, b) { return near(a) - near(b) || angle(a) - angle(b); });
 
@@ -424,7 +487,7 @@
       var linked = [{ x: cx, y: cy }], left = [], d = "";
       each(grp.nodes, function (node, ni) {
         var p = grp.at[ni], q = gi * 7 + ni * 3;       // 挪开一点点，看着不像表格
-        var pt = { x: cx + p.u * px + q * 5 % 7 - 3, y: cy + p.r * py + q * 3 % 9 - 4 };
+        var pt = { x: cx + p.u * px + q * 5 % 7 - 3, y: cy + p.r * py + q * 3 % 9 - 4, node: node };
         node.style.left = r1(pt.x) + "px";
         node.style.top = r1(pt.y) + "px";
         node.classList.toggle("is-up", p.r < 0);
@@ -440,6 +503,7 @@
           });
         });
         d += "M" + r1(pick.from.x) + " " + r1(pick.from.y) + "L" + r1(pick.to.x) + " " + r1(pick.to.y);
+        pick.to.node.style.setProperty("--sb-i", linked.length);      // 第几颗连上的：进场时照这个先后亮
         linked.push(pick.to);
         left.splice(left.indexOf(pick.to), 1);
       }
@@ -447,7 +511,30 @@
     });
     el.insertAdjacentHTML("afterbegin", '<svg class="sb-map-art" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H +
       '" aria-hidden="true" focusable="false">' + svg + "</svg>");
+
+    // 头一回画出来：线从主星往外走，星一颗颗亮（样式表里的 is-fresh）。这段时间里又重画了（高度一定下来就会），线接着刚才的进度走
+    var now = Date.now();
+    if (!el.sbBorn) {
+      el.sbBorn = calm() ? -1 : 1;                      // 1：按着，等头一帧画出来；开始放的时候换成那一刻的时间
+      if (el.sbBorn > 0) {
+        el.classList.add("is-fresh");
+        el.classList.add("is-held");
+        held(function () {
+          el.sbBorn = Date.now();
+          el.classList.remove("is-held");
+          window.setTimeout(function () { el.classList.remove("is-fresh"); }, FRESH);
+        });
+      }
+    }
+    if (el.sbBorn > 0 && (el.sbBorn === 1 || now - el.sbBorn < FRESH)) {
+      each(el.querySelectorAll(".sb-map-art .ln"), function (ln, gi) {
+        ln.style.setProperty("--sb-len", ln.getTotalLength ? Math.ceil(ln.getTotalLength()) : 600);
+        ln.style.setProperty("--sb-n", groups[gi] ? groups[gi].nodes.length : 3);
+        ln.style.animationDelay = 120 - (el.sbBorn === 1 ? 0 : now - el.sbBorn) + "ms";
+      });
+    }
   }
+  var FRESH = 2600;
 
   /* ── 5. 评分：选到几，就把 1 到几都标成 is-lit ── */
   function syncScore(box) {
@@ -457,6 +544,59 @@
       var n = input ? Number(input.value) : 0;
       l.classList.toggle("is-lit", n > 0 && n <= v);
       l.classList.toggle("is-on", n === v);
+    });
+  }
+
+  /* ── 6. 动效 ──
+     都只放一次：换到一页时放，自己刷新的时候不放。calm() 为真就都不放。动作本身写在样式表的「动效」一节里。
+     Starboard.enter(root, extra)   root 里的大块按位置先后进来。extra：另外要算作大块的选择器
+     Starboard.count(el, from, to)  一个宽体数字从 from 数到 to */
+  var BLOCKS = ".sb-hero,.sb-alert,.sb-sec,.sb-tabs,.sb-toolbar,.sb-split-side,.sb-split-main,.sb-keys";
+  function leave(root) {
+    window.clearTimeout(root.sbEnter);
+    root.removeAttribute("data-entering");
+    each(root.querySelectorAll("[data-enter]"), function (b) { b.removeAttribute("data-enter"); b.style.removeProperty("--sb-i"); });
+  }
+  function enter(root, extra) {
+    if (!root) return;
+    leave(root);
+    if (calm()) return;
+    var sel = BLOCKS + (extra ? "," + extra : ""), list = [];
+    each(root.querySelectorAll(sel), function (b) {
+      var up = b.parentElement && b.parentElement.closest(sel);
+      if ((up && up !== root && root.contains(up)) || !b.getClientRects().length) return;   // 只算最外面的一层；看不见的不算
+      var r = b.getBoundingClientRect();
+      list.push({ el: b, at: r.top + r.left * 0.35 });
+    });
+    list.sort(function (a, b) { return a.at - b.at; });
+    each(list, function (b, i) { b.el.style.setProperty("--sb-i", Math.min(i, 8)); b.el.setAttribute("data-enter", ""); });
+    // 先按住（wait），等这一页的头一帧画出来再放：头一帧常常画得慢，不等的话动作还没被看见就过去了
+    root.setAttribute("data-entering", "wait");
+    held(function () {
+      if (root.getAttribute("data-entering") !== "wait") return;
+      root.setAttribute("data-entering", "");
+      root.sbEnter = window.setTimeout(function () { leave(root); }, 1200);
+    });
+  }
+  function held(go) {                                 // 过两帧再叫：第一帧是把东西画出来的那一帧
+    if (!window.requestAnimationFrame) { go(); return; }
+    window.requestAnimationFrame(function () { window.requestAnimationFrame(go); });
+  }
+  function group(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function count(el, from, to) {
+    if (!el || !isFinite(from) || !isFinite(to)) return;
+    if (el.sbCount) window.cancelAnimationFrame(el.sbCount);
+    el.sbCount = 0;
+    function put(n) { el.setAttribute("data-digits", group(n)); drawNum(el); }
+    if (from === to || calm() || !window.requestAnimationFrame) { put(to); return; }
+    var span = Math.min(900, 360 + Math.sqrt(Math.abs(to - from)) * 12), run = 0, last = 0;
+    put(from);
+    el.sbCount = window.requestAnimationFrame(function step(t) {
+      run += last ? Math.min(t - last, 100) : 0;       // 一帧画得再慢也只算一小步：免得刚打开时卡一下，数字就直接蹦到头
+      last = t;
+      var k = Math.min(1, run / span);
+      put(Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3))));
+      el.sbCount = k < 1 ? window.requestAnimationFrame(step) : 0;
     });
   }
 
@@ -485,11 +625,14 @@
 
   document.addEventListener("click", function (ev) {
     var b = ev.target && ev.target.closest ? ev.target.closest("[data-set-look]") : null;
-    if (b) setLook(b.getAttribute("data-set-look"));
+    if (b) setLook(b.getAttribute("data-set-look"), true);
+    b = ev.target && ev.target.closest ? ev.target.closest("button[data-flip-shade]") : null;
+    if (b) flipShade();
   });
   document.addEventListener("change", function (ev) {
     var box = ev.target && ev.target.closest ? ev.target.closest(".sb-score") : null;
     if (box) syncScore(box);
+    if (ev.target && ev.target.matches && ev.target.matches("input[data-flip-shade]")) flipShade();
   });
   // 几选一：左右方向键换一个
   document.addEventListener("keydown", function (ev) {
@@ -506,12 +649,16 @@
   function start() {
     if (LOOKS.indexOf(html.getAttribute("data-look")) < 0) html.setAttribute("data-look", LOOKS[0]);
     syncLooks();
+    syncShade();
     refresh();
+    // 外面换了深浅色：面板改根上的 data-theme，系统改 prefers-color-scheme。没特意选过的就跟着换
+    if (window.MutationObserver) new MutationObserver(syncShade).observe(html, { attributes: true, attributeFilter: ["data-theme"] });
+    if (dusk) { if (dusk.addEventListener) dusk.addEventListener("change", syncShade); else if (dusk.addListener) dusk.addListener(syncShade); }
     if (!watcher) window.addEventListener("resize", function () { refresh(); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { refresh(); });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 
-  window.Starboard = { looks: LOOKS.slice(), look: look, setLook: setLook, refresh: refresh, replay: replay };
+  window.Starboard = { looks: LOOKS.slice(), look: look, setLook: setLook, shades: SHADES.slice(), shade: shade, setShade: setShade, refresh: refresh, replay: replay, enter: enter, count: count, calm: calm };
 })();

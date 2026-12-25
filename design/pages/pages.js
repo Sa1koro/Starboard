@@ -11,14 +11,16 @@
   var menu = document.getElementById("menu");
   var dlg = document.getElementById("dialog");
   var roomBtn = document.getElementById("room");
+  var reloadBtn = document.getElementById("reload");
   var SIZE = 15;                                      // 一页几条记录
   var MEMBERS = 12;                                   // 一页几位引航者
   var LORE_SIZE = 30;                                 // 设定库一页几个条目
 
   var S = {
-    boot: null, snap: null, at: 0, room: 0, page: "",
-    patrol: { tab: "records", kind: "all", status: "all", q: "", page: 1, id: 0, items: [], total: 0, flash: "" },
-    chips: { tab: "members", q: "", sort: "recent", page: 1, who: "", dpage: 1 },
+    boot: null, snap: null, at: 0, room: 0, page: "", sig: "",
+    home: { list: "", route: "", live: false },
+    patrol: { tab: "records", kind: "all", status: "all", q: "", page: 1, id: 0, items: [], total: 0, flash: "", pages: 1, news: 0, sig: "", cmp: "", live: false, retell: null },
+    chips: { tab: "members", q: "", sort: "recent", page: 1, who: "", dpage: 1, sig: "" },
     atlas: { tab: "entries", cat: "超弦体", q: "", page: 1, title: "星绘", tcat: "超弦体", aq: "", apage: 1, probe: "小绘，守护星芒冷却要多久", view: null }
   };
 
@@ -104,26 +106,32 @@
     try { history.replaceState(null, "", hash); } catch (e) { try { location.hash = hash; } catch (e2) { /* 地址没跟上，不要紧 */ } }
   }
 
-  // 认识的昵称。一句话里出现了也包起来，这样「遮住昵称」能一起遮
-  var NAMES = [];
+  /* 认识的昵称。一句话里出现了也包起来，这样「遮住昵称」能一起遮。
+     进一间分所先向后端要一份这里出现过的昵称（见 names），所以正文里提到谁，不用等翻到他那一条才认得。
+     两个字以上的名字出现在哪都算；只有一个字的太容易撞上别的词，前面带 @ 才算，@ 本身不遮。长的名字先认 */
+  var NAMES = [], KNOWN = Object.create(null), FINDER = null;
   function learn(list) {
-    list.forEach(function (n) { if (n && NAMES.indexOf(n) < 0) NAMES.push(n); });
+    var fresh = false;
+    list.forEach(function (n) { if (n && typeof n === "string" && !KNOWN[n]) { KNOWN[n] = true; NAMES.push(n); fresh = true; } });
+    if (!fresh) return;
     NAMES.sort(function (a, b) { return b.length - a.length; });
+    FINDER = new RegExp(NAMES.map(function (n) {
+      return (first(n) === n ? "@" : "") + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }).join("|"), "g");
   }
   function who(text) { return el("span.sb-name", { text: text }); }
   function say(text) {
-    var out = [], rest = String(text == null ? "" : text), i, n, at, hit;
-    while (rest) {
-      at = -1; hit = "";
-      for (i = 0; i < NAMES.length; i++) {
-        n = rest.indexOf(NAMES[i]);
-        if (n >= 0 && (at < 0 || n < at)) { at = n; hit = NAMES[i]; }
-      }
-      if (at < 0) { out.push(rest); break; }
-      if (at) out.push(rest.slice(0, at));
+    var out = [], rest = String(text == null ? "" : text), at = 0, m, i, hit;
+    if (!FINDER) return rest ? [rest] : out;
+    FINDER.lastIndex = 0;
+    while ((m = FINDER.exec(rest))) {
+      hit = m[0]; i = m.index;
+      if (!KNOWN[hit]) { hit = hit.slice(1); i += 1; }   // 一个字的名字是连着前面的 @ 认出来的
+      if (i > at) out.push(rest.slice(at, i));
       out.push(who(hit));
-      rest = rest.slice(at + hit.length);
+      at = i + hit.length;
     }
+    if (at < rest.length) out.push(rest.slice(at));
     return out;
   }
 
@@ -150,11 +158,16 @@
     }));
   }
   var WIDE = [4.2, 2.5, 2, 2.2];
-  function stats(node, items) {                       // items：[[名字, 英文, 数]]，最多四个
-    var top = items[0][2] || 1;
+  function stats(node, items) {                       // items：[[名字, 英文, 数]]，最多四个。和上回一样就不重摆
+    var top = items[0][2] || 1, sig = JSON.stringify(items), was = node.sbVals || [];
+    if (node.sbSig === sig) return;
+    node.sbSig = sig;
+    node.sbVals = items.map(function (it) { return it[2] || 0; });
     fill(node, items.map(function (it, i) {
+      var n = num(comma(it[2]));
+      SB.count(n, was[i] || 0, it[2] || 0);           // 从上一回的数到这一回的；头一回从零数起
       return el("li" + (i === items.length - 1 ? ".is-end" : ""), { style: "--w:" + WIDE[i] + ";--share:" + Math.round((it[2] || 0) / top * 1000) / 1000 },
-        [el("b", { text: it[0] }), el("i.sb-en", { text: it[1] }), num(comma(it[2]))]);
+        [el("b", { text: it[0] }), el("i.sb-en", { text: it[1] }), n]);
     }));
   }
   function pager(node, text, page, pages, go) {
@@ -184,8 +197,10 @@
     });
     $$('[data-panel^="' + name + ':"]').forEach(function (p) { p.hidden = p.getAttribute("data-panel") !== name + ":" + current; });
   }
-  function chips(node, items, current, pick) {        // items：[[值, 名字, 个数, 提示]]
-    var had = node.contains(document.activeElement);
+  function chips(node, items, current, pick) {        // items：[[值, 名字, 个数, 提示]]。和上回一样就不重摆
+    var had = node.contains(document.activeElement), sig = JSON.stringify([items, current]);
+    if (node.sbSig === sig) return;
+    node.sbSig = sig;
     fill(node, items.map(function (it) {
       var on = it[0] === current;
       return el("button" + (on ? ".is-on" : ""), { type: "button", role: "radio", "aria-checked": String(on), tabindex: on ? "0" : "-1", title: it[3] || null, on: { click: function () { pick(it[0]); } } },
@@ -474,21 +489,52 @@
   var TITLE = { home: "星庇所", patrol: "锚定巡查", chips: "记忆芯片", atlas: "星图" };
   function pageOf(name) { return $('main[data-page="' + name + '"]'); }
   // 重画一页，或者其中一块。期间这一页标成「忙」（样式里过一会儿才变淡，回得快就不闪）；没读到的话，原因写在这一页最上面
-  var busy = {};
-  function redraw(name, work) {
+  var busy = {}, epoch = 0;                           // epoch：有人动过页面的次数。自己刷新读回来时发现它变了，就不往上摆
+  function redraw(name, work, entering) {            // entering：刚换到这一页，大块按位置先后进场（自己刷新、页内重画都不放）
     var page = pageOf(name), oops = $('[data-slot="oops"]', page);
     busy[name] = (busy[name] || 0) + 1;
+    epoch += 1;
     page.setAttribute("aria-busy", "true");
-    return Promise.resolve().then(work || RENDER[name]).then(function () { oops.hidden = true; }, function (e) {
+    return Promise.resolve().then(function () {
+      var doing = (work || RENDER[name])();
+      SB.refresh(page);                                // 已经摆上去的先画出来（数字、回路），不等还在路上的那几块
+      if (entering) SB.enter(page, ".pg-panel.is-tight,.pg-scroll,.pg-stack");
+      return doing;
+    }).then(function () { oops.hidden = true; }, function (e) {
       oops.hidden = false;
       $("p", oops).textContent = String(e && e.message || "没有读到数据").replace(/[。.]$/, "") + "。点右上角的刷新再试一次。";
     }).then(function () {
       if (!--busy[name]) page.removeAttribute("aria-busy");
       SB.refresh(page);
+      hurry();
+    });
+  }
+  // 悄悄重摆一块：不标「忙」，没读到也不在页面上说（自己刷新用，下一回再试）
+  function quietly(name, work) {
+    var page = pageOf(name);
+    return Promise.resolve().then(function () {
+      var doing = work();
+      SB.refresh(page);
+      return doing;
+    }).then(function () { SB.refresh(page); });
+  }
+
+  /* 进一间分所各问一次、记到按刷新为止的两样东西：这里出现过的昵称，这个账号在这里没保存的复盘。
+     没问到也不拦着页面：昵称就边看边认，草稿就只在这一页开着的时候留着 */
+  var ASKED = {};
+  function once(what, work) {
+    var key = what + ":" + roomId();
+    return ASKED[key] || (ASKED[key] = work());
+  }
+  function names() {
+    var id = roomId();
+    if (!id) return Promise.resolve();
+    return once("names", function () {
+      return call("panel", { action: "names", group: id }).then(function (res) { learn(res.names); }, function () {});
     });
   }
   function show(name) {
-    var fresh = S.page !== name;
+    var fresh = S.page !== name, moved = fresh && !!S.page;    // moved：从别的页换过来的。头一回打开不算，那时候幕布拉开就是进场
     S.page = name;
     slot("boot").hidden = true;
     $$("main[data-page]").forEach(function (m) { m.hidden = m.getAttribute("data-page") !== name; });
@@ -499,7 +545,7 @@
     });
     document.title = TITLE[name] + " · 星空板";
     if (fresh) window.scrollTo(0, 0);
-    return redraw(name);
+    return redraw(name, null, moved);
   }
   function parse() {
     var m = /^#(home|patrol|chips|atlas)(?:\/(\d+))?$/.exec(addr);
@@ -559,7 +605,8 @@
     fill(node, out);
   }
 
-  function renderHome() {
+  function sinceText() { return S.snap.version + " · 已运行 " + lasted(S.snap.uptime_s) + " · " + clock(S.snap.now) + " 更新"; }
+  function drawHome() {                               // 总览里带来的那些：不用再问后端
     var B = S.boot, snap = S.snap, r = room(), g = groupOf(r) || blank(), c = g.counts, set = snap.settings, mem = r.memory;
     function n(v) { return v || 0; }
 
@@ -577,7 +624,7 @@
     slot("home-alert").hidden = !notes.length;
     $("p", slot("home-alert")).textContent = notes.join(" ");
 
-    slot("home-since").textContent = snap.version + " · 已运行 " + lasted(snap.uptime_s) + " · " + clock(snap.now) + " 更新";
+    slot("home-since").textContent = sinceText();
     stats(slot("home-stats"), [["听到", "Heard", n(c.observed)], ["想接话", "Considered", n(c.views)], ["起草", "Drafted", n(c.requests)], ["主动开口", "Spoke up", n(c.posted)]]);
     var t = g.tokens;
     fill(slot("home-meter"), [
@@ -655,28 +702,41 @@
       { k: "星图", v: comma(B.lore.chunks) + " 段", small: B.lore.titles + " 个条目" }
     ]));
 
-    // 正在走的那一句、刚刚的几句：要开了记录才有
-    var routeBox = slot("home-route"), recent = slot("home-recent"), mine = latest("home");
+    // 正在走的那一句、刚刚的几句：要开了记录才有（见 drawRecent）。没开的分所只有总览里带的环节和原因
     if (!roomId()) {
       var why = noRecords(), evs = g.events.slice(0, 8);
-      fill(routeBox, emptyBox(why[0], why[1] + (rooms().length ? "开了记录，这里才看得到某一句话具体走到了哪一环。" : "")));
-      if (evs.length) listOf(recent, evs, n(c.observed), 0, eventRow);
-      else fill(recent, emptyBox("这次观测里还没有听到什么", rooms().length && !groupOf(r) ? "插件这次启动以后，这间分所还没有人说话。" : ""));
-      return Promise.resolve();
+      fill(slot("home-route"), emptyBox(why[0], why[1] + (rooms().length ? "开了记录，这里才看得到某一句话具体走到了哪一环。" : "")));
+      if (evs.length) listOf(slot("home-recent"), evs, n(c.observed), 0, eventRow);
+      else fill(slot("home-recent"), emptyBox("这次观测里还没有听到什么", rooms().length && !groupOf(r) ? "插件这次启动以后，这间分所还没有人说话。" : ""));
     }
-    return call("review", { action: "list", group: roomId(), size: 8 }).then(function (res) {
+  }
+  /* 一条记录现在画出来是什么样，压成一串字。两回读到的一样，就不用重摆。
+     还在路上还是断在半路，要看现在几点；列表里的一行还要看有没有没保存的复盘 */
+  function sigOf(d) { return JSON.stringify(d) + (nowOf(d) ? "+" : lostOf(d) ? "-" : ""); }
+  function rowSig(r) { return sigOf(r) + (DRAFTS[draftKey(r.id)] ? "*" : ""); }
+  // soft：自己刷新时用。和上回读到的一样就不动页面，免得鼠标正指着的东西闪一下
+  function drawRecent(soft) {
+    var H = S.home, routeBox = slot("home-route"), recent = slot("home-recent"), mine = latest("home");
+    if (!roomId()) { H.list = H.route = ""; H.live = false; return Promise.resolve(); }
+    return Promise.all([call("review", { action: "list", group: roomId(), size: 8 }), names(), drafts()]).then(function (all) {
+      var res = all[0], sig;
       if (!mine()) return null;
       learn(res.items.map(function (x) { return x.nickname; }));
       if (!res.items.length) {
+        H.list = H.route = ""; H.live = false;
         fill(recent, emptyBox("还没有记录"));
         fill(routeBox, emptyBox("还没有听到什么", "开了记录以后听到的第一句话，会出现在这里。"));
         return null;
       }
-      listOf(recent, res.items, res.total, 0);
+      sig = res.total + "|" + res.items.map(rowSig).join("|");
+      if (!soft || sig !== H.list) { H.list = sig; listOf(recent, res.items, res.total, 0); }
       var pickOne = res.items.filter(nowOf)[0] || res.items.filter(function (x) { return x.reply; })[0] || res.items[0];
       return call("review", { action: "detail", group: roomId(), id: pickOne.id }).then(function (got) {
         if (!mine()) return;
-        var d = got.item;
+        var d = got.item, dsig = sigOf(d);
+        H.live = !!nowOf(d);
+        if (soft && dsig === H.route) return;
+        H.route = dsig;
         fill(routeBox, [
           routeOf(d, pathOf(d)),
           el("div.pg-more", null, [el("span", { text: nowOf(d) ? "这一句还在路上。" : d.reply ? "最近开口的一句。" : "最近听到的一句。" }), el("a.sb-link", { href: "#patrol/" + d.id, text: "去锚定巡查看每一环的细节" })])
@@ -684,6 +744,7 @@
       });
     });
   }
+  function renderHome() { drawHome(); return drawRecent(false); }
 
   /* ───────── 锚定巡查 · 记录与复盘 ───────── */
 
@@ -702,28 +763,48 @@
     tabs("patrol", p.tab);
     slot("patrol-status").value = p.status;
     slot("patrol-q").value = p.q;
-    return Promise.all([loadList(), p.tab === "compare" ? drawCompare() : null]);
+    // 先要到这里的昵称和没保存的复盘（各问一次），列表一摆出来就认得人，也标得出哪几条没保存
+    return Promise.all([names(), drafts()]).then(function () {
+      return Promise.all([loadList(), p.tab === "compare" ? drawCompare() : null]);
+    });
+  }
+  function tally(sum) {                               // 页首四个数，和筛选牌子上的个数
+    var p = S.patrol, n = sum.counts;
+    stats(slot("patrol-stats"), [["记录", "Records", n.all], ["她开了口", "She spoke", sum.spoke], ["已复盘", "Reviewed", sum.reviewed], ["已批准", "Approved", sum.approved]]);
+    chips(slot("patrol-kinds"), ["all", "chime", "direct", "followup", "near", "idle"].map(function (k) { return [k, KIND[k], n[k]]; }), p.kind, function (k) {
+      p.kind = k; p.page = 1; unpin(); redraw("patrol", loadList);
+    });
+  }
+  function putList(res, all) {                        // 左边那一列：记录和翻页。焦点原来在哪一行，摆完还在那一行
+    var p = S.patrol, list = slot("patrol-list"), at = list.contains(document.activeElement) ? document.activeElement.closest(".sb-row") : null;
+    p.items = res.items; p.total = res.total; p.pages = Math.max(1, Math.ceil(res.total / SIZE));
+    if (res.items.length) listOf(list, res.items, res.total, p.id);
+    else fill(list, emptyBox(p.page > 1 ? "这一页已经没有记录了" : all ? "没有符合条件的记录" : "还没有记录"));
+    pager(slot("patrol-pager"), "一页 " + SIZE + " 条，新的在前", p.page, p.pages, function (to) { p.page = to; unpin(); redraw("patrol", loadList); });
+    if (at) refocus(list, '.sb-row[data-id="' + at.getAttribute("data-id") + '"] .sb-row-hit');
+  }
+  // 列表顶上的那张小条：有新记录了。点一下才换上来，不自己往下挤。n 是几条，-1 是数不清
+  function news(n) {
+    var p = S.patrol, box = slot("patrol-news");
+    if (p.news === n && box.hidden === !n) return;
+    p.news = n;
+    box.hidden = !n;
+    fill(box, n ? el("button.sb-news", { type: "button", "data-act": "news" }, [el("b", { text: n > 0 ? "有 " + n + " 条新记录" : "有新记录" }), el("small", { text: "点这里看" })]) : null);
   }
   function loadList() {
     var p = S.patrol, mine = latest("list"), split = p.kind === "near" || p.kind === "idle";
-    function again() { return redraw("patrol", loadList); }
     // 「没开口」的两半（想接没接、旁听）记录接口筛不出来，走面板自己的 records
     return Promise.all([
       call(split ? "panel" : "review", { action: split ? "records" : "list", group: roomId(), page: p.page, size: SIZE, q: p.q.trim(), status: p.status, kind: p.kind }),
       call("panel", { action: "counts", group: roomId() })
     ]).then(function (both) {
       if (!mine()) return null;
-      var res = both[0], sum = both[1], n = sum.counts, pages = Math.max(1, Math.ceil(res.total / SIZE));
+      var res = both[0], sum = both[1], pages = Math.max(1, Math.ceil(res.total / SIZE));
       if (p.page > pages) { p.page = pages; return loadList(); }   // 删到这一页空了：退回最后一页
-      p.items = res.items; p.total = res.total;
       learn(res.items.map(function (r) { return r.nickname; }));
-      stats(slot("patrol-stats"), [["记录", "Records", n.all], ["她开了口", "She spoke", sum.spoke], ["已复盘", "Reviewed", sum.reviewed], ["已批准", "Approved", sum.approved]]);
-      chips(slot("patrol-kinds"), ["all", "chime", "direct", "followup", "near", "idle"].map(function (k) { return [k, KIND[k], n[k]]; }), p.kind, function (k) {
-        p.kind = k; p.page = 1; unpin(); again();
-      });
-      if (res.items.length) listOf(slot("patrol-list"), res.items, res.total, p.id);
-      else fill(slot("patrol-list"), emptyBox(p.page > 1 ? "这一页已经没有记录了" : n.all ? "没有符合条件的记录" : "还没有记录"));
-      pager(slot("patrol-pager"), "一页 " + SIZE + " 条，新的在前", p.page, pages, function (to) { p.page = to; unpin(); again(); });
+      tally(sum);
+      putList(res, sum.counts.all);
+      news(0);
       var want = parse().id || p.id;                   // 默认看第一条她开了口的
       var first = res.items.filter(function (r) { return r.reply; })[0] || res.items[0];
       if (p.gap != null) {                             // 刚删掉一条：看补到它那个位置上的一条
@@ -731,7 +812,7 @@
         p.gap = null;
       }
       if (!want || (!parse().id && !res.items.some(function (r) { return r.id === want; }))) want = first ? first.id : 0;
-      if (!want) { p.id = 0; latest("detail"); fill(slot("patrol-detail"), emptyBox("这里没有可以看的记录")); return null; }
+      if (!want) { p.id = 0; p.sig = ""; p.live = false; latest("detail"); fill(slot("patrol-detail"), emptyBox("这里没有可以看的记录")); return null; }
       return pick(want);
     });
   }
@@ -749,7 +830,9 @@
       SB.refresh(slot("patrol-detail"));
       reveal(slot("patrol-list"));
     }, function (e) {                                  // 这一条读不到（多半是过期清掉了）：只说在右边，左边的列表照旧
-      if (mine()) fill(slot("patrol-detail"), emptyBox("这一条读不到", e.message));
+      if (!mine()) return;
+      p.sig = ""; p.live = false;
+      fill(slot("patrol-detail"), emptyBox("这一条读不到", e.message));
     });
   }
   function step(by) {                                  // 上一条、下一条
@@ -757,12 +840,70 @@
     if (i >= 0 && next) jump("#patrol/" + next.id);
   }
   /* 复盘里还没保存的改动，按「分所/记录」记在这里。换一条、换分所、点刷新都还在，回到那一条时原样放回去。
-     沙盒里存不了本地，也拦不住关掉整页，所以只在这一页开着的时候管用 */
-  var DRAFTS = {};
+     沙盒里存不了本地，所以每改一下，停手半秒就往后端送一份（按后台账号记）：整页刷新、换一台设备打开，草稿都还在。
+     后端那份没存上的时候，草稿只在这一页开着的时候管用，表单下面那句话会照实说 */
+  var DRAFTS = {}, TOUCHED = {}, PUSH = {}, KEEPS = true;
   function draftKey(id) { return roomId() + "/" + id; }
+  function drafts() {                                 // 这个账号在这间分所留着的草稿。这一页里动过的那几份以这一页为准
+    var id = roomId();
+    if (!id) return Promise.resolve();
+    return once("drafts", function () {
+      return call("panel", { action: "drafts", group: id }).then(function (res) {
+        Object.keys(res.items).forEach(function (rec) {
+          var key = id + "/" + rec;
+          if (!TOUCHED[key]) DRAFTS[key] = res.items[rec];
+        });
+        keeps(true);
+      }, function () { keeps(false); });
+    });
+  }
+  function keeps(ok) {                                // 后端这一回有没有替我们留住。变了，就把表单下面那句话改过来
+    if (KEEPS === ok) return;
+    KEEPS = ok;
+    if (S.patrol.retell) S.patrol.retell();
+  }
+  function holding() {
+    return KEEPS ? "有改动，还没保存。草稿替你留着，换一条、刷新整页都还在" : "有改动，还没保存。换一条也替你留着，刷新整页就没了";
+  }
+  // 把一份草稿送到后端；DRAFTS 里已经没有它了，就是让后端也丢掉。同一份排着队送，送的总是最后的样子
+  function push(key, now) {
+    var q = PUSH[key] || (PUSH[key] = { timer: 0, busy: false, again: false });
+    TOUCHED[key] = true;
+    clearTimeout(q.timer);
+    q.timer = setTimeout(function () { q.timer = 0; send(key); }, now ? 0 : 500);
+  }
+  function send(key) {
+    var q = PUSH[key], cut = key.indexOf("/"), v = DRAFTS[key];
+    if (q.busy) { q.again = true; return; }
+    q.busy = true;
+    call("panel", {
+      action: "draft", group: key.slice(0, cut), id: Number(key.slice(cut + 1)),
+      draft: v ? { ds: v.ds, rs: v.rs, preferred: v.preferred, note: v.note, approved: v.approved, revision: v.revision } : null
+    }).then(function () { keeps(true); }, function () { if (v) keeps(false); }).then(function () {
+      q.busy = false;
+      if (q.again) { q.again = false; send(key); }
+    });
+  }
+  function flush() {                                  // 页面要被收起来了：还在等的那几份现在就送
+    Object.keys(PUSH).forEach(function (key) {
+      if (!PUSH[key].timer) return;
+      clearTimeout(PUSH[key].timer);
+      PUSH[key].timer = 0;
+      send(key);
+    });
+  }
+  function swapRow(r) {                               // 左边的一行换成现在该有的样子；没变就不动
+    var li = $('.sb-row[data-id="' + r.id + '"]', slot("patrol-list")), fresh, had;
+    if (!li) return;
+    fresh = rowOf(r, li.classList.contains("is-selected"));
+    if (fresh.outerHTML === li.outerHTML) return;
+    had = li.contains(document.activeElement);
+    li.parentNode.replaceChild(fresh, li);
+    if (had) refocus(fresh, ".sb-row-hit");
+  }
   function remark(id) {                               // 左边那一行跟着标上「没保存」，或者去掉
-    var li = $('.sb-row[data-id="' + id + '"]', slot("patrol-list")), r = S.patrol.items.filter(function (x) { return x.id === id; })[0];
-    if (li && r) li.parentNode.replaceChild(rowOf(r, li.classList.contains("is-selected")), li);
+    var r = S.patrol.items.filter(function (x) { return x.id === id; })[0];
+    if (r) swapRow(r);
   }
   function score(name, legend, small, value) {
     return el("fieldset.sb-score", null, [
@@ -780,9 +921,13 @@
     var replayBtn = el("button.sb-btn.is-sm", { type: "button", on: { click: function () { replay(fig, flow, replayBtn); } } }, el("span", { text: "回放" }));
     var saved = el("span.pg-saved", { role: "status", text: p.flash });
     var submit = el("button.sb-btn.is-primary", { type: "submit" }, el("span", { text: "保存反馈" }));
-    var key = draftKey(d.id), kept = DRAFTS[key];
+    var key = draftKey(d.id), kept = DRAFTS[key], told = false;
     var base = { ds: d.decision_score || 0, rs: spoke ? d.reply_score || 0 : 0, preferred: d.preferred || "", note: d.note || "", approved: !!d.approved };
+    function same(v) { return Object.keys(base).every(function (k) { return v[k] === base[k]; }); }
     p.flash = "";
+    p.sig = sigOf(d);
+    p.live = !!live;
+    p.retell = function () { if (told && DRAFTS[key]) dirty(holding()); };
 
     var form = el("form.sb-form", { novalidate: true }, [
       score("ds", "该不该开口", "给她的决定打分", d.decision_score),
@@ -799,7 +944,7 @@
         el("button.sb-link.is-danger", { type: "button", "data-act": "delete", text: "删除这条记录" })
       ])
     ]);
-    function dirty(text, fault) { saved.textContent = text; saved.classList.toggle("is-fault", !!fault); }
+    function dirty(text, fault) { saved.textContent = text; saved.classList.toggle("is-fault", !!fault); told = false; }
     function values() {
       var f = form.elements;
       return { ds: Number(f.ds.value) || 0, rs: f.rs ? Number(f.rs.value) || 0 : 0, preferred: f.preferred.value, note: f.note.value, approved: f.approved.checked };
@@ -813,13 +958,19 @@
       f.approved.checked = v.approved;
     }
     function hold() {                                  // 每改一下都记一份；改回原样就不算没保存
-      var v = values(), had = !!DRAFTS[key];
-      var same = Object.keys(base).every(function (k) { return v[k] === base[k]; });
-      if (same) { delete DRAFTS[key]; dirty(""); }
-      else { v.revision = d.revision; DRAFTS[key] = v; dirty("有改动，还没保存。换一条也会替你留着"); }
-      if (had === same) remark(d.id);
+      var v = values(), had = !!DRAFTS[key], back = same(v);
+      if (back) { delete DRAFTS[key]; dirty(""); }
+      else { v.revision = d.revision; DRAFTS[key] = v; dirty(holding()); told = true; }
+      push(key);
+      if (had === back) remark(d.id);
     }
     put(base);
+    if (kept && same(kept)) {                          // 留着的草稿和已经保存的一模一样（多半是保存以后，后端那份没来得及丢）：用不着了
+      delete DRAFTS[key];
+      push(key, true);
+      remark(d.id);
+      kept = null;
+    }
     if (kept) {                                        // 上次没保存就走开了：原样放回去
       put(kept);
       if (kept.revision === d.revision) dirty("这是你上次没保存的改动");
@@ -846,6 +997,7 @@
         preferred: form.elements.preferred.value.trim(), note: form.elements.note.value.trim(), approved: form.elements.approved.checked
       }).then(function () {
         delete DRAFTS[key];
+        push(key, true);
         p.flash = "已保存";
         return redraw("patrol", loadList).then(function () {
           if (back) refocus(slot("patrol-detail"), "form.sb-form " + back);
@@ -895,6 +1047,7 @@
       call("review", { action: "delete", group: roomId(), id: d.id, revision: d.revision }).then(function () {
         var p = S.patrol, i = p.items.map(function (r) { return r.id; }).indexOf(d.id);
         delete DRAFTS[draftKey(d.id)];
+        push(draftKey(d.id), true);
         p.gap = i < 0 ? null : i;
         p.id = 0;
         if (parse().id) setHash("#patrol");
@@ -936,10 +1089,12 @@
       text.scrollTop = text.scrollLeft = 0;
     }, function (e) { sorry("没有导出来", e); });
   }
-  function drawCompare() {
+  function drawCompare(soft) {
     var mine = latest("compare");
     return call("panel", { action: "summary", group: roomId() }).then(function (res) {   // 面板这份把「没开口」拆成想接没接、旁听
-      if (!mine()) return;
+      var sig = JSON.stringify(res.items);
+      if (!mine() || (soft === true && sig === S.patrol.cmp)) return;
+      S.patrol.cmp = sig;
       function mark(avg, n) { return n ? Number(avg).toFixed(1) + "（" + n + " 条）" : "还没评"; }
       if (!res.items.length) {
         fill(slot("patrol-compare"), el("caption", null, emptyBox("还没有复盘过的记录", "在「逐条记录」里给几条打了分，这里就能按类型、模型、提示词版本来比。")));
@@ -965,8 +1120,11 @@
     if (roomId()) return null;
     return ["这间分所的印象现在看不了", "印象、摘要和黑话都是从聊天里整理出来的，只对开了记录的分所、能看记录的账号开放。" + noRecords()[1] + "上面四个数不受影响。"];
   }
+  // 印象是整理话题摘要的时候才改的。这几个数没变，这一页就没有新东西
+  function chipsSig() { var m = room().memory || {}; return [roomId(), S.boot.memory_on, m.members, m.profiles, m.digests, m.glossary].join("|"); }
   function renderChips() {
     var c = S.chips, mem = room().memory || {}, shut = memoryShut(), mine = latest("chips");
+    c.sig = chipsSig();
     stats(slot("chips-stats"), [["引航者", "Members", mem.members], ["有印象", "Remembered", mem.profiles], ["意识海", "Digests", mem.digests], ["战术短语", "Phrases", mem.glossary]]);
     slot("chips-shut").hidden = !shut;
     slot("chips-on").hidden = !!shut;
@@ -976,7 +1134,8 @@
     slot("chips-sort").value = c.sort;
     if (c.tab === "digests") return drawDigests();
     if (c.tab === "glossary") return drawGlossary();
-    return call("memory", { action: "members", group: roomId(), q: c.q.trim(), sort: c.sort, page: c.page, size: MEMBERS }).then(function (res) {
+    return Promise.all([call("memory", { action: "members", group: roomId(), q: c.q.trim(), sort: c.sort, page: c.page, size: MEMBERS }), names(), drafts()]).then(function (all) {
+      var res = all[0];
       if (!mine()) return null;
       var pages = Math.max(1, Math.ceil(res.total / MEMBERS));
       if (c.page > pages) { c.page = pages; return renderChips(); }
@@ -1024,7 +1183,7 @@
         el("span.sb-chip-id", { text: "CHIP · K-" + pad(rank) }),
         el("b.sb-chip-name.sb-name", { "aria-hidden": "true", text: m.nickname }),
         el("span.sb-chip-face", { "aria-hidden": "true", text: first(m.nickname) }),
-        el("span.sb-chip-status", { text: trend ? trend.note : "还没有近况" }),
+        el("span.sb-chip-status", null, trend ? say(trend.note) : "还没有近况"),
         el("span.sb-chip-count", null, [el("i", { text: "发言" }), num(m.msg_count, true)]),
         el("span.sb-chip-date", { text: monthDay(m.updated_at) })
       ]),
@@ -1279,13 +1438,18 @@
   window.addEventListener("scroll", function () { closeMenu(); }, true);
 
   document.getElementById("mask").addEventListener("change", function () { app.classList.toggle("is-masked", this.checked); });
-  document.getElementById("reload").addEventListener("click", function () { boot(true); });
+  reloadBtn.addEventListener("click", function () { boot(true); });
 
   app.addEventListener("click", function (ev) {
     var b = ev.target.closest ? ev.target.closest("[data-tabs] button, [data-act]") : null;
     if (!b) return;
     if (b.getAttribute("data-act") === "export") { exportAll(); return; }
     if (b.getAttribute("data-act") === "boot") { boot(); return; }
+    if (b.getAttribute("data-act") === "news") {     // 把新记录换上来：回到第一页，筛选不动
+      S.patrol.page = 1;
+      redraw("patrol", loadList).then(function () { refocus(slot("patrol-list"), ".sb-row-hit"); });
+      return;
+    }
     var name = b.parentElement.getAttribute("data-tabs");
     if (!name) return;
     S[name].tab = b.getAttribute("data-tab");
@@ -1304,6 +1468,7 @@
   });
 
   document.addEventListener("keydown", function (ev) {
+    lastKey = Date.now();
     if (ev.key === "Escape") closeMenu(true);
     if (S.page !== "patrol" || dlg.open) return;
     var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName || "");
@@ -1324,19 +1489,174 @@
   });
   window.addEventListener("hashchange", function () { addr = location.hash; route(); });   // 地址被人改了，或者前进后退了
 
-  /* ───────── 房间外观 ─────────
-     面板把插件页关在沙盒里，存不了本地，所以选了哪套外观记在后端（按后台账号记）。
-     单独打开静态稿时，设计系统自己会记在浏览器本地，这里多问一句也无妨。 */
+  /* ───────── 房间外观、开灯关灯 ─────────
+     面板把插件页关在沙盒里，存不了本地，所以选了哪套外观、关没关灯都记在后端（按后台账号记）。
+     单独打开静态稿时，设计系统自己会记在浏览器本地，这里多问一句也无妨。
+     关灯记的是「和面板不一样」的那种选择：选回和面板一样，后端就不记了，往后跟着面板走。 */
   var quietLook = false;
   document.addEventListener("starboard:look", function (ev) {
     if (quietLook || !S.boot) return;
     call("panel", { action: "look", look: ev.detail }).catch(function () {});   // 没记住也不要紧，这一次照样用
   });
+  document.addEventListener("starboard:shade", function (ev) {
+    if (S.boot) call("panel", { action: "shade", shade: ev.detail }).catch(function () {});
+  });
+
+  /* ───────── 自己刷新 ─────────
+     每隔一会儿重读一次总览，把眼前这一页悄悄换成新的：不变淡，不挪位置，不打断手上的事。
+     · 读回来和上回一样的地方不动；记录列表有新的，只在顶上放一张小条，点了才换上来
+     · 正在看的那条记录：表单里有没保存的改动，或者焦点正在它上面，就先不换
+     · 她正在处理某一句话的时候读得勤一些；连着读不到就越等越久
+     · 页面不在前台、开着确认框或菜单、正在回放、刚打过字、选着一段字的时候先不读
+     右上角刷新键的那一圈是倒计时。根上写了 data-still 就不自己刷新（拍截图的时候用）。 */
+  var EVERY = 20000, SOON = 5000, HOLD = 1500, lastKey = 0;
+  var live = { timer: 0, due: 0, fails: 0, busy: false, why: "" };
+  function bootSig(res) {                             // 总览里除了钟点以外的东西。歇多久、安静多久按分钟算，免得每秒都算变了
+    return JSON.stringify(res, function (k, v) {
+      return k === "now" || k === "uptime_s" ? 0 : k === "left" || k === "quiet_left" ? Math.ceil(v / 60) : v;
+    });
+  }
+  function take(res, was) {                           // 收下一份总览。was 是原来看的那间分所，还在就接着看它
+    var i;
+    S.boot = res; S.snap = res.snapshot; S.at = Date.now(); S.sig = bootSig(res);
+    S.room = firstRoom();
+    for (i = 0; was && i < res.rooms.length; i++) if (keyOf(res.rooms[i]) === was) S.room = i;
+  }
+  function inFlight() {                               // 眼前有没有一句话还在路上
+    return S.page === "home" ? S.home.live : S.page === "patrol" ? S.patrol.live || S.patrol.items.some(nowOf) : false;
+  }
+  function held() {                                   // 现在为什么不读。null 是可以读；空字符串是等一下就好，不用说
+    var sel = window.getSelection ? window.getSelection() : null, name;
+    if (document.documentElement.hasAttribute("data-still")) return "这一页设成了不自己刷新";
+    if (dlg.open) return "开着确认框";
+    if (!menu.hidden) return "开着分所菜单";
+    if ($$(".sb-route").some(function (f) { return f.sbStop; })) return "正在回放";
+    if (Date.now() - lastKey < 8000) return "刚刚在打字";
+    if (sel && !sel.isCollapsed && app.contains(sel.anchorNode)) return "页面上选着一段字";
+    for (name in busy) if (busy[name]) return "";
+    return null;
+  }
+  function ring(state, ms) {                          // 刷新键上的那一圈：wait 倒计时，busy 正在读，held 先停着，fault 上回没读到
+    var every = Math.round((ms || 0) / 1000);
+    reloadBtn.removeAttribute("data-live");
+    reloadBtn.style.setProperty("--sb-wait", (ms || 0) + "ms");
+    reloadBtn.getBoundingClientRect();                 // 让倒计时从头走
+    reloadBtn.setAttribute("data-live", state);
+    reloadBtn.title = state === "held" ? "刷新。自动刷新先停着：" + live.why : state === "fault" ? "刷新。上一次自动刷新没有读到，过一会儿再试" :
+      state === "busy" ? "正在读" : "刷新。每 " + every + " 秒自己读一次";
+  }
+  function plan(ms) {
+    clearTimeout(live.timer);
+    if (ms == null) ms = live.fails ? Math.min(EVERY * Math.pow(2, live.fails), 160000) : inFlight() ? SOON : EVERY;
+    live.due = Date.now() + ms;
+    live.why = "";
+    live.timer = setTimeout(tick, ms);
+    ring(live.fails ? "fault" : "wait", ms);
+  }
+  function hurry() {                                  // 一页摆完才知道眼前有一句还在路上：那就别等满一轮
+    if (live.timer && !live.fails && inFlight() && live.due - Date.now() > SOON) plan(SOON);
+  }
+  function tick() {
+    var why = held();
+    live.timer = 0;
+    if (document.hidden) return;                       // 回到前台再说，见下面的 visibilitychange
+    if (why === null) { softly(); return; }
+    if (why && why !== live.why) { live.why = why; ring("held"); }
+    live.timer = setTimeout(tick, HOLD);
+  }
+  function softly() {
+    var mine = latest("boot"), was = keyOf(room()), page = S.page, seen = epoch;
+    live.busy = true;
+    live.why = "";
+    ring("busy");
+    call("panel", { action: "boot" }).then(function (res) {
+      var changed = bootSig(res) !== S.sig;
+      if (!mine() || seen !== epoch) return null;      // 这期间有人自己点了刷新、换了页或者分所：以他的为准
+      take(res, was);
+      if (keyOf(room()) !== was) { drawShell(); return show(S.page); }   // 原来看的那间分所不在了（多半是插件重启过）：整页照新的摆
+      if (changed) drawShell();
+      return SOFT[page] ? SOFT[page](seen, changed) : null;
+    }).then(function () { live.fails = 0; }, function () { live.fails += 1; }).then(function () {
+      live.busy = false;
+      if (!document.hidden) plan();
+    });
+  }
+  function softHome(seen, changed) {
+    var page = pageOf("home"), at = page.contains(document.activeElement) ? document.activeElement.getAttribute("href") : "";
+    if (changed) drawHome(); else slot("home-since").textContent = sinceText();
+    SB.refresh(page);
+    return drawRecent(true).then(function () {
+      SB.refresh(page);
+      if (at && !page.contains(document.activeElement)) refocus(page, 'a[href="' + at + '"]');
+    });
+  }
+  function softPatrol(seen) {
+    var p = S.patrol, on = !!roomId(), split = p.kind === "near" || p.kind === "idle";
+    if (on === slot("patrol-on").hidden) return quietly("patrol", renderPatrol);   // 记录从看不了变成看得了，或者反过来：整页照新的摆
+    if (!on) return null;
+    return Promise.all([
+      call(split ? "panel" : "review", { action: split ? "records" : "list", group: roomId(), page: p.page, size: SIZE, q: p.q.trim(), status: p.status, kind: p.kind }),
+      call("panel", { action: "counts", group: roomId() })
+    ]).then(function (both) {
+      if (seen !== epoch) return null;
+      var res = both[0], shown = p.items.map(function (r) { return r.id; }), ids = res.items.map(function (r) { return r.id; }), top = p.items[0];
+      var same = ids.length === shown.length && ids.every(function (id, i) { return id === shown[i]; });
+      var added = res.items.filter(function (r) { return shown.indexOf(r.id) < 0; });
+      learn(res.items.map(function (r) { return r.nickname; }));
+      tally(both[1]);
+      if (same) {                                      // 还是这几条：哪一行变了换哪一行。总数变了，重摆一遍就有
+        if (res.total !== p.total) putList(res, both[1].counts.all);
+        else { p.items = res.items; res.items.forEach(swapRow); }
+        news(0);
+      } else if (top && added.length && added.every(function (r) { return r.at > top.at || (r.at === top.at && r.id > top.id); })) {
+        // 多出来的都比眼前最新的一条还新：是新记录把这一页往下挤了。不替人挪，只说一声
+        news(added.length < res.items.length ? added.length : -1);
+      } else {                                         // 少了几条（在别处删了、过期了），或者原来是空的：照新的摆
+        putList(res, both[1].counts.all);
+        news(0);
+        if (!p.id && res.items.length) return pick((res.items.filter(function (r) { return r.reply; })[0] || res.items[0]).id);
+      }
+      SB.refresh(slot("patrol-list"));
+      return p.tab === "compare" ? drawCompare(true) : softDetail(seen);
+    });
+  }
+  function softDetail(seen) {                         // 正在看的那一条。手上有没保存的改动，或者焦点正在它上面，就不换
+    var p = S.patrol, box = slot("patrol-detail"), id = p.id;
+    function busyWith() { return !!DRAFTS[draftKey(id)] || box.contains(document.activeElement); }
+    if (!id || !p.sig || busyWith()) return null;
+    return call("review", { action: "detail", group: roomId(), id: id }).then(function (res) {
+      if (seen !== epoch || p.id !== id || busyWith() || sigOf(res.item) === p.sig) return;
+      var open = $$("details", box).map(function (d) { return d.open; });   // 哪几环展开着，换完照旧
+      drawDetail(res.item);
+      $$("details", box).forEach(function (d, i) { if (i < open.length) d.open = open[i]; });
+      SB.refresh(box);
+    }, function () {});                                // 这一条读不到了：先不动，等人自己点
+  }
+  function softChips() {
+    var box = slot("chips-detail"), at;
+    if (chipsSig() === S.chips.sig) return null;
+    at = $$("tbody button", box).indexOf(document.activeElement);
+    return quietly("chips", renderChips).then(function () {
+      var left = $$("tbody button", box);
+      if (at >= 0 && left.length) left[Math.min(at, left.length - 1)].focus();
+    });
+  }
+  var SOFT = { home: softHome, patrol: softPatrol, chips: softChips };   // 星图是随插件带的，不会自己变
+
+  document.addEventListener("input", function () { lastKey = Date.now(); });
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { flush(); clearTimeout(live.timer); live.timer = 0; return; }
+    if (S.boot && !live.busy) plan(Math.max(300, live.due - Date.now()));   // 离开得久了，回来马上读一次
+  });
+  window.addEventListener("pagehide", flush);
 
   /* ───────── 开始 ───────── */
 
   function boot(keep) {
     var mine = latest("boot"), was = keep && S.boot ? keyOf(room()) : "", box = slot("boot");
+    function lift() { document.documentElement.removeAttribute("data-wait"); }   // 拉开幕布，见 index.html 开头
+    epoch += 1;
+    if (keep) ASKED = {};                              // 按了刷新：昵称和草稿也重新问一遍
     if (!S.boot) {                                    // 头一回：整页先说一句正在读
       $$("main[data-page]").forEach(function (m) { m.hidden = true; });
       box.hidden = false;
@@ -1344,15 +1664,20 @@
     }
     return call("panel", { action: "boot" }).then(function (res) {
       if (!mine()) return null;
-      var first = !S.boot, i;
-      S.boot = res; S.snap = res.snapshot; S.at = Date.now();
-      S.room = firstRoom();
-      for (i = 0; was && i < res.rooms.length; i++) if (keyOf(res.rooms[i]) === was) S.room = i;
-      if (first && res.look && SB.look() !== res.look) { quietLook = true; SB.setLook(res.look); quietLook = false; }
+      var first = !S.boot, shown;
+      take(res, was);
+      if (first) {                                     // 这个账号上次选的外观、关没关灯：赶在幕布拉开之前摆好，不先按默认的画一遍
+        if (res.look && SB.look() !== res.look) { quietLook = true; SB.setLook(res.look); quietLook = false; }
+        if (res.shade) SB.setShade(res.shade, true);
+      }
       drawShell();
       var r = parse();
       if (r.page === "patrol" && r.id) S.patrol.id = r.id;
-      return show(first ? r.page : S.page);
+      shown = show(first ? r.page : S.page);
+      lift();
+      live.fails = 0;
+      if (!document.hidden) plan();
+      return shown;
     }, function (e) {
       if (!mine()) return;
       var text = String(e && e.message || "没有读到数据").replace(/[。.]$/, "");
@@ -1363,6 +1688,7 @@
         return;
       }
       fill(box, [emptyBox("没有连上星空板", text + "。"), el("div.pg-boot-again", null, el("button.sb-btn", { type: "button", "data-act": "boot" }, el("span", { text: "再试一次" })))]);
+      lift();
     });
   }
   boot();

@@ -15,8 +15,10 @@
   --sb-star-o:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-11 -11 22 22'%3E%3Cpath d='M0-10C1.2-3.5 3.5-1.2 10 0 3.5 1.2 1.2 3.5 0 10-1.2 3.5-3.5 1.2-10 0-3.5-1.2-1.2-3.5 0-10Z' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3C/svg%3E");
 }
 
-/* 这套界面只有浅色。AstrBot 面板在深色模式下会给根元素写内联的 color-scheme:dark，输入框和滚动条会跟着变黑，这里压回来 */
+/* 开灯还是关灯只看根上的 data-shade。AstrBot 面板在深色模式下会给根元素写内联的 color-scheme:dark，
+   输入框和滚动条会不管我们这边开没开灯就跟着变黑，所以两种都用 !important 定死 */
 :root{color-scheme:light!important}
+:root[data-shade=dark]{color-scheme:dark!important}
 
 /* ── 基础 ── */
 .sb-app,.sb-app *,.sb-app *::before,.sb-app *::after{box-sizing:border-box}
@@ -261,8 +263,76 @@ textarea.sb-input{height:auto;padding:8px 12px;line-height:1.6;resize:vertical}
    往下是画四个页面时补的零件（2026-12-20）。规矩同上：这里只管结构和状态，颜色在主题里。
    ════════════════════════════════════════════════════════════ */
 
-/* 外壳里的「遮住昵称」开关：放在哪由主题定 */
-.sb-mask{flex:none;font-size:12.5px}
+/* 外壳里的一排开关：关灯（sb-lamp）、遮住昵称（sb-mask）。这一排放在哪由主题定 */
+.sb-flips{display:flex;align-items:center;gap:8px 16px;flex:none;font-size:12.5px}
+.sb-flips .sb-switch{font-size:inherit}
+
+/* 刷新键：圆弧就是倒计时，走满一圈就自己读一次。data-live 由页面脚本写：
+   wait 正在数，busy 正在读，held 先停着（原因写在 title 里），fault 上一回没读到。没有 data-live 就是个普通的刷新键 */
+.sb-reload svg{overflow:visible}
+.sb-reload-track{opacity:0}
+.sb-reload-fill{stroke-dasharray:100 100}
+.sb-reload[data-live] .sb-reload-track{opacity:.28}
+.sb-reload[data-live=wait] .sb-reload-fill,.sb-reload[data-live=fault] .sb-reload-fill{animation:sb-charge var(--sb-wait,20s) linear both}
+.sb-reload[data-live=held] .sb-reload-track,.sb-reload[data-live=fault] .sb-reload-track{opacity:.6;stroke-dasharray:1.6 2.6}
+.sb-reload[data-live=held] .sb-reload-fill{opacity:0}
+/* 读得快的时候（一眨眼就回来）不转，免得每一轮都抖一下；等了一会儿还没回来才转起来 */
+.sb-reload[data-live=busy] svg{animation:sb-turn .8s linear .35s infinite}
+@keyframes sb-charge{from{stroke-dashoffset:-100}to{stroke-dashoffset:0}}
+/* 根上写了 data-still：不自己刷新，圆弧也不动（拍截图用） */
+:root[data-still] .sb-reload-track{opacity:0!important}
+:root[data-still] .sb-reload-fill{opacity:1!important;animation:none!important}
+
+/* 新记录条：列表顶上的一张小条，说来了几条新的。点一下才换上来，列表不自己往下挤 */
+.sb-news-row{position:sticky;top:0;z-index:3;display:flex;justify-content:center;min-height:30px}
+button.sb-news{display:inline-flex;align-items:baseline;gap:8px;border:0;padding:5px 14px;background:var(--sb-accent);color:var(--sb-on-accent);border-radius:var(--sb-radius);cursor:pointer;font-size:13px;line-height:1.5;white-space:nowrap;animation:sb-drop .24s ease-out both}
+.sb-news b{font-weight:700}
+.sb-news small{font-size:11.5px;opacity:.86}
+.sb-news:hover{filter:brightness(1.08)}
+@keyframes sb-drop{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+
+/* ════════════════════════════════════════════════════════════
+   动效（2026-12-24）
+   都是一次性的小动作：换到一页时放一遍，自己刷新的时候不放。只写「从哪儿来」（from），走完就是零件本来的样子，
+   所以关掉动效不用另写一份：系统设了「减少动态效果」，或者根上写了 data-still（拍截图用），就都不放。
+   各套主题在自己的文件里换进场的来法，加「还在路上的那一环」的小动作。
+   ════════════════════════════════════════════════════════════ */
+
+/* 进场：Starboard.enter(这一页) 给大块写上 data-enter 和先后 --sb-i，给这一页写上 data-entering。
+   data-entering="wait" 是先按住：等头一帧画出来才放（星图的 is-held 也是这个意思） */
+[data-entering=wait] *,[data-entering=wait] *::before,[data-entering=wait] *::after,
+.sb-map.is-held *{animation-play-state:paused!important}
+[data-enter]{animation:sb-enter .34s cubic-bezier(.2,.7,.2,1) backwards;animation-delay:calc(var(--sb-i,0) * 32ms)}
+@keyframes sb-enter{from{opacity:0;transform:translateY(10px)}}
+/* 进场的时候，条和柱子从零长出来 */
+[data-entering] .sb-meter-track i,
+[data-entering] .sb-bars li>i::before{transform-origin:0 50%;animation:sb-grow-x .55s cubic-bezier(.2,.7,.2,1) .2s backwards}
+[data-entering] .sb-hours li>i{transform-origin:50% 100%;animation:sb-grow-y .5s cubic-bezier(.2,.7,.2,1) .22s backwards}
+[data-entering] .sb-hours li>em,
+[data-entering] .sb-bars li>i::after{animation:sb-fade .3s ease-out .6s backwards}
+@keyframes sb-grow-x{from{transform:scaleX(0)}}
+@keyframes sb-grow-y{from{transform:scaleY(0)}}
+@keyframes sb-fade{from{opacity:0}}
+
+/* 星图头一回画出来：线从主星往外走，星照连上的先后一颗颗亮。--sb-len、--sb-n、--sb-i 由脚本写 */
+.sb-map.is-fresh .sb-map-art .ln{animation:sb-draw calc(var(--sb-n,3) * 130ms + 260ms) ease-out .12s backwards}
+.sb-map.is-fresh .sb-map-node{animation:sb-fade .3s ease-out backwards;animation-delay:calc(var(--sb-i,1) * 130ms + 120ms)}
+.sb-map.is-fresh .sb-map-node.is-main{animation:sb-star-in .42s cubic-bezier(.2,.9,.3,1.3) backwards}
+@keyframes sb-draw{from{stroke-dasharray:var(--sb-len);stroke-dashoffset:var(--sb-len)}to{stroke-dasharray:var(--sb-len);stroke-dashoffset:0}}
+@keyframes sb-star-in{from{opacity:0;transform:translate(-50%,calc(var(--sb-map-dot) / -2)) scale(.4)}}
+
+/* 小菜单和弹窗：落下来 */
+.sb-menu,dialog.sb-dialog[open]{animation:sb-drop .16s ease-out backwards}
+
+/* 换外观、开关灯：整页淡过去（浏览器会的话，见脚本里的 fade） */
+::view-transition-old(root),::view-transition-new(root){animation-duration:.26s}
+
+@media (prefers-reduced-motion:reduce){
+  [data-enter],.sb-menu,dialog.sb-dialog{animation:none!important}
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}
+}
+:root[data-still] .sb-app *,:root[data-still] .sb-app *::before,:root[data-still] .sb-app *::after,
+:root[data-still] .sb-menu,:root[data-still] dialog.sb-dialog{animation:none!important;transition:none!important}
 
 /* 弹出的小菜单：换分所用。位置由页面脚本算 */
 .sb-menu{position:fixed;z-index:30;display:grid;gap:2px;min-width:236px;max-width:calc(100vw - 16px);padding:6px;background:var(--sb-surface);color:var(--sb-ink);border:1.5px solid var(--sb-ink)}
@@ -387,7 +457,7 @@ details:not([open])>summary.sb-flow-head::after{margin-bottom:-1px;transform:rot
 .sb-thread time{font:500 12px/1 var(--sb-lat);letter-spacing:.05em;color:var(--sb-ink3)}
 .sb-thread b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sb-thread p{min-width:0;overflow-wrap:anywhere}
-.sb-thread li.is-hers b{color:var(--sb-her)}
+.sb-thread li.is-hers b{color:var(--sb-her-ink,var(--sb-her))}
 
 /* 评分：0 是没评，1 到 5。点亮到哪一颗由 starboard.js 标 is-lit */
 .sb-score{min-width:0;margin:0;padding:0;border:0}

@@ -85,6 +85,12 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 <img src="docs/assets/panel/looks.gif" width="720" alt="同一页在大厅、平板、纸片三套外观之间轮流切换。">
 </p>
 
+晚上看得刺眼就关灯，三套外观各有一份暗色。没特意选的时候，它跟着 AstrBot 面板的深浅色走。
+
+<p align="center">
+<img src="docs/assets/panel/lights.gif" width="720" alt="同一页先亮着，然后关灯：纸片、大厅、平板三套外观依次换成暗色的样子。">
+</p>
+
 不想开后台，在群里发 `/xh_status`（或者 `/星空板`）也行。回的是一份纯文本读数，叫「星绘弦序列」，手机上一屏看完：
 
 ```text

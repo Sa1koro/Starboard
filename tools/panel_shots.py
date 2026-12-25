@@ -13,6 +13,11 @@ The pictures land in docs/assets/panel/; docs/assets/README.md says what each on
 for. Needs Chrome or Edge. With ffmpeg on the path the stills are brought down to 256
 colours and the animations are made; without it the stills stay as the browser wrote
 them and the animations are skipped. Standard library only.
+
+The page moves a little when it is used: blocks come in, numbers count up, the step
+that is still on its way sways. For the stills it is told to keep still (data-still
+on its root), so that a picture is the same every time; only the replay is filmed
+with the motion on.
 """
 
 from __future__ import annotations
@@ -323,6 +328,8 @@ SHOTS = {
     "home-full-paper.png": "the overview page from top to bottom",
     "home-phone-paper.png": "the overview page at a phone's width",
     "looks.gif": "the overview page changing between the three looks",
+    "home-dark-paper.png": "the overview page with the lights off, paper look",
+    "lights.gif": "the lights going off on the overview page, then the three looks in the dark",
     "patrol-record-paper.png": "one record with its route, paper look",
     "patrol-record-lobby.png": "one record with its route, lobby look",
     "patrol-record-tablet.png": "one record with its route, tablet look",
@@ -469,6 +476,19 @@ class Studio:
             self.do(CLICK, f'[data-tabs="{page}"] [data-tab="{tab}"]')
             self.board.wait(f"!document.querySelector('[data-panel=\"{page}:{tab}\"]').hidden")
             self.settle()
+
+    def calm(self, on: bool) -> None:
+        """Tell the page to keep still (no entrance, no counting, nothing swaying), or let it move again."""
+        root = "document.documentElement"
+        self.board.js(f'{root}.setAttribute("data-still", ""); 1' if on else f'{root}.removeAttribute("data-still"); 1')
+
+    def lamp(self, off: bool) -> None:
+        """Lights off or on, with the switch in the header."""
+        want = "dark" if off else "light"
+        if self.board.js('document.documentElement.getAttribute("data-shade")') != want:
+            self.do(CLICK, "[data-flip-shade]")
+        self.board.wait(f'document.documentElement.getAttribute("data-shade") === "{want}"')
+        self.settle(0.6)
 
     def look(self, name: str) -> None:
         self.do(CLICK, f'[data-set-look="{name}"]')
@@ -629,7 +649,16 @@ class Studio:
             stills.append((self.still(f"home-{name}.png"), 1.7))
         # The README shows the paper still just above this loop, so the loop opens on another look.
         self.animate("looks.gif", stills[1:] + stills[:1], self.board.width, "stats_mode=full")
+        # The same screen with the lights off. The loop opens on the lit paper look, so the lights are seen going off.
         self.look("paper")
+        self.lamp(True)
+        dark = [(stills[0][0], 1.2), (self.still("home-dark-paper.png"), 1.7)]
+        for name in LOOKS[1:]:
+            self.look(name)
+            dark.append((self.board.png(), 1.7))
+        self.animate("lights.gif", dark, self.board.width, "stats_mode=full")
+        self.look("paper")
+        self.lamp(False)
         self.full("home-full-paper.png")
         self.board.resize(*PHONE)
         self.settle(0.6)
@@ -661,11 +690,13 @@ class Studio:
         if clip["y"] + clip["height"] > self.board.height:
             raise RuntimeError("the route and its steps no longer fit in the window that is filmed")
         button = f"{DETAIL} .sb-sec-aside button"
+        self.calm(False)  # The replay is the one thing that is filmed moving.
         frames = self.film(
             clip,
             start=lambda: self.do(CLICK, button),
             over=lambda: self.board.js(f"document.querySelector('{button}').textContent === '回放'"),
         )
+        self.calm(True)
         self.animate("route-replay.gif", frames, 900, "max_colors=96:stats_mode=diff")
         self.freeze("route-replay.png", "route-replay.gif")
         self.search("")
@@ -711,6 +742,7 @@ def main() -> None:
             board.wait(READY)
             board.evening()
             studio = Studio(board, args.out, shutil.which(args.ffmpeg))
+            studio.calm(True)
             for name in SCENES:
                 if name in scenes:
                     getattr(studio, name)()
