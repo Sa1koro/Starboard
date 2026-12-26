@@ -17,6 +17,7 @@ Copyright (C) 2026 Starboard 贡献者
 - `wiki/raw/`：页面快照，每页的 `source` 字段记着原页面地址。
 - `wiki/readable/`：设定库的可读版。
 - `wiki/notes.json`：31 条星绘笔记，本项目依据上述资料补写。
+- `wiki/community.json` 收录本项目整理的玩家用语，例句出自 [BWIKI 喵言喵语](https://wiki.biligame.com/klbq/喵言喵语)。角色外号和对局用法参考[角色简称整理](https://www.taptap.cn/moment/676398824821885208)、[玩家用例](https://www.bilibili.com/video/BV1sYeweZEBT/)和[米雪儿攻略](https://www.vgover.com/news/156338)。
 - `data/strinova_lore.sqlite3`：随插件发布的离线设定库，由以上资料建成。
 
 署名：卡拉彼丘 WIKI 的编辑者。

@@ -6,6 +6,7 @@
 
 ```text
 BWIKI ──抓取──▶ raw/ ─┐
+      community.json ─┤
                       ├─清洗、切块──▶ ../data/strinova_lore.sqlite3 ──导出──▶ readable/
           notes.json ─┘                    （小绘实际读取）                 （给人看）
 ```
@@ -14,6 +15,7 @@ BWIKI ──抓取──▶ raw/ ─┐
 |---|---|---|
 | [raw/](raw/) | 原始抓取版：2026-11-09 的 902 页快照。抓取时已去掉图片、导航和站外链接 | 不要，重新抓取会覆盖 |
 | [notes.json](notes.json) | 31 条第一人称星绘笔记 | 可以 |
+| [community.json](community.json) | 玩家外号、喵言喵语和对局用语，附别名指向 | 可以 |
 | [readable/](readable/总览.md) | 可读版：从 SQLite 逐段导出，文字和数据库一致 | 不要，重新导出会覆盖 |
 | [scripts/](scripts/) | 抓取、建库、导出三个脚本 | 可以 |
 
@@ -22,6 +24,7 @@ BWIKI ──抓取──▶ raw/ ─┐
 从 [总览](readable/总览.md) 进入。每个 Wiki 页面一个文件，按数据库里的切块显示，并附原始页面的链接，方便对照清洗前后。
 
 - [星绘笔记](readable/星绘笔记.md)：优先级最高的 31 条主观笔记。
+- [卡丘黑话](readable/卡丘黑话.md) 收录玩家用语。群友的自定义说法由各群自己的「战术短语」管理。
 - [别名表](readable/别名表.md)：群友说哪个词会查到哪一页。
 - [未收录](readable/未收录.md)：抓到了但没进数据库的页面和原因。
 
@@ -48,7 +51,13 @@ python tools/package_plugin.py
   python wiki/scripts/export_readable.py --database wiki/build/strinova_lore.sqlite3 --output wiki/readable_new
   ```
 
-- 当前基准是保留 306 页、跳过 596 页，共 2,307 个片段、106 条别名映射。保留的页面里有 1 页清洗后没剩下片段，所以可读版有 305 页。大批页面突然消失时先查原因。
+- 当前基准是保留 306 页、跳过 596 页，共 2,310 个片段、175 条别名映射。保留的页面里有 1 页清洗后没剩下片段，所以可读版有 305 页。大批页面突然消失时先查原因。
+
+## 补玩家用语
+
+编辑 [community.json](community.json)。每个条目有一个标题和几行简短的解释。单独说就能认出的词放在 `strong`，容易和普通聊天撞词的放在 `contextual`。每个词都会指向本条用法。数组里填需要一起查的角色或原文页标题，只查词义就填 `[]`。主动接话按行挑出提到这个词的解释，每一行都要能单独读懂。
+
+「唐猫」「糖猫」的用例和角色简称可以对照[玩家视频](https://www.bilibili.com/video/BV1sYeweZEBT/)、[米雪儿的社区作品与评论](https://steamcommunity.com/sharedfiles/filedetails/?id=3555751698)和[角色简称整理](https://www.taptap.cn/moment/676398824821885208)。米雪儿的技能、炮塔外号和「滋人」的用法参考[角色页](readable/角色/米雪儿·李.md)、[玩家攻略](https://www.vgover.com/news/156338)和[对局讨论](https://forum.gamer.com.tw/C.php?bsn=78250&snA=78)。例句和其他用语可对照[喵言喵语](readable/其他/喵言喵语.md)、[梗百科](readable/其他/梗百科.md)和[弦能增幅网络](readable/地图与模式/弦能增幅网络.md)。
 
 ## 在哪里改
 

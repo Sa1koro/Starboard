@@ -17,7 +17,7 @@
 
 RP 版不发 Release，[Releases](https://github.com/Sa1koro/Starboard/releases/latest) 里的是正式版，没有朝露公馆。要自己打包，推荐 Python 3.11 或 3.12，不用另装依赖。
 
-1. **打包。** 把 `rp` 分支拉下来，在仓库根目录运行打包工具，生成 `dist/astrbot_plugin_xiaohui_core-v0.6.3-rp.zip`。设定库已经在包里。
+1. **打包。** 把 `rp` 分支拉下来，在仓库根目录运行打包工具，生成 `dist/astrbot_plugin_xiaohui_core-v0.6.4-rp.zip`。设定库已经在包里。
 
    ```sh
    git clone -b rp https://github.com/Sa1koro/Starboard.git
@@ -33,7 +33,9 @@ RP 版不发 Release，[Releases](https://github.com/Sa1koro/Starboard/releases/
 
 ### 以后升级
 
-拉取 `rp` 分支最新的提交，重新打包，再「从文件安装」一次。新的没装上会退回旧的。有没有更新，看[它的提交记录](https://github.com/Sa1koro/Starboard/commits/rp)。
+拉取 `rp` 分支最新的提交，重新打包，再「从文件安装」一次。重载会结束正在进行的个人剧情和共演，建议等这场戏告一段落再升级。装好后用 `/公馆 状态` 核对小说库。有没有更新，看[它的提交记录](https://github.com/Sa1koro/Starboard/commits/rp)。
+
+v0.6.4 的[同题合答和 QQ 排版](../../docs/usage.md#几个人一起追问时)用于日常群聊。用 `/公馆`、`/rp` 或引用剧情回复接戏时，公馆照出场顺序逐条处理。
 
 **不要点插件卡片上的「更新」。** 它装的是 `main` 分支的正式版，朝露公馆和禁书库会一起消失，这一组设置也会被 AstrBot 清掉。点错了就再上传一次 RP 版的 ZIP，然后重填「朝露公馆与禁书库」里的模型、小说和账号。群记忆和「卡丘小说」目录不受影响。
 
