@@ -332,11 +332,18 @@ class ReplyWindow:
     members: frozenset[str] = frozenset()
     turn: int = 0
     review_id: int | None = None
+    questions: tuple[tuple[str, str], ...] = ()
 
     def includes(self, sender):
         return sender == self.sender or sender in self.members
 
     def context(self, sender):
+        if self.questions:
+            lines = [
+                ("当前群友" if who == sender else "其他群友") + "问：" + text
+                for who, text in self.questions
+            ]
+            return "\n".join([*lines, "小绘当时一起回答：" + self.reply])
         if sender == self.sender:
             return f"这位群友上一轮说：{self.question_text}\n小绘对他说：{self.reply}"
         who = "同一话题的另一位群友" if self.includes(sender) else "刚加入话题的新群友"
@@ -355,6 +362,7 @@ class ReplyWindow:
         directed_elsewhere=False,
         media=False,
         allow_review=False,
+        player_term=False,
     ) -> str:
         if (
             not self.sender
@@ -425,7 +433,7 @@ class ReplyWindow:
             and not s.startswith(DIRECTIVES)
         ):
             return "stop"
-        if s in CONTINUE or s.rstrip("呀啊嘛啦哦") in CONTINUE:
+        if player_term or s in CONTINUE or s.rstrip("呀啊嘛啦哦") in CONTINUE:
             return "continue" if not self.noise else "stop"
         score = connection(text, self.subject, answering)
         if score >= 0.65:
@@ -457,7 +465,7 @@ def shared_words(text, anchor):
     return (terms(text) & terms(anchor)) - common
 
 
-def select_window(windows, sender, text, now, seconds, *, review, turn):
+def select_window(windows, sender, text, now, seconds, *, review, turn, player_followup=None):
     """Prefer a matching detail, then an existing participant, then recency."""
     msg = _RETURN.sub("", text)
     plain = compact(msg)
@@ -466,14 +474,22 @@ def select_window(windows, sender, text, now, seconds, *, review, turn):
         member = previous.includes(sender)
         age = now - previous.opened
         gap = turn - previous.turn - 1
-        overlap = shared_words(msg, previous.reply + " " + previous.question_text)
-        if not member:
-            if age > 60 or gap > 6 or not review:
-                continue
-            if not (_JOIN.match(plain) or (overlap and "你" in plain and question(msg))):
-                continue
+        questions = " ".join(text for _, text in previous.questions) or previous.question_text
+        overlap = shared_words(msg, previous.reply + " " + questions)
+        if not member and (age > 60 or gap > 6 or not review):
+            continue
+        # No intervening topic. A new speaker still goes through the usual join review.
+        player_term = bool(
+            gap == 0 and player_followup and player_followup(msg, previous.context(sender))
+        )
+        if not member and not (
+            player_term or _JOIN.match(plain) or (overlap and "你" in plain and question(msg))
+        ):
+            continue
         # Classify against the chosen participant, leaving the original anchor intact.
-        intent = previous.classify(previous.sender, msg, now, seconds, allow_review=review)
+        intent = previous.classify(
+            previous.sender, msg, now, seconds, allow_review=review, player_term=player_term,
+        )
         if intent == "quiet" and member:
             return previous, intent
         if intent not in ("continue", "review"):

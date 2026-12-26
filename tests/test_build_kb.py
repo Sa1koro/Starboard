@@ -265,7 +265,7 @@ class CategoryTests(unittest.TestCase):
             )
             notes = Path(temp) / "notes.json"
             notes.write_text(json.dumps([{"title": "笔记", "body": "正文"}]), encoding="utf8")
-            result = build_all(source, Path(temp) / "out", notes)
+            result = build_all(source, Path(temp) / "out", notes, community=None)
             self.assertEqual((result["kept_pages"], result["skipped_pages"]), (1, 1))
             with closing(sqlite3.connect(Path(temp) / "out" / LIBRARY.name)) as conn:
                 rows = conn.execute("SELECT title, category FROM lore_chunks WHERE id > 1")

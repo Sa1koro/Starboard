@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from wiki.scripts.build_clean_kb import (
     BUNDLED_DATABASE,
+    COMMUNITY_CATEGORY,
     HEADING_RE,
     NOTES_CATEGORY,
     RAW_DIR,
@@ -29,6 +30,7 @@ from wiki.scripts.build_clean_kb import (
 READABLE_DIR = WIKI_ROOT / "readable"
 OVERVIEW = "总览.md"
 NOTES = "星绘笔记.md"
+COMMUNITY = "卡丘黑话.md"
 ALIASES = "别名表.md"
 SKIPPED = "未收录.md"
 OTHER = "其他"
@@ -72,7 +74,7 @@ def render_chunks(rows: list[sqlite3.Row]) -> str:
     section = ""
     for row in rows:
         header, _, body = row["content"].partition("\n")
-        heading = row["title"] if row["category"] == NOTES_CATEGORY else row["section"]
+        heading = row["title"] if row["category"] in (NOTES_CATEGORY, COMMUNITY_CATEGORY) else row["section"]
         if not header.startswith("【") or not header.endswith(f"{heading}】"):
             raise ValueError(f"Unexpected first line in chunk {row['id']}: {header}")
         if heading != section:
@@ -135,9 +137,10 @@ def render_all(database: Path, source: Path) -> dict[str, str]:
     sources = {page["title"].strip(): page["file"] for page in snapshot}
 
     notes = [r for r in chunks if r["category"] == NOTES_CATEGORY]
+    community = [r for r in chunks if r["category"] == COMMUNITY_CATEGORY]
     pages: dict[str, list[sqlite3.Row]] = defaultdict(list)
     for row in chunks:
-        if row["category"] != NOTES_CATEGORY:
+        if row["category"] not in (NOTES_CATEGORY, COMMUNITY_CATEGORY):
             pages[row["title"]].append(row)
     if unknown := pages.keys() - sources.keys():
         raise ValueError(f"Pages missing from the snapshot: {sorted(unknown)}")
@@ -150,6 +153,14 @@ def render_all(database: Path, source: Path) -> dict[str, str]:
     targets: dict[str, list[str]] = defaultdict(list)
     for title in dict.fromkeys(r["title"] for r in notes):
         targets[title].append(link(f"{title}（笔记）", NOTES))
+    if community:
+        files[COMMUNITY] = (
+            "# 卡丘社区黑话\n\n"
+            f"{COMMUNITY_CATEGORY} · {size(community)} · 来自 [community.json](../community.json)\n\n"
+            + render_chunks(community)
+        )
+        for row in community:
+            targets[row["title"]].append(link(row["title"], COMMUNITY))
 
     folder_of = {category: name for name, group in FOLDERS.items() for category in group}
     by_category: dict[str, list[str]] = defaultdict(list)
@@ -189,7 +200,8 @@ def render_all(database: Path, source: Path) -> dict[str, str]:
             " [export_readable.py](../scripts/export_readable.py) 导出。"
             "请勿手改，下次导出会覆盖。",
             f"抓取的 {len(snapshot)} 页中有 {len(pages)} 页进了数据库，"
-            f"[{len(skipped)} 页未收录]({SKIPPED})。另有 [{len(notes)} 条星绘笔记]({NOTES})。",
+            f"[{len(skipped)} 页未收录]({SKIPPED})。另有 [{len(notes)} 条星绘笔记]({NOTES})"
+            + (f"和 [{len(community)} 段玩家用语]({COMMUNITY})" if community else "") + "。",
             "\n".join(
                 [
                     "| 表 | 行数 | 内容 |",

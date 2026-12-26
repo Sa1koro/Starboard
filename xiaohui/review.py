@@ -213,6 +213,8 @@ class ReviewStore:
             # Reference the selected record so deletion and expiry also remove its quote.
             if state.get("previous_id"):
                 details["previous_id"] = state["previous_id"]
+            if state.get("merged_id"):
+                details["merged_id"] = state["merged_id"]
             details["vision_model"] = scrub_name(state.get("vision_model"))
             details["prompt_version"] = scrub_name(state.get("prompt_version"), 96)
             details["trace"] = tidy(state.get("trace"))
@@ -349,6 +351,14 @@ class ReviewStore:
         if action == "detail":
             item = _row(row)
             item.update(json.loads(item.pop("detail")))
+            merged_id = item.pop("merged_id", None)
+            if merged_id:
+                merged = db.execute(
+                    "SELECT nickname,text,reply,stage FROM activities WHERE room=? AND id=?",
+                    (key, merged_id),
+                ).fetchone()
+                if merged:
+                    item["merged"] = dict(merged)
             previous_id = item.pop("previous_id", None)
             if previous_id:
                 previous = db.execute(

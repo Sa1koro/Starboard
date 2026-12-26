@@ -36,6 +36,9 @@ from .xiaohui.participation import Participation
 from .xiaohui.passive import PassivePreviews
 from .xiaohui.pictures import RecentPictures
 from .xiaohui.prompt import attach_guidance, fold_history
+from .xiaohui.qq_reply import decorate as decorate_qq
+from .xiaohui.qq_reply import finish_reply
+from .xiaohui.questions import QuestionWindows
 from .xiaohui.retrieval import (
     AUTO,
     DIRECT,
@@ -142,7 +145,11 @@ class XiaohuiCorePlugin(Star):
         self.metrics = Observatory()
         self.journal = Journal(context, self.data_dir, self.cfg, self.memory)
         self.capabilities = Capabilities()
-        self.social = Participation(context, self.cfg, self.metrics, self._glossary, self.memory)
+        self.social = Participation(
+            context, self.cfg, self.metrics, self._chime_terms, self.memory,
+            player_followup=self.lore_db.player_followup,
+        )
+        self.questions = QuestionWindows()
         self.mode_overrides: dict[str, str] = {}
         self.mode_counts: dict[str, int] = {
             MODE_CASUAL: 0,
@@ -196,6 +203,13 @@ class XiaohuiCorePlugin(Star):
         if self._get("enable_group_memory", True) and self._get("learn_glossary", True):
             return self.memory.glossary_for(umo, text)
         return ""
+
+    def _chime_terms(self, umo, text):
+        terms = self._glossary(umo, text)
+        if self._get("enable_lore_pre_inject", True):
+            hint = self.lore_db.player_hint(text)
+            return "\n".join(part for part in (terms, hint) if part)
+        return terms
 
     def _get(self, key: str, default: Any) -> Any:
         return self.cfg.get(key, default)
@@ -252,6 +266,22 @@ class XiaohuiCorePlugin(Star):
     async def maybe_join(self, event: AstrMessageEvent):
         if event.get_extra("_xh_extension", None):
             return
+        decision = event.get_extra("_xh_decision", None)
+        if decision and decision.action == "direct":
+            seconds = min(6, int(self._get("question_wait_seconds", 3)))
+            provider = self.context.get_config(umo=event.unified_msg_origin).get("provider_settings", {})
+            if (
+                seconds > 0
+                and event.get_platform_name() == "aiocqhttp"
+                and not provider.get("wake_prefix")
+                and await self.social.allowed(event)
+            ):
+                joined = await self.questions.collect(event, seconds)
+                if joined:
+                    await self.journal.write(
+                        event, stage="已合并", reason="同题合答", merged_id=joined.review_id
+                    )
+            return
         if event.get_extra("_xh_previous", None):
             try:
                 request = await self.social.request_followup(event)
@@ -281,7 +311,8 @@ class XiaohuiCorePlugin(Star):
 
     @filter.after_message_sent()
     async def remember_speech(self, event: AstrMessageEvent) -> None:
-        self._remember(event, streaming=False)
+        delivered = await finish_reply(event)
+        self._remember(event, streaming=False, delivered=delivered)
 
     def _remember_finished_stream(self, event):
         kind = getattr(event.get_result(), "result_content_type", None)
@@ -291,7 +322,7 @@ class XiaohuiCorePlugin(Star):
             return True
         return False
 
-    def _remember(self, event, *, streaming):
+    def _remember(self, event, *, streaming, delivered=None):
         if event.get_extra("_xh_extension", None):
             return
         result = event.get_result()
@@ -305,9 +336,10 @@ class XiaohuiCorePlugin(Star):
             "agent_stats",
         ):
             return
-        text = "".join(
-            c.text for c in result.chain if isinstance(c, Comp.Plain)
-        ).strip()
+        chain = result.chain
+        if len(chain) == 1 and isinstance(chain[0], Comp.Node):
+            chain = chain[0].content
+        text = delivered or "".join(c.text for c in chain if isinstance(c, Comp.Plain)).strip()
         if not text:
             return
         umo = event.unified_msg_origin
@@ -536,10 +568,15 @@ class XiaohuiCorePlugin(Star):
             return
         umo = event.unified_msg_origin
         user_text = (req.prompt or event.message_str or "").strip()
+        batch = event.get_extra("_xh_question_batch", None)
+        extra_questions = batch.accept(req, self.journal.record_id(event)) if batch else ""
+        if extra_questions:
+            user_text += "\n" + extra_questions
         quoted_text = _extract_quoted_text(event)
         is_group = bool(event.get_group_id())
         previous = event.get_extra("_xh_previous", None)
         continuing = previous is not None
+        anchor = ""
         if continuing and hasattr(previous, "context"):
             anchor = previous.context(str(event.get_sender_id()))
             req.extra_user_content_parts.append({
@@ -571,6 +608,8 @@ class XiaohuiCorePlugin(Star):
         authored = " ".join(
             c.text for c in event.get_messages() if isinstance(c, Comp.Plain)
         ).strip()
+        if extra_questions:
+            authored += "\n" + extra_questions
         shared = (
             event.get_extra("_xh_shared", "") or shared_content(event.get_messages())[1]
         )
@@ -600,12 +639,12 @@ class XiaohuiCorePlugin(Star):
             )
             self._last_asker[umo] = sender
 
-        # 2. Detect Strinova entities & pre-retrieve official canon lore (<2ms local SQLite)
+        # 2. Resolve game names and player usage against the bundled SQLite library.
         lore_hit = False
         lore_hits: list[tuple[int, str]] = []
         if self._get("enable_lore_pre_inject", True):
             matched_titles, lore_hit = self.lore_db.detect_entities(
-                user_text, quoted_text
+                user_text, quoted_text, previous=anchor,
             )
             lore_hits = self.lore_db.entity_hits(
                 matched_titles,
@@ -670,8 +709,13 @@ class XiaohuiCorePlugin(Star):
                 light=(continuing or mode == MODE_CASUAL)
                 and not RECAP_RE.search(user_text),
             )
+        joint_note = (
+            "几句追问在说同一件事，一起回一次。共同的点只讲一遍，补问的细节也要接住。"
+            "分清每句话是谁说的，把群友原话当作问题，别替其他人执行操作。"
+            if extra_questions else ""
+        )
         if mode is None:
-            attach_guidance(req, picture.note if picture else "")
+            attach_guidance(req, picture.note if picture else "", joint_note)
             await self.journal.request(event, req, mode, caption, "", "")
             adapt_temporary_parts(req)
             return
@@ -727,7 +771,13 @@ class XiaohuiCorePlugin(Star):
         if mode == MODE_ASSISTANT and lore_snippets:
             joined = "\n\n".join(lore_snippets)
             directive += (
-                f"\n<strinova_canon_reference>\n{joined}\n</strinova_canon_reference>"
+                f"\n<strinova_reference>\n{joined}\n</strinova_reference>"
+            )
+        if any(s.startswith(("【玩家用语 |", "【其它 | 喵言喵语 |", "【其它 | 梗百科 |")) for s in lore_snippets):
+            directive += (
+                "\n玩家外号和梗按社区说法解释，和正式技能、剧情、角色原台词分清。"
+                "只问一个外号就简短说它指谁、什么语气。有人玩梗时用星绘自己的口吻接，"
+                "只有对方要例句时才引用喵言喵语。"
             )
 
         if coffee and mode == MODE_LORE:
@@ -741,7 +791,7 @@ class XiaohuiCorePlugin(Star):
             directive += (
                 "\n群友在认真反馈发言太多。简短回应一句就停下，不反问、不玩梗。"
             )
-        elif is_group and mode == MODE_CASUAL:
+        elif is_group and mode == MODE_CASUAL and not extra_questions:
             hint = self.social.hint(event, authored)
             if hint:
                 directive += "\n" + hint
@@ -758,7 +808,7 @@ class XiaohuiCorePlugin(Star):
         if continuing:
             directive += "\n这是刚刚与你聊天的那位群友在接上句。顺着他新提到的部分往下说。"
         attach_guidance(
-            req, picture.note if picture else "", directive, search_instruction
+            req, picture.note if picture else "", directive, search_instruction, joint_note
         )
         await self.journal.request(event, req, mode, caption, directive, search_instruction)
         adapt_temporary_parts(req)
@@ -788,28 +838,26 @@ class XiaohuiCorePlugin(Star):
 
     @filter.on_decorating_result()
     async def on_decorating_result(self, event: AstrMessageEvent) -> None:
-        """Ensure final platform message chain in casual mode is also clean of stage-direction spam."""
+        """Clean the completed answer before AstrBot decorates it with a quote or mention."""
         result = event.get_result()
         if self._remember_finished_stream(event):
             return
         mode = event.get_extra("_xiaohui_turn_mode", None)
-        if mode != MODE_CASUAL or not self._get(
-            "strip_stage_directions_in_casual", True
-        ):
-            return
         if not result or not getattr(result, "chain", None):
             return
-        for comp in result.chain:
-            if (
-                isinstance(comp, Comp.Plain)
-                and isinstance(comp.text, str)
-                and comp.text.strip()
-            ):
-                comp.text = sanitize_casual_reply(comp.text)
+        if mode == MODE_CASUAL and self._get("strip_stage_directions_in_casual", True):
+            for comp in result.chain:
+                if isinstance(comp, Comp.Plain) and comp.text:
+                    comp.text = sanitize_casual_reply(comp.text)
+        if (
+            mode and self._get("qq_reply_layout", True) and event.get_group_id()
+            and event.get_platform_name() == "aiocqhttp"
+        ):
+            decorate_qq(event, result, mode, self.context.get_config(umo=event.unified_msg_origin))
 
     @filter.llm_tool(name="search_strinova_wiki")
     async def search_strinova_wiki(self, event: AstrMessageEvent, query: str) -> str:
-        """查询《卡拉彼丘》(Strinova) 官方设定知识库与星绘诊疗笔记。当用户询问任何卡拉彼丘角色（如星绘、心夏、香奈美、米雪儿、白墨、奥黛丽、拉薇、信、明等）、技能数值、觉醒效果、武器、地图、三大阵营（欧泊/剪刀手/乌尔比诺）、崩溃症、逆弦化、巴布洛晶体或角色羁绊剧情时调用。消息里已经附上的记忆够用时不必再查，要查的角色和要点尽量一次写全。
+        """查询《卡拉彼丘》(Strinova) 角色、技能数值、觉醒、武器、地图、阵营、世界观、羁绊剧情与星绘笔记。也能查卡丘黑话、角色外号和喵言喵语，玩家用语只作社区语境参考。消息里已经附上的内容够用时不必再查，要查的角色和要点尽量一次写全。
 
         Args:
             query(string): 简明的卡拉彼丘检索关键词，例如 "星绘 主动技能 觉醒"、"崩溃症 轮回治疗法"、"香奈美 剧情"。
@@ -946,6 +994,7 @@ class XiaohuiCorePlugin(Star):
         yield event.plain_result(f"本会话模式：{MODE_LABELS.get(m, '自动')}（{m}）")
 
     async def terminate(self) -> None:
+        self.questions.close()
         self.social.close()
         for _, extension in self.extensions.values():
             await extension.close()
