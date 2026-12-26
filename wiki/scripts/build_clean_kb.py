@@ -19,6 +19,7 @@ RAW_DIR = WIKI_ROOT / "raw"
 BUILD_DIR = WIKI_ROOT / "build"
 BUNDLED_DATABASE = WIKI_ROOT.parent / "data" / "strinova_lore.sqlite3"
 NOTES_CATEGORY = "星绘诊疗笔记(主观记忆)"
+COMMUNITY_CATEGORY = "玩家用语"
 
 # Categories to exclude to prevent fanfic hallucinations and patch/UI table bloat
 EXCLUDED_CATEGORIES = {
@@ -125,6 +126,7 @@ STRONG_ENTITY_ALIASES: dict[str, list[str]] = {
     "心夏": ["心夏·欧泊的旧友", "心夏"],
     "米雪儿": ["米雪儿·李·萌新搜查官", "米雪儿·李"],
     "米雪儿·李": ["米雪儿·李·萌新搜查官", "米雪儿·李"],
+    "喵喵卫士": ["米雪儿·李"],
     "火力大喵": ["米雪儿·李"],
     "破晓帷幕": ["令"],  # Not the weapon 破晓
     "香奈美": ["香奈美·灵魂歌姬", "香奈美"],
@@ -153,6 +155,11 @@ STRONG_ENTITY_ALIASES: dict[str, list[str]] = {
     "奥卡努斯": ["奥卡努斯"],
     "亚克萨工厂": ["亚克萨工厂"],
     "柯西街区": ["柯西街区"],
+    "梗百科": ["梗百科"],
+    "捅似你喵": ["梗百科", "喵言喵语"],
+    "你压力我也没用喵": ["喵言喵语"],
+    "你喷我也没用喵": ["喵言喵语"],
+    "凑齐人数开游戏喵": ["喵言喵语"],
 }
 
 # Ambiguous short terms that ONLY trigger Strinova lore when paired with game context cues
@@ -165,8 +172,13 @@ CONTEXTUAL_ENTITY_ALIASES: dict[str, list[str]] = {
     "诺诺": ["诺诺"],
     "剪刀手": ["剪刀手（Scissors）", "角色阵营"],
     "引航者": ["引航者·前辈", "引航者与锚定巡查"],
-    "大狙": ["香奈美", "心夏"],
-    "猫猫": ["米雪儿·李"],
+    "萌萌人": ["梗百科"],
+    "枪男": ["梗百科"],
+    "纸片人": ["梗百科"],
+    "果咩内": ["梗百科"],
+    "哪些梗": ["梗百科"],
+    "社区梗": ["梗百科"],
+    "玩家梗": ["梗百科"],
 }
 
 MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((?:\./|https?://wiki\.biligame\.com)[^)]+\)")
@@ -595,7 +607,39 @@ def skip_reason(title: str, categories: list[str]) -> str:
     return f"分类「{excluded[0]}」" if excluded else ""
 
 
-def build_all(source: Path, output: Path, notes: Path) -> dict[str, Any]:
+def read_community(path: Path, chunks: list[dict[str, str]]) -> list[tuple[str, str, int]]:
+    """Append player usage after Wiki pages so existing passage IDs stay stable."""
+    pages = {chunk["title"] for chunk in chunks}
+    aliases = []
+    entries = json.loads(path.read_text(encoding="utf-8"))
+    if not entries:
+        raise ValueError(f"No player terms in {path}")
+    for entry in entries:
+        title = entry["title"].strip()
+        lines = [line.strip() for line in entry["lines"]]
+        if not title or title in pages or not lines or not all(lines):
+            raise ValueError(f"Invalid player entry: {title}")
+        body = "\n".join(f"- {line}" for line in lines)
+        if len(body) > 800:
+            raise ValueError(f"Split long player entry: {title}")
+        pages.add(title)
+        chunks.append({
+            "title": title,
+            "category": COMMUNITY_CATEGORY,
+            "section": "社区用法",
+            "content": f"【{COMMUNITY_CATEGORY} | {title}】\n{body}",
+        })
+        for group, strong in (("strong", 1), ("contextual", 0)):
+            for word, targets in entry[group].items():
+                if not word.strip() or not set(targets) <= pages:
+                    raise ValueError(f"Invalid player alias: {word} → {targets}")
+                aliases.extend((word, target, strong) for target in [title, *targets])
+    return aliases
+
+
+def build_all(
+    source: Path, output: Path, notes: Path, *, community: Path | None = WIKI_ROOT / "community.json"
+) -> dict[str, Any]:
     source = source.resolve()
     index_data = json.loads((source / "index.json").read_text(encoding="utf-8"))
     pages = index_data["pages"]
@@ -645,6 +689,7 @@ def build_all(source: Path, output: Path, notes: Path) -> dict[str, Any]:
     # 2. Build SQLite FTS5 + Entity index
     if not kept_pages:
         raise ValueError("No usable Wiki articles after filtering")
+    player_aliases = read_community(community, all_chunks) if community else []
     target = output / "strinova_lore.sqlite3"
     with tempfile.TemporaryDirectory(dir=output) as work:
         candidate = Path(work) / target.name
@@ -704,6 +749,10 @@ def build_all(source: Path, output: Path, notes: Path) -> dict[str, Any]:
                         "INSERT INTO entity_aliases(alias, target_title, strong) VALUES (?,?,0)",
                         (alias, t),
                     )
+            conn.executemany(
+                "INSERT INTO entity_aliases(alias, target_title, strong) VALUES (?,?,?)",
+                player_aliases,
+            )
             conn.execute("INSERT INTO lore_fts(lore_fts) VALUES('integrity-check')")
             if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 raise ValueError("SQLite integrity check failed")

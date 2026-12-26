@@ -96,6 +96,56 @@ class LoreRankingTests(unittest.TestCase):
         titles, _ = self.db.detect_entities("卡丘里欧泊的信和剪刀手的令是什么关系？")
         self.assertTrue({"信", "令"}.issubset(titles))
 
+    def test_player_terms_and_their_official_targets(self):
+        for text, target in (
+            ("唐猫是谁", "米雪儿·李"), ("糖猫是什么梗", "米雪儿·李"),
+            ("卡丘里的哈基米呢", "米雪儿·李"), ("卡丘里的蝴蝶是谁", "芙拉薇娅"),
+            ("卡拉彼丘的鲨鱼呢", "绯莎"), ("牢明是谁", "明"), ("老玛是哪个角色", "玛德蕾娜·利里"),
+        ):
+            with self.subTest(text=text):
+                self.assertIn(target, self.db.detect_entities(text)[0])
+                for hits in self.both_paths(text):
+                    self.assertTrue(hits[0].startswith("【玩家用语 |"))
+                    self.assertIn(target, hits[0])
+        for hits in self.both_paths("唐猫和糖猫有什么关系？"):
+            self.assertIn("唐猫", hits[0])
+            self.assertIn("糖猫", hits[0])
+        for hits in self.both_paths("卡丘社区里有哪些黑话？"):
+            for term in ("唐猫", "哈基米", "蝴蝶", "老玛", "三觉", "炸鱼", "掉大分", "萌萌人"):
+                self.assertIn(term, "\n".join(hits))
+        for quote in ("只会划手手喵", "你压力我也没用喵", "凑齐人数开游戏喵", "你喷我也没用喵"):
+            for hits in self.both_paths(quote):
+                self.assertTrue(any("其它 | 喵言喵语" in hit and quote in hit for hit in hits))
+
+    def test_player_aliases_in_skills_stories_and_quotes(self):
+        for question in ("唐猫三觉", "米雪儿的三觉是什么", "猫猫三觉有啥用"):
+            for hits in self.both_paths(question):
+                self.assertIn("觉醒3·猫咪羁绊", hits[0])
+        for hits in self.both_paths("唐猫的大招是什么"):
+            self.assertIn("终极技能·火力大喵", hits[0])
+        for hits in self.both_paths("那哈基米呢？", "卡丘里有人叫老玛"):
+            self.assertIn("米雪儿·李", "\n".join(hits))
+        self.assertIn("米雪儿·李", self.db.detect_entities("那哈基米呢？", previous="唐猫是谁")[0])
+        titles, _ = self.db.detect_entities("那三觉呢？", previous="唐猫是谁")
+        self.assertIn("觉醒3·猫咪羁绊", self.db.retrieve_for_entities(titles, "那三觉呢？")[0])
+        multi, _ = self.db.detect_entities("那三觉呢？", previous="唐猫和牢明谁强")
+        self.assertNotIn("米雪儿·李", multi)
+        self.assertNotIn("明", multi)
+        self.assertFalse(self.db.detect_entities("那哈基米呢？", previous="Gemini 额度用完了")[1])
+        self.assertFalse(self.db.detect_entities("那哈基米额度呢？", previous="唐猫是谁")[1])
+
+    def test_player_words_in_daily_conversation(self):
+        for text in ("哈基米二月份才过期", "哈基米额度用完了", "星绘，我家猫猫一觉醒来跑出去玩了", "今天吃炸鱼",
+                     "看见一只蝴蝶", "鲨鱼吃什么", "睡一觉", "群里有什么黑话", "香水的牌子", "星绘，图里是啥角色"):
+            self.assertEqual(self.db.detect_entities(text), ([], False), text)
+            self.assertEqual(self.db.player_hint(text), "", text)
+        self.assertNotIn("芙拉薇娅", self.db.detect_entities("卡丘里谁戴蝴蝶结")[0])
+        self.assertNotIn("米雪儿·李", self.db.detect_entities("哈基米没额度了，去打卡丘")[0])
+        hint = self.db.player_hint("唐猫又在滋人了")
+        self.assertIn("米雪儿·李", hint)
+        self.assertIn("喵喵卫士", hint)
+        self.assertNotIn("鲨鱼", hint)
+
     def test_rank_before_limiting_and_deduplicate(self):
         # An anonymous in-memory fixture: the only joint match occurs after 300 hits.
         with closing(sqlite3.connect(":memory:")) as conn:

@@ -143,6 +143,8 @@
     var cues = data.cues, limits = data.limits, NOTES = data.notes, SHARE = cues.share;
     var SELF = setOf(cues.self_names);
     var characters = setOf(data.characters), skills = data.skills;
+    var playerPages = setOf(cues.player_pages), noise = new RegExp(cues.alias_noise, "g");
+    var shortAwakening = new RegExp(cues.awakening_short);
     var seasons = data.seasons, episodes = dict(), storyKinds = setOf(cues.story_categories);
     var chunks = data.chunks.map(function (r) {
       return {
@@ -178,26 +180,33 @@
     // 这句话提到了哪些条目。tool：她自己去翻的时候，默认这句话就是在问游戏
     function titlesOf(text, tool) {
       if (!text) return [];
-      var remaining = lower(text), game = !!tool || any(cues.game, remaining), season = number(SEASON, remaining);
-      var selfCue = game || (season !== null && has(text, "季")) || any(cues.self_lore, remaining);
+      var remaining = lower(text), clean = remaining.replace(noise, " ");
+      var game = !!tool || any(cues.game, clean), season = number(SEASON, remaining);
+      var shortAwake = shortAwakening.test(clean);
+      var selfCue = game || shortAwake || (season !== null && has(text, "季")) || any(cues.self_lore, clean);
       var matched = [], titles;
       longFirst.forEach(function (e) {
         if (!has(remaining, e.key) || (SELF[e.alias] && !selfCue)) return;
         if (e.ascii && !standsAlone(remaining, e.key)) return;
         remaining = swap(remaining, e.key, " ");
         matched = matched.concat(e.targets);
-        if (!SELF[e.alias]) game = true;
+        if (!SELF[e.alias] || e.alias === "星绘") game = true;
       });
-      if (game) {
-        remaining = remaining.replace(/说明|明天|明白|相信|信息|微信|命令|指令|下令|潮汐/g, " ");
-        weak.forEach(function (e) { if (has(remaining, e.alias)) matched = matched.concat(e.targets); });
+      if (game || shortAwake || any(cues.role_questions, clean)) {
+        remaining = remaining.replace(noise, " ");
+        weak.forEach(function (e) {
+          if (has(remaining, e.alias) && (game || e.targets.some(function (t) { return characters[t]; }))) {
+            matched = matched.concat(e.targets);
+          }
+        });
       }
       if (!matched.length && season !== null && own(seasons, season) && (game || has(text, "赛季剧情") || EPISODE.next(text, 0))) matched.push(seasons[season]);
       titles = unique(matched);
       if (titles.length > 6) {
         // 相关的笔记多了，别把另一个被点到名字的角色挤出去
         titles = stable(titles, function (a, b) {
-          return ((characters[a] ? 0 : 1) - (characters[b] ? 0 : 1)) || ((has(text, a) ? 0 : 1) - (has(text, b) ? 0 : 1));
+          return ((characters[a] || playerPages[a] ? 0 : 1) - (characters[b] || playerPages[b] ? 0 : 1))
+            || ((has(text, a) ? 0 : 1) - (has(text, b) ? 0 : 1));
         });
       }
       return titles.slice(0, 6);
@@ -265,11 +274,15 @@
       var named = skills.filter(function (name) { return has(query, name); });
       var inpatient = any(cues.inpatient, query);
       var actors = unique(titles.filter(function (t) { return characters[t]; }).map(function (t) { return t.split("·")[0]; }));
-      var topics = unique(titles.filter(function (t) { return !characters[t] && has(query, t); }));
+      var player = titles.some(function (t) { return playerPages[t]; });
+      var topics = unique(titles.filter(function (t) { return !characters[t] && !playerPages[t] && has(query, t); }));
       var explicit = season !== null || episode !== null;
       var crowd = unique(actors.filter(function (a) { return !SELF[a]; }).concat(topics));
-      var event = inpatient || (topics.length > 0 && crowd.length > 1) || any(cues.story, query);
-      var skill = any(cues.skill, query) || (named.length > 0 && !event);
+      var storyQuery = player && actors.length <= 1 ? swap(query, "关系", "") : query;
+      var event = inpatient || (topics.length > 0 && crowd.length > 1) || any(cues.story, storyQuery);
+      var skillQuery = query.replace(noise, " ");
+      var shortAwake = actors.length > 0 && shortAwakening.test(skillQuery);
+      var skill = shortAwake || any(cues.skill, skillQuery) || (named.length > 0 && !event);
       var narrow = skill && actors.length > 0;        // 点了角色名问技能：只看这个角色的页面
       var scored, terms, order, likes, kinds, headings, awakening;
       if ((event || explicit) && !narrow) {
@@ -277,27 +290,38 @@
         // 点名要某一集的人要的是整集，不只是最好的那一段
         if (scored.length || explicit) return diverse(scored, limit, maxChars, exclude, explicit ? 0 : SHARE);
       }
+      if (player) titles = titles.filter(function (t) { return playerPages[t] || characters[t] || topics.indexOf(t) >= 0; });
       terms = searchTerms(query, skill ? actors : null);
       if (!(titles.length || terms.length)) return [];
       order = dict();
       titles.forEach(function (t, i) { order[t] = i; });
       // 回答前预先带的只看认出来的条目。她自己去翻的时候，正文里随便哪儿出现了这些词都算
-      likes = tool && terms.length && !narrow ? terms.map(liker) : [];
+      likes = tool && terms.length && !player && !narrow ? terms.map(liker) : [];
       kinds = cues.skill_kinds.filter(function (kind) { return any(kind[1], query); }).map(function (kind) { return kind[0]; });
       headings = kinds.map(function (kind) { return "**" + kind + "·"; }).concat(named.map(function (name) { return "·" + name + "**"; }));
-      awakening = has(query, "觉醒");
+      awakening = shortAwake || has(skillQuery, "觉醒");
       scored = [];
       chunks.forEach(function (c) {
         var hit = c.title in order, score, term, i;
         for (i = 0; !hit && i < likes.length; i++) hit = likes[i](c.t) || likes[i](c.s) || likes[i](c.c);
         if (!hit) return;
         score = 10 - c.priority * 3 - (c.title in order ? order[c.title] : 16) * 0.5;
-        if (c.section === "核心认知" || c.section === "概览" || c.section === "角色") score += 2.5;
+        if (c.category === cues.player_category) {
+          if (!player) return;
+          score += narrow ? 6 : 13;
+        } else if (c.title === "梗百科" && player && c.section === "编辑编写") {
+          score += 9;
+        } else if (c.title === "喵言喵语" && player) {
+          if (c.section === "概览" || c.section === "注释") return;
+          score += 6;
+          if (c.section === "说明" || terms.some(function (t) { return t.length >= 3 && has(bodyOf(c.content), t); })) score += 5;
+          if (c.section === "对局中") score += 2;
+        } else if (c.section === "核心认知" || c.section === "概览" || c.section === "角色") score += 2.5;
         if (c.section === "角色技能") {
           score += 9 * (skill ? 1 : 0) + 3 * count(headings, c.content);
           // 概览那一段几行字就把每个技能都点到了
           if (skill && !(headings.length || awakening) && !has(c.content, "**")) score += 3;
-        } else if (awakening && has(c.content, "觉醒1·")) score += 11;
+        } else if (awakening && has(c.content, "觉醒1·")) score += shortAwake ? 16 : 11;
         for (i = 0; i < terms.length; i++) {
           term = terms[i];
           if (has(c.lowSection, term)) score += 4;

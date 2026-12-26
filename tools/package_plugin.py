@@ -41,6 +41,8 @@ FILES = (
     "xiaohui/pictures.py",
     "xiaohui/planner.py",
     "xiaohui/prompt.py",
+    "xiaohui/qq_reply.py",
+    "xiaohui/questions.py",
     "xiaohui/retrieval.py",
     "xiaohui/review.py",
     "xiaohui/review_hooks.py",

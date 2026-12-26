@@ -174,6 +174,10 @@ class Journal:
         except (TypeError, ValueError, AttributeError, KeyError, RuntimeError) as exc:
             self._warn(exc)
 
+    @staticmethod
+    def record_id(event):
+        return (event.get_extra(_KEY, None) or {}).get("id")
+
     async def write(self, event, **updates):
         if not self.enabled:
             return
@@ -261,6 +265,9 @@ class Journal:
         except Exception:  # noqa: BLE001 - host versions raise different provider lookup errors
             provider = ""
         info = row["decision"]
+        batch = event.get_extra("_xh_question_batch", None)
+        if batch and batch.accepted.is_set():
+            info["同题提问"] = len(batch.questions)
         info["模型依据"] = "会话配置，可能回退"
         info["预注入片段数"] = len(event.get_extra("_xh_lore_seen", ()) or ())
         result = event.get_extra("_xh_search_reason", "")
@@ -284,7 +291,7 @@ class Journal:
                 req.system_prompt,
                 mode,
                 directive.split("<xinghui_inner_memory>")[0].split(
-                    "<strinova_canon_reference>"
+                    "<strinova_reference>"
                 )[0],
                 search,
             ),
@@ -334,6 +341,9 @@ class Journal:
         if not row or row.get("reply"):
             return
         ready = event.get_extra(_READY, None)
+        layout = event.get_extra("_xh_qq_layout", "")
+        if layout:
+            row["decision"]["回复方式"] = layout
         if ready is not None:
             mark(event, "posted" if kind == "chime" else "send", elapsed(ready))
         row.update(

@@ -35,6 +35,9 @@ class Event:
     def get_group_id(self):
         return "room"
 
+    def get_platform_name(self):
+        return "demo"
+
     def get_sender_id(self):
         return self.sender
 
@@ -124,7 +127,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         module("astrbot")
         module("astrbot.api", logger=Mock(), AstrBotConfig=dict)
         self.comp = module("astrbot.api.message_components")
-        for k in ("Plain", "At", "AtAll", "Face", "Json", "Nodes", "Image", "Reply"):
+        for k in ("Plain", "At", "AtAll", "Face", "Json", "Node", "Nodes", "Image", "Reply"):
             setattr(self.comp, k, type(k, (NS,), {}))
         module("astrbot.api.provider", LLMResponse=NS, ProviderRequest=NS)
         module(
@@ -201,6 +204,193 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         e.result = NS(chain=[self.comp.Plain(text=answer)], is_llm_result=lambda: True)
         await self.app.remember_speech(e)
         return req
+
+    def qq(self, text, *parts, **kwargs):
+        event = self.ev(text, self.comp.At(qq="bot"), *parts, direct=True, **kwargs)
+        event.get_platform_name = lambda: "aiocqhttp"
+        event.send = AsyncMock()
+        return event
+
+    async def test_qq_two_people_questioning_one_reply_get_one_answer(self):
+        await self.app.terminate()
+        self.cfg.update(enable_review=True, review_groups=["room"], reviewers=["owner"],
+                        question_wait_seconds=1)
+        self.app = type(self.app)(self.ctx, self.cfg)
+        self.addAsyncCleanup(self.app.terminate)
+        quote = self.comp.Reply(
+            id="reply", sender_id="bot", message_str="我把图纸和厂房说到一起了。",
+            chain=[self.comp.Reply(id="before"), self.comp.Plain(text="我把图纸和厂房说到一起了。")],
+        )
+        first = self.qq("台积电是美国厂房吗？", quote, sender="one", mid="a")
+        first.role = "admin"
+        second = self.qq("细说图纸在哪个美国厂房", quote, sender="two", mid="b")
+        other = self.qq("晚饭吃什么", sender="three", mid="c")
+        self.app.mode_overrides[first.unified_msg_origin] = "assistant"
+        for event in (first, second, other):
+            await self.receive(event)
+
+        async def start(e):
+            self.assertEqual([s async for s in self.app.maybe_join(e)], [])
+            if e.block:
+                return None
+            req = e.request_llm(prompt=e.message_str, conversation=NS(cid="dialogue"))
+            await self.app.on_llm_request(e, req)
+            return req
+
+        one, two, three = await asyncio.gather(start(first), start(second), start(other))
+        self.assertIsNone(one)
+        self.assertIn("群友1（one）：" + first.message_str, str(two.extra_user_content_parts))
+        self.assertIn("群友2（two）：" + second.message_str, str(two.extra_user_content_parts))
+        self.assertIn("共同的点只讲一遍", guidance(two))
+        self.assertNotIn("同题提问", str(three.extra_user_content_parts))
+        self.assertFalse(self.app.questions.pending)
+
+        answer = "我把两件事混在一起了。\n" + "厂房的位置和图纸的设计地点是两个问题。" * 11
+        second.result = NS(chain=[self.comp.Plain(text=answer)], is_llm_result=lambda: True)
+        await self.app.on_decorating_result(second)
+        self.assertEqual(len(second.result.chain), 1)
+        node = second.result.chain[0]
+        self.assertIsInstance(node, self.comp.Node)
+        self.assertEqual((node.uin, node.name, node.content[0].text), ("bot", "小绘精灵", answer))
+        await self.app.remember_speech(second)
+        self.assertEqual(self.app.metrics.group(first.unified_msg_origin).counts["direct"], 1)
+        window, = self.app.social.windows[first.unified_msg_origin]
+        for event in (first, second):
+            self.assertTrue(window.includes(event.sender))
+            self.assertIn("当前群友问：" + event.message_str, window.context(event.sender))
+            follow = self.ev("细说", sender=event.sender, mid="next" + event.sender)
+            await self.receive(follow)
+            self.assertIs(follow.get_extra("_xh_previous"), window)
+        self.assertFalse(window.includes("three"))
+        self.assertEqual(window.reply, answer[:320])
+        store = self.app.journal.store
+        room = store.handle("owner", {"action": "groups"})["groups"][0]["id"]
+        def review(action, **kw):
+            return store.handle("owner", dict(action=action, group=room, **kw))
+        rows = {r["text"]: r for r in review("list")["items"]}
+        parent, child = rows[second.message_str], rows[first.message_str]
+        self.assertEqual(child["stage"], "已合并")
+        self.assertFalse(child["reply"])
+        self.assertEqual(review("detail", id=child["id"])["item"]["merged"]["reply"], answer)
+        decision = review("detail", id=parent["id"])["item"]["decision"]
+        self.assertEqual((decision["同题提问"], decision["回复方式"]), (2, "合并转发"))
+        review("delete", id=parent["id"], revision=parent["revision"])
+        self.assertNotIn("merged", review("detail", id=child["id"])["item"])
+
+    async def test_question_windows_match_topic_without_absorbing_commands_or_other_rooms(self):
+        questions = importlib.import_module(f"{PLUGIN_ID}.xiaohui.questions")
+        read = questions.Question.read
+        ask = self.qq("FP8 推理会不会更慢？")
+        similar = self.qq("FP8 速度如何？", sender="two")
+        self.assertTrue(read(ask).related(read(similar)))
+        self.assertFalse(read(ask).related(read(self.qq("怎么弄 nginx 代理？"))))
+        self.assertFalse(read(self.qq("你怎么看苹果")).related(read(self.qq("你怎么看三星"))))
+        def quoting(mid, text):
+            return read(self.qq(text, self.comp.Reply(id=mid, sender_id="bot")))
+        self.assertFalse(quoting(1, "推理速度").related(quoting(2, "推理速度")))
+        self.assertFalse(quoting(1, "FP8 模型").related(quoting(1, "去吃晚饭？")))
+        for e in (self.qq("/reset"), self.qq("那我呢"), self.qq("看看", self.comp.Image()),
+                  self.qq("问你", self.comp.At(qq="other")),
+                  self.qq("问你", self.comp.Reply(id="x", sender_id="one"))):
+            self.assertIsNone(read(e))
+        similar.unified_msg_origin = "demo:GroupMessage:elsewhere"
+        pool = self.app.questions
+        await asyncio.gather(pool.collect(ask, 0.01), pool.collect(similar, 0.01))
+        self.assertIsNone(ask.get_extra("_xh_question_batch"))
+        self.assertFalse(similar.block)
+        self.app.cfg["question_wait_seconds"] = 0
+        await self.receive(ask)
+        self.assertFalse([r async for r in self.app.maybe_join(ask)])
+        self.assertFalse(pool.pending)
+
+    async def test_qq_missed_request_and_shutdown_release_the_other_questions(self):
+        pool = self.app.questions
+        questions = importlib.import_module(f"{PLUGIN_ID}.xiaohui.questions")
+        one, two = self.qq("这个 FP8 怎么跑？"), self.qq("FP8 慢吗？", sender="two")
+        with patch.object(questions, "_ACCEPT_TIMEOUT", 0.02):
+            await asyncio.gather(pool.collect(one, 0.01), pool.collect(two, 0.01))
+        self.assertFalse(two.block)
+        late = one.request_llm(prompt=one.message_str)
+        self.assertFalse(one.get_extra("_xh_question_batch").accept(late, None))
+        self.assertFalse(late.extra_user_content_parts)
+        waiting = asyncio.create_task(pool.collect(two, 3))
+        await asyncio.sleep(0)
+        self.assertTrue(pool.pending)
+        pool.close()
+        await asyncio.wait_for(waiting, 1)
+        self.assertFalse(pool.pending)
+        self.assertFalse(two.block)
+
+    async def test_qq_bubbles_only_send_tail_after_first_and_remember_once(self):
+        first = "这几天一直在等那场流星雨，连观星的毯子都从柜子里翻出来了。"
+        second = "前辈要是也睡不着，就来屋顶陪我看一会吧，我把视野最好的那个位置留给你。"
+        for failed in (False, True):
+            e = self.qq("晚上去做什么？", mid=str(failed))
+            await self.receive(e)
+            e.set_extra("_xh_dialog_cid", "dialogue")
+            e.set_extra("_xiaohui_turn_mode", "casual")
+            e.result = NS(chain=[self.comp.Plain(text=first + second)], is_llm_result=lambda: True)
+            await self.app.on_decorating_result(e)
+            self.assertEqual(e.result.chain[0].text, first)
+            e.send.assert_not_awaited()
+            e.result.chain.insert(0, self.comp.Reply(id=e.message_obj.message_id))
+            if failed:
+                e.send.side_effect = OSError("adapter failed")
+            with patch("asyncio.sleep", new_callable=AsyncMock):
+                await self.app.remember_speech(e)
+                await self.app.remember_speech(e)
+            e.send.assert_awaited_once_with(second)
+            window = self.app.social.windows[e.unified_msg_origin][-1]
+            self.assertEqual(window.reply, first if failed else first + "\n" + second)
+
+    async def test_qq_readable_markdown_and_native_segmentation(self):
+        e = self.qq("看一下")
+        e.set_extra("_xiaohui_turn_mode", "assistant")
+        def result(text):
+            return NS(chain=[self.comp.Plain(text=text)], is_llm_result=lambda: True)
+        e.result = result("**上游**用到 `EDA`，见[资料](https://example.org)。")
+        await self.app.on_decorating_result(e)
+        self.assertEqual(e.result.chain[0].text, "上游用到 EDA，见资料（https://example.org）。")
+        for block in ("## 例子\n```python\n    a = 2 ** 3\n```", "|名称|价格|\n|---|---|\n|甲|20|"):
+            e = self.qq("看一下")
+            e.set_extra("_xiaohui_turn_mode", "assistant")
+            e.result = result(block)
+            await self.app.on_decorating_result(e)
+            body = e.result.chain[0].content[0].text
+            self.assertIn("    a = 2 ** 3" if "python" in block else "甲　20", body)
+            self.assertNotIn("```", body)
+            self.assertNotIn("---", body)
+        self.botcfg["platform_settings"] = {"segmented_reply": {"enable": True}}
+        e = self.qq("今晚呢？")
+        e.set_extra("_xiaohui_turn_mode", "casual")
+        e.result = result("今晚要是有空的话，就一起去看流星吧。" * 5)
+        await self.app.on_decorating_result(e)
+        self.assertFalse(e.get_extra("_xh_qq_tail"))
+        self.assertEqual(len(e.result.chain[0].text), 5 * len("今晚要是有空的话，就一起去看流星吧。"))
+
+    async def test_qq_layout_respects_boundaries_and_never_rewrites_media(self):
+        text = "天气预报说今晚可以去看星星。" * 6
+        layout = importlib.import_module(f"{PLUGIN_ID}.xiaohui.qq_reply")
+        self.assertIsNone(layout.two_parts("“" + text + "”"))
+        self.assertIsNone(layout.two_parts("明天见。"))
+        self.assertIsNone(layout.two_parts("安" * 90))
+        for mode, size, forward in (("assistant", 179, False), ("assistant", 180, True),
+                                    ("lore", 180, True), ("casual", 299, False), ("casual", 300, True)):
+            e = self.qq("还有呢？")
+            e.set_extra("_xiaohui_turn_mode", mode)
+            e.result = NS(chain=[self.comp.Plain(text="字" * size)], is_llm_result=lambda: True)
+            await self.app.on_decorating_result(e)
+            self.assertEqual(isinstance(e.result.chain[0], self.comp.Node), forward)
+        e = self.qq("看图")
+        e.set_extra("_xiaohui_turn_mode", "assistant")
+        chain = [self.comp.Plain(text=text * 4), self.comp.Image(file="x")]
+        e.result = NS(chain=chain, is_llm_result=lambda: True)
+        await self.app.on_decorating_result(e)
+        self.assertIs(e.result.chain, chain)
+        self.app.cfg["qq_reply_layout"] = False
+        e.result.chain = chain[:1]
+        await self.app.on_decorating_result(e)
+        self.assertIsInstance(e.result.chain[0], self.comp.Plain)
 
     async def test_quoted_image_search_followup_and_retry(self):
         source = self.ev(
@@ -963,6 +1153,38 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         _, req = await self.ask("图里那个角色是谁", sender="two")
         self.assertEqual(req.system_prompt, system)
         self.assertIn("没有明确关联的图片", guidance(req))
+
+    async def test_bundled_player_terms_are_local_and_independent_of_group_learning(self):
+        self.app.cfg.update(enable_group_memory=False, learn_glossary=False)
+        event, req = await self.ask("唐猫是谁？")
+        self.assertEqual(event.get_extra("_xiaohui_turn_mode"), "lore")
+        self.assertEqual(event.get_extra("_xh_evidence"), "local")
+        self.assertIn("米雪儿·李", guidance(req))
+        self.assertIn("社区说法", guidance(req))
+        self.assertNotIn("【玩家用语", await self.app.search_strinova_wiki(event, "唐猫"))
+        self.assertIn("喵喵卫士", self.app.social.glossary("room", "唐猫又在滋人了"))
+        self.assertEqual(self.app.social.glossary("room", "哈基米额度没了"), "")
+        self.app.cfg["enable_lore_pre_inject"] = False
+        self.assertEqual(self.app.social.glossary("room", "唐猫又在滋人了"), "")
+        other, req = await self.ask("唐猫是谁？")
+        self.assertNotIn("【玩家用语", guidance(req))
+        self.assertIn("【玩家用语", await self.app.search_strinova_wiki(other, "糖猫"))
+
+    async def test_immediate_player_question_continues_through_group_cooldown(self):
+        self.app.social.planner.mode = "local"
+        await self.direct(self.ev("唐猫是谁？", direct=True), "玩家在说米雪儿呀。")
+        follow = self.ev("那哈基米呢？", mid="next")
+        await self.receive(follow)
+        self.assertEqual(follow.get_extra("_xh_decision").action, "followup")
+        (req,) = [r async for r in self.app.maybe_join(follow)]
+        await self.app.on_llm_request(follow, req)
+        self.assertIn("米雪儿·李", guidance(req))
+        self.assertEqual(follow.get_extra("_xh_evidence"), "local")
+        self.ctx.llm_generate.assert_not_called()
+        await self.direct(self.ev("糖猫呢？", direct=True, mid="again"), "也是米雪儿。")
+        tech = self.ev("那哈基米额度呢？", mid="tech")
+        await self.receive(tech)
+        self.assertIsNone(tech.get_extra("_xh_previous"))
 
     async def test_lookup_tool_adds_only_new_passages_and_stops(self):
         e, req = await self.ask("星绘主动技能觉醒三怎么点")

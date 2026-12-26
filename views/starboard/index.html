@@ -3897,6 +3897,13 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
     }
 
     if (d.kind !== "silent") {                        // 有人叫她，或者还在刚才那段对话里
+      if (d.stage === "已合并") {
+        step("direct", "done", "同题合答", "和同一话题的提问一起回", d.merged ? [
+          fact("一起问的", d.merged.nickname + "　" + d.merged.text, true), fact("回答进度", d.merged.stage)
+        ] : []);
+        return steps;
+      }
+      if (dec["同题提问"]) link.push(fact("同题合答", dec["同题提问"] + " 条提问"));
       var head = action === "summon" ? "greetings" : d.kind === "followup" ? "followups" : "direct";
       step(head, "done", action === "hush_reply" ? "要求安静" : head === "greetings" ? "喊了她一声" : head === "followups" && dec["接话关系"] || MODE[d.mode] || "",
         head === "direct" ? "有人叫她" : head === "followups" ? thread ? thread.brief : "还在刚才那段对话里，不用再叫名字" : "没带 @ 喊了她一声",
@@ -4661,6 +4668,13 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
   }
   function reviewAnswer(d, live, steps) {              // 她那一句，或者没发出去的草稿
     var label = "小绘", body = d.reply, dec = d.decision || {}, trace = d.trace || {}, how = WROTE[dec["起草状态"]], from = FROM[dec["模型依据"]], used = [];
+    if (d.stage === "已合并") {
+      return el("div.sb-msg.is-hers", null, [
+        el("b.sb-msg-who", { text: "小绘 · 同题合答" }),
+        el("p", null, say(d.merged ? d.merged.reply || "合答进度 · " + d.merged.stage : "合答记录已不可用。")),
+        d.merged ? footnote("一起问的", [who(d.merged.nickname), say(d.merged.text)]) : null
+      ]);
+    }
     if (!body && showDraft(d)) {
       if (d.draft) {
         label += " · " + (how && how[1] || "没有发出的草稿");

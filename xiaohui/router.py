@@ -144,7 +144,7 @@ def build_mode_directive(
             joined = "\n\n".join(lore_snippets)
             lore_block = (
                 "\n<xinghui_inner_memory>\n"
-                "这是关于你和同伴的记忆片段，挑贴题的细节用自己的话讲，分清亲历和听闻。\n"
+                "挑贴题的细节用自己的话讲，分清亲历、听闻和玩家的玩笑。\n"
                 f"{joined}\n"
                 "</xinghui_inner_memory>\n"
             )
@@ -172,7 +172,7 @@ def build_mode_directive(
 
 def sanitize_casual_reply(text: str) -> str:
     """Strip residual stage-direction parenthetical spam and fixed template emojis in casual mode."""
-    if not text:
+    if not text or re.search(r"(?m)^\s*(?:```|~~~)", text):
         return text
     cleaned = STAGE_DIRECTION_BLOCK_RE.sub("", text)
     cleaned = INLINE_STAGE_DIRECTION_RE.sub("", cleaned)

@@ -11,7 +11,7 @@ from dataclasses import replace
 import astrbot.api.message_components as Comp
 from astrbot.api import logger
 
-from .attention import contains, is_echo, question, semantic_text
+from .attention import is_echo, question, semantic_text
 from .capabilities import shared_content
 from .chime import PendingChime
 from .compat import session_allows
@@ -21,8 +21,8 @@ from .planner import ANGLES, Planner, bounded_rate, conversation_hint
 from .router import sanitize_casual_reply
 from .share import PictureShare, overlaps
 from .social import (
-    SENSITIVE,
     LAUGH,
+    SENSITIVE,
     WRAP,
     Decision,
     Room,
@@ -48,11 +48,12 @@ def _judged(event, verdict, note=""):
 
 
 class Participation:
-    def __init__(self, context, cfg, metrics=None, glossary=None, memory=None):
+    def __init__(self, context, cfg, metrics=None, glossary=None, memory=None, *, player_followup=None):
         self.context = context
         self.cfg = cfg
         self.metrics = metrics or Observatory()
         self.glossary = glossary
+        self.player_followup = player_followup
         self.memory = memory if cfg.get("enable_group_memory", True) else None
         self.planner = Planner(context, cfg, self.metrics)
         self.rooms: dict[str, Room] = {}
@@ -254,6 +255,7 @@ class Participation:
             prev, intent = select_window(
                 windows, sender, text, now, self.window_seconds,
                 review=self.planner.mode != "local", turn=room.generation,
+                player_followup=self.player_followup if self.cfg.get("enable_lore_pre_inject", True) else None,
             )
         continuing = intent in ("continue", "quiet", "review")
         if direct or continuing:
@@ -458,6 +460,11 @@ class Participation:
             return
         sender = str(event.get_sender_id())
         members = prior.members | {prior.sender} if prior else frozenset()
+        batch = event.get_extra("_xh_question_batch", None)
+        joined = ()
+        if batch and batch.accepted.is_set():
+            joined = tuple((q.sender, q.text[:160]) for q in batch.questions)
+            members = members.union(who for who, _ in joined)
         windows.append(ReplyWindow(
             str(event.get_sender_id()),
             cid,
@@ -468,6 +475,7 @@ class Participation:
             chime=text[:240] if chime or d.action == "summon" else "",
             reply=text[:320],
             question_text=(event.message_str or "")[:160],
+            questions=joined,
             members=members | {sender},
             turn=self.rooms[umo].generation,
             review_id=review_id,

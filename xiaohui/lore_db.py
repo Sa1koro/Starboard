@@ -10,6 +10,16 @@ from contextlib import contextmanager
 from pathlib import Path
 
 SELF_NAMES = {"星绘", "星理恵", "Celestia", "小绘", "小绘精灵"}
+PLAYER_CATEGORY = "玩家用语"
+PLAYER_PAGES = {"喵言喵语", "梗百科"}
+ALIAS_NOISE = re.compile(
+    r"说明|明天|明白|相信|信息|微信|命令|指令|下令|潮汐|蝴蝶结|蝴蝶效应|蝴蝶刀|睡一觉|一觉醒来"
+    r"|哈基米(?=.{0,6}(?:额度|过期|续费|订阅|模型|api))"
+)
+AWAKENING_SHORT = re.compile(r"[一二三]觉(?!醒)")
+PLAYER_FOLLOWUP = re.compile(
+    r"(?:那么|那|还有|所以)?(.{2,8}?)(?:呢|是谁|指谁|是啥|是什么|什么意思|啥意思|是哪个角色)[啊呀吗？?~～]*"
+)
 
 SKILL_CUES = ("技能", "大招", "主动", "被动", "战术", "觉醒", "护甲", "传甲", "传送")
 SKILL_KINDS = {
@@ -24,6 +34,7 @@ SELF_LORE_CUES = (
     "崩溃症", "逆弦化", "意识修补", "轮回", "锚定", "引航者",
     "心夏", "奥黛丽", "白墨", "香奈美", "芙拉薇娅", "米雪儿",
     "生日", "年龄", "几岁", "身高", "体重", "声优", "配音", "住哪", "88区",
+    "外号", "绰号", "别称",
     "剧情", "故事", "誓约", "羁绊", "设定", "你是谁", "自我介绍",
 )
 
@@ -32,6 +43,7 @@ GAME_CONTEXT_CUES = (
     "星庇所", "巴布洛", "崩溃症", "引航者", "爆破", "推车", "极限推进",
     "晶源", "大招", "技能", "觉醒", "专武", "副武器", "弦能", "护甲", "阵营",
 )
+ROLE_QUESTIONS = ("哪个角色", "什么角色", "啥角色")
 
 STORY_CATEGORIES = (
     "赛季剧情", "角色剧情", "活动剧情", "剧情故事", "档案馆", "卡丘通讯", "誓约", "世界观设定",
@@ -117,6 +129,9 @@ class StrinovaLoreDB:
         self.strong_aliases: dict[str, list[str]] = {}
         self.contextual_aliases: dict[str, list[str]] = {}
         self._characters: set[str] = set()
+        self._player_notes: dict[str, str] = {}
+        self._player_terms: set[str] = set()
+        self._player_pages = PLAYER_PAGES.copy()
         self._passages: list[sqlite3.Row] = []
         self._seasons: dict[int, str] = {}
         self._episodes: dict[int, set[int]] = {}
@@ -144,6 +159,13 @@ class StrinovaLoreDB:
             for r in conn.execute("SELECT alias, target_title, strong FROM entity_aliases"):
                 bucket = self.strong_aliases if r["strong"] else self.contextual_aliases
                 bucket.setdefault(r["alias"], []).append(r["target_title"])
+            for r in conn.execute("SELECT title, content FROM lore_chunks WHERE category=?", (PLAYER_CATEGORY,)):
+                self._player_notes[r["title"]] = r["content"]
+            self._player_pages.update(self._player_notes)
+            for table in (self.strong_aliases, self.contextual_aliases):
+                self._player_terms.update(
+                    word for word, targets in table.items() if any(t in self._player_notes for t in targets)
+                )
             # Also add all distinct character/worldview page titles >= 2 chars as strong aliases
             for r in conn.execute(
                 "SELECT DISTINCT title, category FROM lore_chunks WHERE category IN ('超弦体', '地图', '主武器', '星绘诊疗笔记(主观记忆)')"
@@ -180,23 +202,64 @@ class StrinovaLoreDB:
                 if headings:
                     current[title] = headings[-1]
 
-    def detect_entities(self, text: str, quoted_text: str = "") -> tuple[list[str], bool]:
+    def detect_entities(
+        self, text: str, quoted_text: str = "", *, previous: str = ""
+    ) -> tuple[list[str], bool]:
         """Detect referenced Strinova canonical titles and whether Lore Mode should activate.
 
         Returns:
             (matched_titles, should_enter_lore_mode)
         """
         titles = self._titles(f"{text}\n{quoted_text}".strip())
+        if not titles and previous:
+            titles = self.player_followup(text, previous)
         return titles, bool(titles)
+
+    def player_followup(self, text: str, previous: str) -> list[str]:
+        """Resolve a short second question against just the selected exchange."""
+        follow = PLAYER_FOLLOWUP.fullmatch(text.strip())
+        if not follow:
+            return []
+        word = follow[1]
+        targets = self.contextual_aliases.get(word) or self.strong_aliases.get(word, [])
+        if not self._player_pages.intersection(targets):
+            return []
+        prior = self._titles(previous)
+        if not prior:
+            return []
+        # "那三觉呢" can inherit a single character. "那鲨鱼呢" introduces its own.
+        actors = self._characters.intersection(prior)
+        if AWAKENING_SHORT.fullmatch(word) and len(actors) == 1:
+            return [*targets, *actors]
+        return list(targets)
+
+    def player_hint(self, text: str) -> str:
+        """Give a passing group comment only the lines explaining words in this conversation."""
+        titles = self._titles(text)
+        notes = [self._player_notes[t] for t in titles if t in self._player_notes]
+        if not notes:
+            return ""
+        clean = ALIAS_NOISE.sub(" ", text.lower())
+        words = [word for word in self._player_terms if word in clean]
+        lines = [
+            line for note in notes for line in note.splitlines()[1:]
+            if any(word in line for word in words)
+        ]
+        if not lines:
+            return ""
+        return "【卡丘玩家用语，按语境理解，保持星绘口吻】\n" + "\n".join(lines[:2])
 
     def _titles(self, text: str, *, tool: bool = False) -> list[str]:
         if not text or not self.db_path.exists():
             return []
         remaining = text.lower()
-        game = tool or any(cue in remaining for cue in GAME_CONTEXT_CUES)
+        # The middle of 一觉醒来 is also the name of the game's awakening mechanic.
+        cues = ALIAS_NOISE.sub(" ", remaining)
+        game = tool or any(cue in cues for cue in GAME_CONTEXT_CUES)
         season = _number(SEASON_RE, remaining)
-        self_cue = game or (season is not None and "季" in text) or any(
-            cue in remaining for cue in SELF_LORE_CUES
+        short_awake = AWAKENING_SHORT.search(cues)
+        self_cue = game or short_awake or (season is not None and "季" in text) or any(
+            cue in cues for cue in SELF_LORE_CUES
         )
         matched: list[str] = []
         # Consume longer names first: a substring may name a different character.
@@ -208,12 +271,12 @@ class StrinovaLoreDB:
                 continue
             remaining = remaining.replace(key, " ")
             matched.extend(self.strong_aliases[alias])
-            game |= alias not in SELF_NAMES
+            game |= alias not in SELF_NAMES or alias == "星绘"
 
-        if game:
-            remaining = re.sub(r"说明|明天|明白|相信|信息|微信|命令|指令|下令|潮汐", " ", remaining)
+        if game or short_awake or any(cue in cues for cue in ROLE_QUESTIONS):
+            remaining = ALIAS_NOISE.sub(" ", remaining)
             for alias, targets in self.contextual_aliases.items():
-                if alias in remaining:
+                if alias in remaining and (game or self._characters.intersection(targets)):
                     matched.extend(targets)
         if not matched and season in self._seasons and (
             game or "赛季剧情" in text or EPISODE_RE.search(text)
@@ -222,7 +285,9 @@ class StrinovaLoreDB:
         titles = list(dict.fromkeys(matched))
         if len(titles) > 6:
             # Don't let several related notes crowd out another named character.
-            titles.sort(key=lambda t: (t not in self._characters, t not in text))
+            titles.sort(key=lambda t: (
+                t not in self._player_pages and t not in self._characters, t not in text,
+            ))
         return titles[:6]
 
     def retrieve_for_entities(
@@ -261,11 +326,16 @@ class StrinovaLoreDB:
         named = [name for name in self._skill_names if name in query]
         inpatient = any(cue in query for cue in INPATIENT_CUES)
         actors = {t.split("·")[0] for t in titles if t in self._characters}
-        topics = {t for t in titles if t not in self._characters and t in query}
+        player = self._player_pages.intersection(titles)
+        topics = {t for t in titles if t not in self._characters and t not in player and t in query}
         explicit = season is not None or episode is not None
         combined_topics = bool(topics) and len((actors - SELF_NAMES) | topics) > 1
-        event = inpatient or combined_topics or any(cue in query for cue in STORY_CUES)
-        skill = any(cue in query for cue in SKILL_CUES) or (bool(named) and not event)
+        # Two names for one player character ("唐猫和糖猫什么关系") don't imply a story.
+        story_query = query.replace("关系", "") if player and len(actors) <= 1 else query
+        event = inpatient or combined_topics or any(cue in story_query for cue in STORY_CUES)
+        skill_query = ALIAS_NOISE.sub(" ", query)
+        short_awake = bool(actors and AWAKENING_SHORT.search(skill_query))
+        skill = short_awake or any(cue in skill_query for cue in SKILL_CUES) or (bool(named) and not event)
         if (event or explicit) and not (skill and actors):
             scored = self._story_scores(query, actors | topics, season, episode, inpatient)
             if scored or explicit:
@@ -273,6 +343,9 @@ class StrinovaLoreDB:
                 share = 0 if explicit else RELEVANT_SHARE
                 return _diverse_hits(scored, limit, max_chars, exclude, share)
 
+        # "卡丘" establishes context for a nickname. Its generic worldview pages add no definition.
+        if player:
+            titles = [t for t in titles if t in player or t in self._characters or t in topics]
         terms = _extract_search_terms(query, actors if skill else None)
         if not (titles or terms):
             return []
@@ -281,7 +354,7 @@ class StrinovaLoreDB:
         # need arbitrary substring matches. Rank before limiting in every path.
         params = list(titles)
         where = f"title IN ({','.join('?' for _ in params)})" if params else "0"
-        if tool and terms and not (skill and actors):
+        if tool and terms and not player and not (skill and actors):
             where += " OR " + " OR ".join(
                 "(title LIKE ? OR section LIKE ? OR content LIKE ?)" for _ in terms
             )
@@ -291,7 +364,7 @@ class StrinovaLoreDB:
         title_order = {t: i for i, t in enumerate(titles)}
         kinds = [k for k, cues in SKILL_KINDS.items() if any(cue in query for cue in cues)]
         headings = [f"**{kind}·" for kind in kinds] + [f"·{name}**" for name in named]
-        awakening = "觉醒" in query
+        awakening = short_awake or "觉醒" in skill_query
         scored = []
         with self._connect() as conn:
             rows = conn.execute(
@@ -302,14 +375,29 @@ class StrinovaLoreDB:
                 title, section, content = row["title"], row["section"], row["content"]
                 text = content.lower()
                 score = 10 - row["priority"] * 3 - title_order.get(title, 16) * 0.5
-                if section in ("核心认知", "概览", "角色"):
+                if row["category"] == PLAYER_CATEGORY:
+                    if title not in player:
+                        continue
+                    score += 6 if skill and actors else 13
+                elif title == "梗百科" and title in player and section == "编辑编写":
+                    score += 9
+                elif title == "喵言喵语" and title in player:
+                    if section in ("概览", "注释"):
+                        continue
+                    score += 6
+                    body = content.partition("\n")[2]
+                    if section == "说明" or any(term in body for term in terms if len(term) >= 3):
+                        score += 5
+                    if section == "对局中":
+                        score += 2
+                elif section in ("核心认知", "概览", "角色"):
                     score += 2.5
                 if section == "角色技能":
                     score += 9 * skill + 3 * sum(heading in content for heading in headings)
                     if skill and not (headings or awakening) and "**" not in content:
                         score += 3  # The overview names every skill in a few lines.
                 elif awakening and "觉醒1·" in content:
-                    score += 11
+                    score += 16 if short_awake else 11
                 for term in terms:
                     if term in section.lower():
                         score += 4
