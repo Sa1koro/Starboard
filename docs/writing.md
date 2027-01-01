@@ -32,6 +32,7 @@
 | 官网（源文件在 [design/site/](../design/site/index.html)） | 路过的人 | 活泼 |
 | [命名与设定彩蛋](brand.md) | 玩家、好奇的人 | 活泼 |
 | [安装与使用](usage.md) | 机主、群主 | 平实 |
+| [模型选型与推荐配置](model-guide.md)、[本地模型与 Qwen4 配置](local-qwen4.md) | 机主、群主 | 平实 |
 | [省 token 与后台核查](token-budget.md) | 机主 | 平实 |
 | [路线图](roadmap.md)、[更新日志](../CHANGELOG.md) | 所有人 | 平实 |
 | [术语表](glossary.md)、[命名表](../design/naming.md)、[设计系统](../design/system/README.md) | 写界面和文档的人 | 平实 |

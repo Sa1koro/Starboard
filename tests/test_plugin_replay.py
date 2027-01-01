@@ -170,6 +170,7 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         self.native = NS(raw_records={}, _record_ids={})
         self.ctx = NS(
             register_web_api=Mock(),
+            get_all_providers=Mock(return_value=["chat"]),
             get_config=lambda umo: self.botcfg,
             get_current_chat_provider_id=AsyncMock(return_value="chat"),
             conversation_manager=NS(
@@ -476,6 +477,152 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         other.set_extra("enable_streaming", True)
         await self.receive(other)
         self.assertIs(other.get_extra("enable_streaming"), True)
+
+    async def _qwen_group_turn(self):
+        await self.app.terminate()
+        self.cfg.update(
+            enable_review=True, review_groups=["room"], reviewers=["owner"],
+            question_wait_seconds=0, non_streaming_provider_id="",
+        )
+        self.ctx.get_current_chat_provider_id.return_value = "local/Qwen4-35B"
+        self.botcfg["provider_settings"]["streaming_response"] = True
+        self.botcfg["agent"] = {"runtime": "astrbot", "config": {"model": {"fallback_provider_ids": []}}}
+        self.app = type(self.app)(self.ctx, self.cfg)
+        self.addAsyncCleanup(self.app.terminate)
+
+        event = self.qq("晚饭想吃什么", mid="dinner")
+        await self.receive(event)
+        self.assertIs(event.get_extra("enable_streaming"), False)
+        self.assertIs(event.get_extra("enable_reasoning"), False)
+        self.assertFalse([reply async for reply in self.app.maybe_join(event)])
+        req = event.request_llm(prompt=event.message_str, conversation=NS(cid="dialogue"))
+        req.system_prompt = "<safety_instructions>安全提示</safety_instructions>\n角色"
+        req.contexts = [
+            {"role": "user", "content": "历史问题"},
+            {"role": "assistant", "content": [
+                {"type": "think", "think": "private", "encrypted": "opaque"},
+                {"type": "text", "text": "old-hidden</think>历史回答"},
+            ]},
+        ]
+        req.extra_user_content_parts = [
+            {"type": "text", "text": "<Quoted Message>晚饭</Quoted Message>"},
+            {"type": "text", "text": (
+                "<system_reminder>You are in a group chat.\n--- BEGIN CONTEXT---\n"
+                "[a/10:00:01]: 之前的群消息\n--- END CONTEXT ---\n</system_reminder>"
+            )},
+        ]
+        await self.app.on_llm_request(event, req)
+        return event, req
+
+    @staticmethod
+    def _blocked_qwen_turn(req):
+        # The native runner has already assembled the current input and skipped on_llm_response.
+        error = "PermissionDeniedError: Error code: 403 - {'error': {'code': 'blocked_input'}}"
+        messages = [
+            {"role": "system", "content": req.system_prompt}, *req.contexts,
+            {"role": "user", "content": [{"type": "text", "text": req.prompt}, *req.extra_user_content_parts]},
+        ]
+        runner = NS(messages=messages, run_error=error, run_end_reason="error")
+        return runner, NS(role="err", completion_text=error)
+
+    def _review_item(self, event):
+        store = self.app.journal.store
+        room = store.handle("owner", {"action": "groups"})["groups"][0]["id"]
+        return store.handle("owner", {
+            "action": "detail", "group": room, "id": self.app.journal.record_id(event),
+        })["item"]
+
+    async def test_qwen_main_reply_cleans_history_split_parts_and_review_before_delivery(self):
+        event, req = await self._qwen_group_turn()
+        self.assertEqual(req.contexts[-1]["content"], [{"type": "text", "text": "历史回答"}])
+        event.set_extra("_llm_reasoning_content", "private")
+        parts = [self.comp.Plain(text=text) for text in ("hidden</thi", "nk>想吃豆花。")]
+        response = NS(
+            role="assistant", completion_text="hidden</think>想吃豆花。", result_chain=NS(chain=parts),
+            reasoning_content="private", reasoning_signature="opaque",
+        )
+        await self.app.on_llm_response(event, response)
+        self.assertIsNone(event.get_extra("_llm_reasoning_content"))
+        self.assertIsNone(response.reasoning_content)
+        self.assertIsNone(response.reasoning_signature)
+        self.assertEqual(response.completion_text, "想吃豆花。")
+        self.assertEqual("".join(part.text for part in parts), response.completion_text)
+        event.result = NS(chain=parts, is_llm_result=lambda: True)
+        await self.app.on_decorating_result(event)
+        await self.app.remember_speech(event)
+        item = self._review_item(event)
+        self.assertEqual((item["draft"], item["reply"]), ("想吃豆花。", "想吃豆花。"))
+        self.assertIn("历史推理", item["decision"]["精简上下文"])
+        for private in ("hidden", "opaque", "private"):
+            self.assertNotIn(private, str(item))
+        self.ctx.llm_generate.assert_not_awaited()
+
+    async def test_qwen_blocked_input_recovers_once_in_history_and_journal(self):
+        event, req = await self._qwen_group_turn()
+        runner, response = self._blocked_qwen_turn(req)
+        self.assertIn("之前的群消息", str(runner.messages[-1]))
+        self.ctx.llm_generate.return_value = NS(
+            role="assistant", completion_text="hidden</think>（轻轻眨了眨眼）想吃豆花。",
+            raw_completion={"model": "Qwen4-35B"}, usage=NS(input_cached=90, input_other=20, output=7),
+        )
+        await self.app.finish_qwen_turn(event, runner, response)
+        await self.app.finish_qwen_turn(event, runner, response)
+        self.ctx.llm_generate.assert_awaited_once()
+        retry = self.ctx.llm_generate.await_args.kwargs
+        self.assertEqual(retry["chat_provider_id"], "local/Qwen4-35B")
+        system, user = retry["contexts"]
+        self.assertEqual(system["content"], req.system_prompt)
+        self.assertIn("安全提示", system["content"])
+        self.assertEqual(user["content"][0]["text"], event.message_str)
+        self.assertIn("<Quoted Message>晚饭", str(user))
+        self.assertIn("<turn_guidance>", str(user))
+        self.assertNotIn("之前的群消息", str(user))
+        self.assertEqual((runner.run_end_reason, runner.run_error), ("completed", None))
+        self.assertEqual(response.role, "assistant")
+        self.assertEqual(response.completion_text, "想吃豆花。")
+        self.assertEqual(runner.messages[-1], {"role": "assistant", "content": response.completion_text})
+        event.send.assert_not_awaited()
+        event.result = NS(chain=[self.comp.Plain(text=response.completion_text)], is_llm_result=lambda: True)
+        await self.app.on_decorating_result(event)
+        await self.app.remember_speech(event)
+        item = self._review_item(event)
+        self.assertEqual((item["stage"], item["reply"], item["model"]), ("已发送", "想吃豆花。", "Qwen4-35B"))
+        self.assertEqual(item["trace"]["requests"]["tokens"], 117)
+        self.assertEqual(item["decision"]["请求结果"], "恢复成功")
+        self.assertNotIn("hidden", str(item))
+        self.assertNotIn("blocked_input", str(item))
+        group = self.app.metrics.group(event.unified_msg_origin)
+        self.assertEqual(group.faults["对话 · 输入拦截"], 1)
+        self.assertEqual(group.faults["对话 · 恢复成功"], 1)
+        self.assertEqual(group.costs["对话"], 117)
+
+    async def test_qwen_active_host_fallback_prevents_an_extra_request(self):
+        event, req = await self._qwen_group_turn()
+        self.botcfg["agent"]["config"]["model"]["fallback_provider_ids"] = ["other"]
+        runner, response = self._blocked_qwen_turn(req)
+        await self.app.finish_qwen_turn(event, runner, response)
+        self.ctx.llm_generate.assert_not_awaited()
+        self.assertEqual(response.role, "err")
+        self.assertEqual(runner.messages[-1]["role"], "user")
+        self.assertNotIn("blocked_input", response.completion_text)
+        event.result = NS(chain=[self.comp.Plain(text=response.completion_text)], is_llm_result=lambda: True)
+        await self.app.remember_speech(event)
+        item = self._review_item(event)
+        self.assertEqual((item["stage"], item["reason"]), ("请求未完成", "输入拦截"))
+        self.assertFalse(item["reply"])
+        self.assertFalse(self.app.social.windows.get(event.unified_msg_origin))
+        self.assertNotIn("blocked_input", str(item))
+
+    async def test_qwen_session_revoked_after_request_suppresses_recovery(self):
+        event, req = await self._qwen_group_turn()
+        runner, response = self._blocked_qwen_turn(req)
+        self.restrictions.return_value = {"provider_settings.enable": False}
+        await self.app.finish_qwen_turn(event, runner, response)
+        self.restrictions.assert_awaited_with(event.unified_msg_origin)
+        self.ctx.llm_generate.assert_not_awaited()
+        event.send.assert_not_awaited()
+        self.assertEqual((response.role, runner.run_end_reason), ("err", "error"))
+        self.assertEqual(self._review_item(event)["stage"], "已请求")
 
     async def test_non_streaming_draft_skips_incompatible_stream(self):
         self.app.cfg.update(allow_independent_chime=True, non_streaming_provider_id="draft")
@@ -1051,6 +1198,160 @@ class InstalledPlugin(unittest.IsolatedAsyncioTestCase):
         req = await self.direct(self.ev("天台局还有空位吗", direct=True), "还有！")
         self.assertIn("不模仿", str(req.extra_user_content_parts))
         self.assertNotIn("晚饭后组队观星", guidance(req))
+
+    def _digest_state(self, umo):
+        with self.app.memory._connect() as db:
+            return self.app.digests.status(db, umo)
+
+    async def test_digest_drains_two_batches_and_isolates_only_rejected_rows(self):
+        event = self.ev("整理")
+        umo = event.unified_msg_origin
+        self.app.cfg.update(summary_provider_id="local/Qwen4", memory_exclude_terms=["无需保留"])
+        for i in range(31):
+            line = {2: "无需保留这句话", 5: "第一种测试拒绝", 25: "第二种测试拒绝"}.get(i, f"今晚看星星{i}")
+            self.app.memory.record_message(umo, "99990000", "同名", line)
+
+        async def generate(**kw):
+            self.assertEqual(kw["chat_provider_id"], "local/Qwen4")
+            self.assertEqual(kw["contexts"], [])
+            self.assertNotIn("99990000", kw["prompt"])
+            self.assertNotIn("无需保留", kw["prompt"])
+            if "第一种测试拒绝" in kw["prompt"]:
+                exc = RuntimeError("Forbidden")
+                exc.status_code = 403
+                exc.body = {"error": {"code": "blocked_input"}}
+                raise exc
+            if "第二种测试拒绝" in kw["prompt"]:
+                raise RuntimeError("Error code: 451 - blocked_output")
+            return NS(completion_text='hidden</think>' + '{"topic_digest":"观星"}', usage=NS(output=7))
+
+        self.ctx.llm_generate.side_effect = generate
+        await self.app._run_background_digest(event, 15)
+        queue = self.app.digests
+        self.assertNotIn(umo, queue.timers)
+        info = self._digest_state(umo)
+        self.assertEqual((info["pending"], info["held"], info["failures"]), (0, 3, 0))
+        with self.app.memory._connect() as db:
+            self.assertEqual(db.execute("SELECT SUM(msg_count) FROM group_digests").fetchone()[0], 28)
+            held = db.execute("SELECT hold_reason FROM group_messages WHERE summarized=2 ORDER BY id").fetchall()
+            self.assertEqual([r[0] for r in held], ["群记忆排除词", "输入拦截", "输出拦截"])
+        self.assertGreater(self.app.metrics.group(umo).costs["摘要"], 0)
+        self.assertFalse(self.app.memory.search_history(umo, "测试拒绝"))
+        self.assertNotIn("测试拒绝", self.app.memory.get_recent_raw_lines(umo, 50))
+        self.assertNotIn("hidden", str(self.app.memory.get_recent_digests(umo)))
+
+    async def test_digest_transient_failures_keep_pending_rows_and_resume_after_reload(self):
+        event = self.ev("整理")
+        umo = event.unified_msg_origin
+        for i in range(15):
+            self.app.memory.record_message(umo, "one", "名字", f"观星{i}")
+        quota = RuntimeError("quoted request contains the text blocked_input")
+        quota.status_code = 429
+        self.ctx.llm_generate.side_effect = [quota, RuntimeError("Error code: 403 - access denied"),
+                                             TimeoutError(), NS(completion_text="not json"), NS(completion_text="")]
+        for i, expected in enumerate(("被限流", "服务拒绝访问", "超时", "格式错误", "空回复"), 1):
+            queue = self.app.digests
+            self.assertTrue(queue.start(event, manual=True))
+            self.assertFalse(queue.start(event, manual=True))
+            await queue.tasks[umo]
+            info = self._digest_state(umo)
+            self.assertEqual(info["last_error"], expected)
+            self.assertEqual((info["pending"], info["held"], info["failures"]), (15, 0, i))
+            self.assertGreater(info["retry_at"], info["error_at"])
+            self.assertIn(umo, queue.timers)
+            self.assertEqual(self.ctx.llm_generate.await_count, i)
+        await self.app.terminate()
+        self.assertFalse(queue.timers)
+        self.app = type(self.app)(self.ctx, self.cfg)
+        self.addAsyncCleanup(self.app.terminate)
+        self.assertEqual(self.app._digest_failures[umo], 5)
+        self.ctx.llm_generate.side_effect = None
+        self.ctx.llm_generate.return_value = NS(completion_text='{"topic_digest":"恢复整理"}')
+        queue = self.app.digests
+        queue.observed(event, 15)
+        await queue.tasks[umo]
+        self.assertEqual(self.ctx.llm_generate.await_count, 5)
+        self.assertTrue(queue.start(event, manual=True))
+        await queue.tasks[umo]
+        info = self._digest_state(umo)
+        self.assertEqual((info["failures"], info["pending"], info["retry_at"]), (0, 0, 0))
+        self.assertTrue(info["last_success"])
+
+    async def test_digest_upgrade_recovers_a_quiet_room_only_once(self):
+        event, _ = await self._qwen_group_turn()
+        umo = event.unified_msg_origin
+        with self.app.memory._connect() as db:
+            db.execute("UPDATE group_messages SET authored=NULL")
+        await self.app.terminate()
+        self.app = type(self.app)(self.ctx, self.cfg)
+        self.addAsyncCleanup(self.app.terminate)
+        self.ctx.llm_generate.return_value = NS(completion_text='{"topic_digest":"晚饭"}')
+        await self.app.initialize()
+        await self.app.digests.tasks[umo]
+        self.app.memory.record_message(umo, "two", "另一位", "新消息")
+        await self.app.resume_digests()
+        data = await self.app.panel.boot("api_key:monitor")
+        room, = data["rooms"]
+        self.assertEqual((room["room"], room["name"], room["records"]), ("", "", 0))
+        self.assertNotIn(event.message_str, str(data))
+        self.assertNotIn(umo, str(data))
+        info = room["digest"]
+        self.assertEqual((info["startup_pending"], info["startup_remaining"], info["pending"]), (1, 0, 1))
+        self.assertTrue(info["last_success"])
+        await self.app.terminate()
+        self.app = type(self.app)(self.ctx, self.cfg)
+        self.addAsyncCleanup(self.app.terminate)
+        await self.app.initialize()
+        self.assertFalse(self.app.digests.tasks)
+        self.ctx.llm_generate.assert_awaited_once()
+
+    async def test_digest_cold_start_checks_permissions_and_keeps_retry_deadline(self):
+        event, _ = await self._qwen_group_turn()
+        umo = event.unified_msg_origin
+        with self.app.memory._connect() as db:
+            db.execute("INSERT INTO digest_jobs(umo,target,retry_at,failures) VALUES(?,1,?,1)",
+                       (umo, time.time() + 600))
+        self.ctx.get_all_providers.return_value = []
+        await self.app.initialize()
+        self.assertFalse(self.app.digests.startup)
+        self.restrictions.return_value = {"provider_settings.enable": False}
+        await self.app.resume_digests()
+        self.assertFalse(self.app.digests.startup)
+        self.restrictions.return_value = {}
+        self.app.journal.store.allowed.clear()
+        await self.app.resume_digests()
+        self.assertFalse(self.app.digests.startup)
+        self.app.journal.store.allowed.add("room")
+        await self.app.resume_digests()
+        await self.app.digests.tasks[umo]
+        self.assertIn(umo, self.app.digests.timers)
+        self.ctx.llm_generate.assert_not_awaited()
+
+    async def test_digest_manual_partial_authorized_and_exact_snapshot(self):
+        event, _ = await self._qwen_group_turn()
+        umo = event.unified_msg_origin
+        store = self.app.journal.store
+        panel = importlib.import_module(f"{PLUGIN_ID}.xiaohui.panel").Panel(self.app)
+        group = store.handle("owner", {"action": "groups"})["groups"][0]["id"]
+        body = {"action": "summarize", "group": group}
+        for user in ("guest", "api_key:user"):
+            self.assertFalse((await panel.panel(user, body))["ok"])
+        self.restrictions.return_value = {"provider_settings.enable": False}
+        self.assertFalse((await panel.panel("owner", body))["ok"])
+        self.restrictions.return_value = {}
+
+        async def append_later(**kwargs):
+            self.app.memory.record_message(umo, "later", "另一位", "这是后来发的")
+            return NS(completion_text='{"topic_digest":"晚饭"}')
+
+        self.ctx.llm_generate.side_effect = append_later
+        self.assertTrue((await panel.panel("owner", body))["started"])
+        await self.app.digests.tasks[umo]
+        self.ctx.llm_generate.assert_awaited_once()
+        self.assertEqual(self._digest_state(umo)["pending"], 1)
+        self.assertEqual(self.app.memory.fetch_unsummarized_batch(umo)[0]["sender_id"], "later")
+        summary = await panel.boot("owner")
+        self.assertEqual(summary["rooms"][0]["digest"]["pending"], 1)
 
     async def test_short_retry_and_missing_provider(self):
         e = self.ev("你说呢", direct=True)

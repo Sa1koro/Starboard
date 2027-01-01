@@ -336,6 +336,12 @@
         "_special": "select_provider",
         "hint": "整理摘要和群友印象时用的模型。留空就用群里平时的对话模型，换一个便宜的更省。"
       },
+      "memory_exclude_terms": {
+        "description": "群记忆排除词",
+        "type": "list",
+        "default": [],
+        "hint": "每项填一个词，英文忽略大小写。含这些词的群消息先放进隔离区，旧印象和摘要也暂停引用。当轮提问仍原样交给模型。留空只处理服务返回的拦截。"
+      },
       "digest_batch_size": {
         "description": "每积累多少条消息整理一次",
         "type": "int",
@@ -351,6 +357,12 @@
     "collapsed": true,
     "default": {},
     "items": {
+      "qwen_light_tools": {
+        "description": "精简 Qwen4 的闲聊工具",
+        "type": "bool",
+        "default": true,
+        "hint": "群里闲聊时收起办公技能、本地页面预览、群日报和通用知识库等无关工具。明确问到这些用途或切到认真模式时保留。"
+      },
       "hot_window_messages": {
         "description": "完整背景 · 近期消息数",
         "type": "int",

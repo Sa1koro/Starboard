@@ -17,17 +17,17 @@ from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.provider import LLMResponse, ProviderRequest
 from astrbot.api.star import Context, Star, StarTools
 
+from .xiaohui.browser_guard import BrowserGuard
 from .xiaohui.capabilities import Capabilities, Subject, shared_content
 from .xiaohui.compat import adapt_temporary_parts, session_allows
+from .xiaohui.digest import DigestQueue
 from .xiaohui.extensions import load_extensions
+from .xiaohui.guard import BackgroundGuard, background_details
 from .xiaohui.lore_db import StrinovaLoreDB
 from .xiaohui.memory import (
-    DIGEST_SYSTEM_PROMPT,
-    DIGEST_USER_TEMPLATE,
     GROUP_REMINDER_RE,
     RECAP_RE,
     GroupMemoryStore,
-    compact_image_blocks,
     strip_historical_group_reminders_from_contexts,
 )
 from .xiaohui.observatory import PLUGIN, REASON, VERSION, Observatory, search_available
@@ -35,10 +35,18 @@ from .xiaohui.panel import Panel
 from .xiaohui.participation import Participation
 from .xiaohui.passive import PassivePreviews
 from .xiaohui.pictures import RecentPictures
-from .xiaohui.prompt import attach_guidance, fold_history
+from .xiaohui.prompt import (
+    attach_guidance,
+    fold_history,
+    is_qwen4,
+    prepare_qwen_request,
+    visible_parts,
+    visible_text,
+)
 from .xiaohui.qq_reply import decorate as decorate_qq
 from .xiaohui.qq_reply import finish_reply
 from .xiaohui.questions import QuestionWindows
+from .xiaohui.recovery import recover
 from .xiaohui.retrieval import (
     AUTO,
     DIRECT,
@@ -62,10 +70,18 @@ from .xiaohui.router import (
 )
 from .xiaohui.settings import settings
 from .xiaohui.status import DETAIL_WORDS, Reading, Source, render
-from .xiaohui.trace import elapsed, mark
+from .xiaohui.trace import blame, cost, elapsed, mark
 from .xiaohui.vision import VisionBridge
 
-JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
+# The 4.29 SDK may lack the native runner's completion hook.
+on_agent_done = getattr(filter, "on_agent_done", lambda: lambda fn: fn)
+on_llm_tool_respond = getattr(filter, "on_llm_tool_respond", lambda: lambda fn: fn)
+
+
+def _clean_chain(chain):
+    parts = [part for part in chain if isinstance(part, Comp.Plain) and part.text]
+    for part, clean in zip(parts, visible_parts([part.text for part in parts])):
+        part.text = clean
 
 
 def _quoted(event):
@@ -140,7 +156,9 @@ class XiaohuiCorePlugin(Star):
             Path(__file__).resolve().parent / "data" / "strinova_lore.sqlite3"
         )
         self.lore_db = StrinovaLoreDB(bundled_lore)
-        self.memory = GroupMemoryStore(self.data_dir / "xiaohui_memory.sqlite3")
+        self.background = BackgroundGuard(self.cfg)
+        self.browser_guard = BrowserGuard()
+        self.memory = GroupMemoryStore(self.data_dir / "xiaohui_memory.sqlite3", exclude=self.background)
 
         self.metrics = Observatory()
         self.journal = Journal(context, self.data_dir, self.cfg, self.memory)
@@ -156,20 +174,18 @@ class XiaohuiCorePlugin(Star):
             MODE_LORE: 0,
             MODE_ASSISTANT: 0,
         }
-        self._digest_locks: dict[str, asyncio.Lock] = {}
-        self._last_digest_ts: dict[str, float] = {}
-        self._digest_failures: Counter = Counter()
+        self.digests = DigestQueue(context, self.memory, self.cfg, self.metrics, self.background)
+        self._digest_failures = self.digests.failures
         self.pictures = RecentPictures()
         self.picture_stats = {}
         self.vision = VisionBridge(context, self.cfg, self.pictures, self.picture_stats)
-        self.previews = PassivePreviews()
+        self.previews = PassivePreviews(self.vision)
         self.search = SearchContext()
         self.search_stats = defaultdict(Counter)
         self.search_resting: dict[str, tuple[float, str]] = {}
         self.reply_usage = defaultdict(Counter)
         self._last_asker: dict[str, str] = {}
         self._prune_handle = None
-        self._bg_tasks: set[asyncio.Task] = set()
 
         self.extensions = load_extensions(self)
         if callable(getattr(context, "register_web_api", None)):
@@ -189,6 +205,16 @@ class XiaohuiCorePlugin(Star):
         logger.info(
             f"[XiaohuiCore] Initialized {VERSION}: lore_chunks={self.lore_db.chunk_count}"
         )
+
+    async def initialize(self) -> None:
+        # Hot installs have providers already. A cold boot loads providers after plugins.
+        if self.context.get_all_providers():
+            await self.resume_digests()
+
+    @filter.on_astrbot_loaded()
+    async def resume_digests(self) -> None:
+        if self.journal.enabled and self._get("enable_group_memory", True):
+            await self.digests.resume(self.journal.store)
 
     async def get_observatory(self):
         """Expose only bounded, anonymous counters through the authenticated WebUI."""
@@ -323,7 +349,7 @@ class XiaohuiCorePlugin(Star):
         return False
 
     def _remember(self, event, *, streaming, delivered=None):
-        if event.get_extra("_xh_extension", None):
+        if event.get_extra("_xh_extension", None) or event.get_extra("_xh_failed", False):
             return
         result = event.get_result()
         if not event.get_group_id() or not result or not getattr(result, "chain", None):
@@ -339,7 +365,7 @@ class XiaohuiCorePlugin(Star):
         chain = result.chain
         if len(chain) == 1 and isinstance(chain[0], Comp.Node):
             chain = chain[0].content
-        text = delivered or "".join(c.text for c in chain if isinstance(c, Comp.Plain)).strip()
+        text = visible_text(delivered or "".join(c.text for c in chain if isinstance(c, Comp.Plain)))
         if not text:
             return
         umo = event.unified_msg_origin
@@ -399,8 +425,9 @@ class XiaohuiCorePlugin(Star):
                 self._prune_pictures()
             if images:
                 self.social.observe_image(event, caption)
+        own_text = " ".join(c.text for c in event.get_messages() if isinstance(c, Comp.Plain)).strip()
         if self.journal.enabled:
-            authored = " ".join(c.text for c in event.get_messages() if isinstance(c, Comp.Plain)).strip()
+            authored = own_text
             if shared and shared not in authored:
                 authored = (authored + " " + shared).strip()
             await self.journal.observe(
@@ -417,103 +444,14 @@ class XiaohuiCorePlugin(Star):
             sender_id=str(event.get_sender_id()),
             nickname=event.get_sender_name() or str(event.get_sender_id()),
             content=text,
+            authored=own_text,
         )
+        self.digests.observed(event, unsummarized)
 
-        batch_size = max(15, int(self._get("digest_batch_size", 40)))
-        now = time.monotonic()
-        lock = self._digest_locks.get(umo)
-        if (
-            unsummarized >= batch_size
-            and (lock is None or not lock.locked())
-            and now - self._last_digest_ts.get(umo, -999.0)
-            >= min(900, 45 * 2 ** min(5, self._digest_failures[umo]))
-        ):
-            self._last_digest_ts[umo] = now
-            task = asyncio.create_task(self._run_background_digest(event, batch_size))
-            self._bg_tasks.add(task)
-            task.add_done_callback(self._bg_tasks.discard)
+    async def _run_background_digest(self, event: AstrMessageEvent, batch_size: int) -> None:
+        await self.digests.run(event, batch_size)
 
-    async def _run_background_digest(
-        self, event: AstrMessageEvent, batch_size: int
-    ) -> None:
-        umo = event.unified_msg_origin
-        if not self._get("enable_group_memory", True) or not await session_allows(
-            self.context, event, PLUGIN
-        ):
-            return
-        lock = self._digest_locks.setdefault(umo, asyncio.Lock())
-        if lock.locked():
-            return
-        async with lock:
-            try:
-                batch = self.memory.fetch_unsummarized_batch(umo, limit=batch_size + 15)
-                if len(batch) < max(10, batch_size // 2):
-                    return
-                provider_id = str(self._get("summary_provider_id", "") or "").strip()
-                if not provider_id:
-                    provider_id = await self.context.get_current_chat_provider_id(
-                        umo=umo
-                    )
-                if not provider_id:
-                    return
-
-                nicks = list(
-                    dict.fromkeys(m["nickname"] for m in batch if m.get("nickname"))
-                )
-                existing_profiles = self.memory.get_profiles_for_prompt(umo, nicks)
-                lines = []
-                for m in batch:
-                    t_str = time.strftime("%H:%M", time.localtime(m["ts"]))
-                    sid_tag = f"({m['sender_id']})" if m.get("sender_id") else ""
-                    lines.append(
-                        f"[{t_str}] {m['nickname']}{sid_tag}: {compact_image_blocks(m['content'], 70)}"
-                    )
-                prompt = DIGEST_USER_TEMPLATE.format(
-                    existing_profiles=existing_profiles,
-                    chat_lines="\n".join(lines),
-                )
-                resp = await asyncio.wait_for(
-                    self.context.llm_generate(
-                        chat_provider_id=provider_id,
-                        prompt=prompt,
-                        system_prompt=DIGEST_SYSTEM_PROMPT,
-                        contexts=[],
-                    ),
-                    timeout=60,
-                )
-                raw = (resp.completion_text or "").strip()
-                m_json = JSON_OBJECT_RE.search(raw)
-                if not m_json:
-                    raise ValueError("digest is not JSON")
-                parsed = json.loads(m_json.group(0))
-                topic_digest = parsed.get("topic_digest")
-                if not isinstance(topic_digest, str) or not topic_digest.strip():
-                    raise ValueError("empty digest")
-                member_notes = parsed.get("member_notes") or []
-                self.memory.commit_digest(
-                    umo=umo,
-                    max_msg_id=int(batch[-1]["id"]),
-                    msg_count=len(batch),
-                    digest_text=topic_digest,
-                    member_notes=member_notes if isinstance(member_notes, list) else [],
-                    glossary=parsed.get("glossary", [])
-                    if self._get("learn_glossary", True)
-                    else [],
-                )
-                self._digest_failures.pop(umo, None)
-                self.metrics.record(umo, "digest_ok")
-                logger.info(f"[XiaohuiCore] Updated digest ({len(batch)} messages)")
-            except Exception as exc:  # retry on later messages with bounded backoff
-                self._digest_failures[umo] += 1
-                self._last_digest_ts[umo] = time.monotonic()
-                self.metrics.record(
-                    umo,
-                    "digest_failed",
-                    "timeout" if isinstance(exc, TimeoutError) else "error",
-                )
-                logger.warning(f"[XiaohuiCore] Digest skipped: {type(exc).__name__}")
-
-    def _compact_room(self, event, req, *, light: bool) -> None:
+    def _compact_room(self, event, req, *, light: bool) -> list[str]:
         """Rewrite the builtin dump of raw messages, or add recent lines when there is none."""
         umo = event.unified_msg_origin
         hot = max(5, int(self._get("hot_window_messages", 25)))
@@ -531,7 +469,7 @@ class XiaohuiCorePlugin(Star):
             "max_chars": max(0, limit),
             "light": light,
         }
-        filled = False
+        blocks = []
         for part in req.extra_user_content_parts:
             is_dict = isinstance(part, dict)
             text = part.get("text") if is_dict else getattr(part, "text", None)
@@ -541,14 +479,14 @@ class XiaohuiCorePlugin(Star):
             block = self.memory.build_tiered_group_context(
                 umo, match[1] if match else text, hot_window=hot, **options
             )
-            filled |= "【群友印象小档案】" in block or "【最近群聊鲜活现场" in block
+            blocks.append(block)
             if is_dict:
                 part.update(text=block, _no_save=True)
             else:
                 part.text = block
                 _mark_part_temp(part)
-        if filled or not event.get_group_id():
-            return
+        if any("\n【" in block for block in blocks) or not event.get_group_id():
+            return blocks
         # No builtin block arrived, e.g. right after a restart.
         recent = self.memory.get_recent_raw_lines(umo, limit=15)
         block = self.memory.build_tiered_group_context(
@@ -558,6 +496,29 @@ class XiaohuiCorePlugin(Star):
             req.extra_user_content_parts.append(
                 {"type": "text", "text": block, "_no_save": True}
             )
+            blocks.append(block)
+        return blocks
+
+    async def _prepare_request(self, event, req, mode, text, optional):
+        if not event.get_group_id():
+            return
+        pid = event.get_extra("selected_provider", None) or event.get_extra("_xh_provider", None)
+        if not pid:
+            try:
+                pid = await self.context.get_current_chat_provider_id(umo=event.unified_msg_origin)
+            except Exception:
+                pid = ""
+        event.set_extra("_xh_provider", pid)
+        if is_qwen4(pid):
+            event.set_extra("_xh_recovery_request", req)
+            event.set_extra("_xh_optional_parts", tuple(optional))
+            removed = prepare_qwen_request(
+                req, pid, text=text,
+                light=mode == MODE_CASUAL and self._get("qwen_light_tools", True),
+            )
+            removed["tools"] += self.browser_guard.prepare(event, req)
+            event.set_extra("_xh_trimmed", removed)
+        event.set_extra("_xh_background", background_details(optional))
 
     @filter.on_llm_request(priority=-100)
     async def on_llm_request(
@@ -576,12 +537,17 @@ class XiaohuiCorePlugin(Star):
         is_group = bool(event.get_group_id())
         previous = event.get_extra("_xh_previous", None)
         continuing = previous is not None
+        optional = []
         anchor = ""
         if continuing and hasattr(previous, "context"):
             anchor = previous.context(str(event.get_sender_id()))
+            if self.background(umo, anchor):
+                anchor = ""
+        if anchor:
+            optional.append(f"【正在续聊的那一段，仅作背景】{anchor} 请回应当前发言人。")
             req.extra_user_content_parts.append({
                 "type": "text",
-                "text": f"【正在续聊的那一段，仅作背景】{anchor} 请回应当前发言人。",
+                "text": optional[-1],
                 "_no_save": True,
             })
         is_proactive = (
@@ -617,11 +583,11 @@ class XiaohuiCorePlugin(Star):
         if is_group and (
             words := self._glossary(umo, f"{authored} {quoted_text} {shared}")
         ):
+            optional.append(words + "\n只理解含义，不模仿这些说法，继续用星绘自己的口吻。")
             req.extra_user_content_parts.append(
                 {
                     "type": "text",
-                    "text": words
-                    + "\n只理解含义，不模仿这些说法，继续用星绘自己的口吻。",
+                    "text": optional[-1],
                     "_no_save": True,
                 }
             )
@@ -629,6 +595,7 @@ class XiaohuiCorePlugin(Star):
         # 1. Shorten what earlier turns left in the history. Whoever asks again right away
         # may refer to the latest results, so those stay for one more turn.
         if isinstance(req.contexts, list):
+            req.contexts = [dict(m) if isinstance(m, dict) else m for m in req.contexts]
             if self._get("enable_group_memory", True):
                 strip_historical_group_reminders_from_contexts(req.contexts)
             sender = str(event.get_sender_id())
@@ -703,12 +670,12 @@ class XiaohuiCorePlugin(Star):
 
         # 4. Banter and follow-ups need less of the room than a question about the room
         if self._get("enable_group_memory", True):
-            self._compact_room(
+            optional.extend(self._compact_room(
                 event,
                 req,
                 light=(continuing or mode == MODE_CASUAL)
                 and not RECAP_RE.search(user_text),
-            )
+            ))
         joint_note = (
             "几句追问在说同一件事，一起回一次。共同的点只讲一遍，补问的细节也要接住。"
             "分清每句话是谁说的，把群友原话当作问题，别替其他人执行操作。"
@@ -716,6 +683,7 @@ class XiaohuiCorePlugin(Star):
         )
         if mode is None:
             attach_guidance(req, picture.note if picture else "", joint_note)
+            await self._prepare_request(event, req, mode, user_text + "\n" + quoted_text, optional)
             await self.journal.request(event, req, mode, caption, "", "")
             adapt_temporary_parts(req)
             return
@@ -810,31 +778,74 @@ class XiaohuiCorePlugin(Star):
         attach_guidance(
             req, picture.note if picture else "", directive, search_instruction, joint_note
         )
+        await self._prepare_request(event, req, mode, user_text + "\n" + quoted_text, optional)
         await self.journal.request(event, req, mode, caption, directive, search_instruction)
         adapt_temporary_parts(req)
 
+    @on_llm_tool_respond()
+    async def observe_browser(self, event: AstrMessageEvent, tool, tool_args, tool_result):
+        if self.browser_guard.observe(event, tool, tool_result):
+            event.set_extra("_xh_browser_busy", True)
+
+    @on_agent_done()
+    async def finish_qwen_turn(self, event: AstrMessageEvent, run_context, response) -> None:
+        """The native runner skips on_llm_response on provider errors."""
+        pid = event.get_extra("_xh_provider", "")
+        if not is_qwen4(pid) or not event.get_group_id() or getattr(response, "role", "") != "err":
+            return
+        if not await session_allows(self.context, event, PLUGIN):
+            return
+        reason = blame(RuntimeError(getattr(run_context, "run_error", "") or response.completion_text))
+        result = await recover(
+            self.context, event, run_context, response, pid, event.get_extra("_xh_optional_parts", ())
+        )
+        umo = event.unified_msg_origin
+        self.metrics.usage(umo, "对话", 0, reason)
+        if result in ("重试失败", "恢复成功"):
+            self.metrics.usage(umo, "对话", 0, result)
+        await self.journal.recovery(event, result or reason or "请求未完成")
+        if result == "恢复成功":
+            await self.on_llm_response(event, response)
+            answer = run_context.messages[-1]
+            if isinstance(answer, dict):
+                answer["content"] = response.completion_text
+            else:
+                answer.content = response.completion_text
+        else:
+            event.set_extra("_xh_failed", True)
+            response.completion_text = (
+                "这条没能通过内容检查，先略过啦。" if result in ("输入拦截", "输出拦截")
+                else "这次没能接上，稍后再试试吧。"
+            )
+
     @filter.on_llm_response()
     async def on_llm_response(self, event: AstrMessageEvent, resp: LLMResponse) -> None:
-        """Sanitize casual replies before persistence so history never accumulates stage-direction slop."""
-        if event.get_extra("_xh_extension", None):
+        """Clean the final answer before it enters review or native conversation history."""
+        if event.get_extra("_xh_extension", None) or getattr(resp, "is_chunk", False):
             return
         mode = event.get_extra("_xiaohui_turn_mode", None)
-        usage = getattr(resp, "usage", None)
+        if not getattr(resp, "tools_call_name", None):
+            if is_qwen4(event.get_extra("_xh_provider", "")):
+                event.set_extra("_llm_reasoning_content", None)
+                resp.reasoning_content = resp.reasoning_signature = None
+            chain = getattr(getattr(resp, "result_chain", None), "chain", None)
+            if chain:
+                _clean_chain(chain)
+            text = getattr(resp, "completion_text", None)
+            if isinstance(text, str) and text:
+                cleaned = visible_text(text)
+                if mode == MODE_CASUAL and self._get("strip_stage_directions_in_casual", True):
+                    cleaned = sanitize_casual_reply(cleaned) or cleaned
+                if cleaned != text:
+                    resp.completion_text = cleaned
         await self.journal.response(event, resp)
-        if mode and usage and not getattr(resp, "is_chunk", False):
+        usage = getattr(resp, "usage", None)
+        if event.get_group_id() and usage:
             stats = self.reply_usage[event.unified_msg_origin]
             stats["responses"] += 1
             for field in ("input_cached", "input_other", "output"):
                 stats[field] += int(getattr(usage, field, 0) or 0)
-        if mode != MODE_CASUAL or not self._get(
-            "strip_stage_directions_in_casual", True
-        ):
-            return
-        text = getattr(resp, "completion_text", None)
-        if isinstance(text, str) and text.strip():
-            cleaned = sanitize_casual_reply(text)
-            if cleaned and cleaned != text:
-                resp.completion_text = cleaned
+            self.metrics.usage(event.unified_msg_origin, "对话", cost(resp))
 
     @filter.on_decorating_result()
     async def on_decorating_result(self, event: AstrMessageEvent) -> None:
@@ -845,6 +856,8 @@ class XiaohuiCorePlugin(Star):
         mode = event.get_extra("_xiaohui_turn_mode", None)
         if not result or not getattr(result, "chain", None):
             return
+        if mode or event.get_extra("_xh_provider", ""):
+            _clean_chain(result.chain)
         if mode == MODE_CASUAL and self._get("strip_stage_directions_in_casual", True):
             for comp in result.chain:
                 if isinstance(comp, Comp.Plain) and comp.text:
@@ -889,10 +902,13 @@ class XiaohuiCorePlugin(Star):
         umo = event.unified_msg_origin
         if not self._get("enable_group_memory", True) or not event.get_group_id():
             return "当前会话未开启群记忆。"
+        mine = re.match(r"^我(?:之前|刚才|上次|以前|说过|的|[ ：:]|$)\s*", query.strip())
+        sid = str(event.get_sender_id()) if mine else ""
         profiles = self.memory.get_member_profiles(
-            umo, nicknames=[query.strip()], limit=4
+            umo, sender_id=sid, nicknames=[] if mine else [query.strip()], limit=4
         )
-        msgs = self.memory.search_history(umo, query, limit=12)
+        key = (query.strip()[mine.end():].strip() or "我") if mine else query
+        msgs = self.memory.search_history(umo, key, limit=12, sender_id=sid)
         parts: list[str] = []
         if profiles:
             parts.append("【群友档案匹配】\n" + "\n".join(profiles))
@@ -957,16 +973,19 @@ class XiaohuiCorePlugin(Star):
             return
         digests = self.memory.get_recent_digests(umo, limit=5)
         with self.memory._connect() as conn:
-            profs = conn.execute(
-                "SELECT nickname, notes FROM member_profiles WHERE umo=? AND notes != '' ORDER BY updated_at DESC LIMIT 8",
+            self.memory._refresh_profiles(conn, umo, time.time())
+            rows = conn.execute(
+                "SELECT nickname, notes, rowid AS label FROM member_profiles "
+                "WHERE umo=? AND notes != '' ORDER BY updated_at DESC LIMIT 8",
                 (umo,),
-            ).fetchall()
+            )
+            profs = [p for row in rows if (p := self.memory._visible_profile(umo, row)) and p["notes"]]
         lines = ["📒 星庇所群聊观察便签"]
         if digests:
             lines.append("\n【近期话题脉络】\n" + "\n".join(digests))
         else:
             lines.append(
-                "\n【近期话题脉络】暂未攒满首批自动摘要（每满约 40 条群消息自动生成）"
+                f"\n【近期话题脉络】暂时没有可用摘要（每 {self.digests.size} 条群消息自动整理）"
             )
         if profs:
             lines.append(
@@ -1000,11 +1019,8 @@ class XiaohuiCorePlugin(Star):
             await extension.close()
         if self._prune_handle:
             self._prune_handle.cancel()
+        self.previews.close()
+        await self.digests.close()
         self.pictures.items.clear()
         self.pictures.focus.clear()
         self.pictures.links.clear()
-        tasks = [t for t in self._bg_tasks if not t.done()]
-        for t in tasks:
-            t.cancel()
-        if tasks:
-            await asyncio.gather(*tasks, return_exceptions=True)

@@ -18,6 +18,7 @@ from .compat import session_allows
 from .followup import ReplyWindow, is_praise, select_window, shared_words
 from .observatory import PLUGIN, Observatory
 from .planner import ANGLES, Planner, bounded_rate, conversation_hint
+from .prompt import is_qwen4
 from .router import sanitize_casual_reply
 from .share import PictureShare, overlaps
 from .social import (
@@ -55,6 +56,7 @@ class Participation:
         self.glossary = glossary
         self.player_followup = player_followup
         self.memory = memory if cfg.get("enable_group_memory", True) else None
+        self.exclude = getattr(self.memory, "exclude", lambda umo, text: False)
         self.planner = Planner(context, cfg, self.metrics)
         self.rooms: dict[str, Room] = {}
         self.pending: dict[str, PendingChime] = {}
@@ -314,7 +316,7 @@ class Participation:
         """The AstrBot runner reads enable_streaming before on_llm_request."""
         target = self.cfg.get("non_streaming_provider_id")
         decision = event.get_extra("_xh_decision", None)
-        if not target or not decision or decision.action not in ("direct", "followup", "hush_reply"):
+        if not (event.is_at_or_wake_command or (decision and decision.action in ("direct", "followup", "hush_reply"))):
             return
         provider = event.get_extra("selected_provider", None)
         if not provider:
@@ -325,7 +327,10 @@ class Participation:
             except Exception as exc:  # noqa: BLE001 - leave selection to the host.
                 logger.warning(f"[XiaohuiCore] Provider lookup failed: {type(exc).__name__}")
                 return
-        if provider == target:
+        event.set_extra("_xh_provider", provider)
+        if is_qwen4(provider):
+            event.set_extra("enable_reasoning", False)
+        if is_qwen4(provider) or (target and provider == target):
             event.set_extra("enable_streaming", False)
 
     def observe_image(self, event, caption):
@@ -526,8 +531,10 @@ class Participation:
         if stale():
             return skip("stale")
         if event.get_extra("_xh_review", False):
-            side = "\n".join(event.get_extra("_xh_asides", []))
+            side = "\n".join(line for line in event.get_extra("_xh_asides", []) if not self.exclude(umo, line))
             state = prev.context(sender)
+            if self.exclude(umo, state):
+                return skip("no_context")
             if side:
                 state += f"\n中间的群聊（可能无关）：\n{side}"
             state += f"\n当前发言：{event.message_str[:160]}"
@@ -643,6 +650,7 @@ class Participation:
             if (window.cid == (cid or "") and window.includes(picture.photo.sender)
                     and time.monotonic() - window.opened <= self.window_seconds
                     and window.reply and not SENSITIVE.search(window.reply)
+                    and not self.exclude(umo, window.reply)
                     and overlaps(window.reply, picture.subject())):
                 picture.background.append("小绘刚才说过：" + window.reply[:150])
                 break
@@ -703,11 +711,17 @@ class Participation:
                     return skip("no_caption")
             gate.judging = True
             picture = gate.picture
+            if self.exclude(umo, gate.target.content):
+                return skip("no_context")
             if picture:
+                picture.history = [line for line in picture.history if not self.exclude(umo, line.content)]
+                picture.later = [line for line in picture.later if not self.exclude(umo, line.content)]
                 await self._picture_background(umo, picture)
                 if gate.is_set() or not await self.allowed(event):
                     return skip("not_allowed")
-            prompt = picture.render(judging=True) if picture else gate.prompt
+            prompt = picture.render(judging=True) if picture else "\n".join(
+                line for line in gate.prompt.splitlines() if not self.exclude(umo, line)
+            )
             if not prompt:
                 return skip("no_context")
             terms = self.glossary(umo, prompt) if self.glossary else ""
@@ -773,6 +787,7 @@ class Participation:
                 return skip(why)
             if gate.picture:
                 # A clarification during inference outranks the earlier interpretation.
+                gate.picture.later = [line for line in gate.picture.later if not self.exclude(umo, line.content)]
                 current = picture is gate.picture and tuple(picture.later) == prior_lines
                 if current:
                     prompt = picture.render(verdict.related, verdict.view)
@@ -800,6 +815,7 @@ class Participation:
                     )
                 )
             mark(event, "requests", elapsed(drafting), tokens=gate.tokens)
+            self.metrics.usage(umo, "搭话", gate.tokens)
             drafting = None
             if gate.is_set() or not gate.complete:
                 return ""
@@ -822,7 +838,7 @@ class Participation:
             if not text:
                 return skip("skip")
             if (gate.updates or gate.picture) and self.planner.mode != "local":
-                notes = "\n".join(gate.updates) or "无"
+                notes = "\n".join(line for line in gate.updates if not self.exclude(umo, line)) or "无"
                 state = f"原对话：\n{prompt}\n草稿：{text}\n后来：\n{notes}"
                 check = await gate.run(self.planner.choose(
                     umo, state, check=True, picture=bool(gate.picture)
@@ -843,6 +859,7 @@ class Participation:
             logger.warning(f"[XiaohuiCore] Optional reply failed: {type(exc).__name__}")
             if drafting is not None:
                 mark(event, "requests", elapsed(drafting), tokens=gate.tokens, fault=blame(exc))
+                self.metrics.usage(umo, "搭话", gate.tokens, blame(exc))
             return skip("timeout" if isinstance(exc, asyncio.TimeoutError) else "error")
         finally:
             if gate.draft:
