@@ -42,6 +42,7 @@ STAGE = {
     "vision": "识图",
     "digest_ok": "记忆更新",
     "digest_failed": "摘要未完成",
+    "digest_held": "摘要隔离",
 }
 REASON = {
     "life": "生活分享",
@@ -130,6 +131,8 @@ class Metrics:
     modes: Counter = field(default_factory=Counter)
     events: deque = field(default_factory=lambda: deque(maxlen=48))
     hours: dict = field(default_factory=dict)
+    costs: Counter = field(default_factory=Counter)
+    faults: Counter = field(default_factory=Counter)
 
 
 class Observatory:
@@ -155,9 +158,22 @@ class Observatory:
                 del group.hours[min(group.hours)]
         if stage in STAGE:
             label = REASON.get(reason, STAGE[stage])
+            if stage in ("digest_failed", "digest_held") and reason in {
+                "超时", "服务拒绝访问", "鉴权失败", "被限流", "额度用完", "空回复", "格式错误",
+                "缺少摘要", "读写失败", "输入拦截", "输出拦截", "群记忆排除词", "批次已变化",
+                "找不到模型", "连不上服务", "服务出错", "请求未完成",
+            }:
+                label = reason
             if stage in ("skipped", "cancelled", "repeat", "muted"):
                 group.reasons[label] += 1
             group.events.appendleft({"at": now, "stage": STAGE[stage], "reason": label})
+
+    def usage(self, umo, task, tokens, fault=""):
+        group = self.group(umo)
+        if tokens:
+            group.costs[task] += tokens
+        if fault in ("输入拦截", "输出拦截", "恢复成功", "重试失败", "服务拒绝访问", "被限流", "额度用完"):
+            group.faults[task + " · " + fault] += 1
 
     def mode(self, umo, mode):
         if mode in ("casual", "lore", "assistant"):
@@ -200,8 +216,11 @@ class Observatory:
                     "search": dict(outcomes),
                     "images": {
                         k: plugin.picture_stats.get(umo, {}).get(k, 0)
-                        for k in ("seen", "caption", "follow", "targeted", "failed")
+                        for k in ("seen", "caption", "follow", "targeted", "failed", "reused",
+                                  "resized", "deferred", "tokens", "reported")
                     },
+                    "costs": dict(group.costs),
+                    "faults": dict(group.faults),
                     "tokens": {
                         k: plugin.reply_usage.get(umo, {}).get(k, 0)
                         for k in ("input_other", "input_cached", "output")

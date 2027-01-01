@@ -130,7 +130,17 @@
       </section>
     </div>
 
-    <p class="sb-note">这一页的数从插件这次启动算起，重启就清零。弦能是采样值，不等于实际计费。</p>
+    <div class="sb-cols">
+      <section class="sb-sec">
+        <div class="sb-sec-head"><h2>弦能用量</h2><i class="sb-en">Tokens</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">本次启动以来</span></div>
+        <dl class="sb-kv" data-slot="home-costs"></dl>
+      </section>
+      <section class="sb-sec">
+        <div class="sb-sec-head"><h2>请求与恢复</h2><i class="sb-en">Recovery</i><span class="sb-sec-rule"></span></div>
+        <dl class="sb-kv" data-slot="home-faults"></dl>
+      </section>
+    </div>
+    <p class="sb-note">用量按模型回报的 Token 统计。显影只计插件补读，原生显影由 AstrBot 处理。积压和隔离数从群记忆实时读取。</p>
   </main>
 
   <!-- ═════ 锚定巡查 · 记录与复盘 ═════ -->
@@ -234,6 +244,8 @@
     <div class="sb-tabs" role="tablist" data-tabs="chips">
       <button type="button" role="tab" data-tab="members">引航者<small>群友</small></button>
       <button type="button" role="tab" data-tab="digests">意识海<small>话题摘要</small></button>
+      <button type="button" role="tab" data-tab="experiences">共同经历</button>
+      <button type="button" role="tab" data-tab="held">隔离区</button>
       <button type="button" role="tab" data-tab="glossary">战术短语<small>群内黑话</small></button>
     </div>
 
@@ -258,9 +270,23 @@
     </div>
 
     <div class="pg-panel" role="tabpanel" data-panel="chips:digests" hidden>
-      <p class="sb-note">群里每攒够一批消息，她就整理成一小段，回答时拿来当背景。最多留 30 段，再多就把最旧的挤掉。</p>
+      <div data-slot="chips-queue" aria-live="polite"></div>
+      <details class="pg-pending" data-slot="chips-pending">
+        <summary>核对待整理消息</summary>
+        <div class="pg-stack" data-slot="chips-backlog"></div>
+      </details>
+      <div class="sb-sec-head"><h2>话题摘要</h2><i class="sb-en">Digests</i><span class="sb-sec-rule"></span><span class="sb-sec-aside">保留最近 30 段</span></div>
       <ol class="sb-flow" data-slot="chips-digests"></ol>
       <div class="pg-stack" data-slot="chips-digests-pager"></div>
+    </div>
+
+    <div class="pg-panel" role="tabpanel" data-panel="chips:experiences" hidden>
+      <div class="pg-stack" data-slot="chips-experiences"></div>
+    </div>
+
+    <div class="pg-panel" role="tabpanel" data-panel="chips:held" hidden>
+      <p class="sb-note">这些消息已经单独放好，后面的群聊可以继续整理。移回待整理后，可以在意识海点「立即整理」。</p>
+      <div class="pg-stack" data-slot="chips-held"></div>
     </div>
 
     <div class="pg-panel" role="tabpanel" data-panel="chips:glossary" hidden>

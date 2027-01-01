@@ -263,7 +263,7 @@ AstrBot 里的面板是 [`views/starboard/index.html`](../../views/starboard/ind
 | 刷新键 | `sb-reload` | 圆弧是倒计时，走满一圈页面自己读一次。`data-live` 由页面脚本写：`wait` 正在数（一圈多久写在 `--sb-wait`），`busy` 正在读，`held` 先停着（原因写在 `title` 里），`fault` 上一回没读到。不写 `data-live` 就是个普通的刷新键 |
 | 有新记录的小条 | `sb-news-row`、`button.sb-news` | 清单顶上的一条：`<b>有 3 条新记录</b><small>点这里看</small>`。页面自己刷新时不替人挪清单，有新的只放这张条，点了才换上来。三套主题各画各的：纸片是黄便条，大厅是斜切的墨色条，平板是奶黄的胶囊 |
 | 小菜单 | `sb-menu` | 换分所用。位置由页面脚本算，方向键上下走，Esc 关。选项很长时加 `is-list`：菜单跟着最长的那一项变宽，一行写不下就折行，太高了自己滚。最后可以放一段 `p.sb-menu-note` 说明 |
-| 长名字 | `sb-id` | 模型名、提供商 ID 这种前面带着好几层的一长串：`<span class="sb-id"><i>relay/shared-pool/anthropic/</i><b>claude-haiku-5-5</b></span>`，前面淡、末尾粗，从哪里切由页面脚本定（`pages.js` 的 `idOf()`）。只能占一行的地方加 `is-line`，放不下先省前面，末尾一直看得见 |
+| 长名字 | `sb-id` | 模型名、提供商 ID 这种前面带着好几层的一长串：`<span class="sb-id"><i>relay/shared-pool/google/</i><b>gemini-4-carbon</b></span>`，前面淡、末尾粗，从哪里切由页面脚本定（`pages.js` 的 `idOf()`）。只能占一行的地方加 `is-line`，放不下先省前面，末尾一直看得见 |
 | 点开是菜单的下拉框 | `button.sb-select.sb-pick` | 样子和下拉框一样，点开的是 `sb-menu is-list`。系统的下拉框写不全长名字，才用它。点击、上下键都要能打开，见 `pages.js` 的 `openModels()` |
 | 对照表 | `dl.sb-kv` | 一行一个 `<div><dt>名目</dt><dd>值<small>补一句</small></dd></div>`。值很长的那行加 `is-long`，换成上下排 |
 | 状态记号 | `sb-state` | `data-state="on\|wait\|off\|fault\|star"`：实心是正常，空心是等着，虚线是没开，波动用各主题专用的记号，星是挑出来的。加 `is-bare` 只留记号，字留给读屏软件 |

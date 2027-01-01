@@ -54,9 +54,36 @@ def cost(response) -> int:
     return sum(int(n) for n in parts if type(n) in (int, float) and n > 0)
 
 
+_STATUS = re.compile(_CODE + r"([45]\d\d)\b", re.I)
+_REJECTION = re.compile(
+    r"""(?:^|\b403\b(?:\s*[-:])?|\b(?:permissiondeniederror|code|type|reason|message|error)["']?\s*[:=])"""
+    r"""\s*["']?blocked_(input|output)\b""", re.I,
+)
+
+
 def blame(exc: BaseException) -> str:
-    """One fixed word for what went wrong, or nothing when it is not a known kind."""
-    said = f"{type(exc).__name__} status {getattr(exc, 'status_code', '-')} {exc}"[:2000]
+    """Classify errors without treating a quoted user prompt as a rejection signal."""
+    text = str(exc)[:2000]
+    status = getattr(exc, "status_code", None)
+    if not status and (match := _STATUS.search(text)):
+        status = int(match[1])
+    if status == 451:
+        return "输出拦截"
+    if status in (None, 403):
+        body = getattr(exc, "body", None)
+        detail = body.get("error", body) if isinstance(body, dict) else None
+        if isinstance(detail, dict):
+            for field in ("code", "type", "reason", "message"):
+                marker = str(detail.get(field, "")).strip().lower()
+                if marker in ("blocked_input", "blocked_output"):
+                    return "输入拦截" if marker == "blocked_input" else "输出拦截"
+        if match := _REJECTION.search(text):
+            return "输入拦截" if match[1].lower() == "input" else "输出拦截"
+    if status == 401:
+        return "鉴权失败"
+    if status and str(status).startswith("5"):
+        return "服务出错"
+    said = f"{type(exc).__name__} status {status or '-'} {text}"
     return next((word for word, sign in _BLAME if re.search(sign, said, re.I)), "")
 
 

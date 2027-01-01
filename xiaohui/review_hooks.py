@@ -258,13 +258,24 @@ class Journal:
         row = event.get_extra(_KEY, None)
         if not row:
             return
-        try:
-            provider = await self.context.get_current_chat_provider_id(
-                umo=event.unified_msg_origin
-            )
-        except Exception:  # noqa: BLE001 - host versions raise different provider lookup errors
-            provider = ""
+        provider = event.get_extra("_xh_provider", None)
+        if not provider:
+            try:
+                provider = await self.context.get_current_chat_provider_id(
+                    umo=event.unified_msg_origin
+                )
+            except Exception:  # noqa: BLE001 - host versions raise different provider lookup errors
+                provider = ""
         info = row["decision"]
+        if background := event.get_extra("_xh_background", ""):
+            info["本轮群记忆"] = background
+        trimmed = event.get_extra("_xh_trimmed", {})
+        if any(trimmed.values()):
+            info["精简上下文"] = " · ".join(
+                f"{label} {trimmed[key]}" for key, label in (
+                    ("reasoning", "历史推理"), ("tools", "工具"), ("skills", "技能说明")
+                ) if trimmed.get(key)
+            )
         batch = event.get_extra("_xh_question_batch", None)
         if batch and batch.accepted.is_set():
             info["同题提问"] = len(batch.questions)
@@ -304,6 +315,14 @@ class Journal:
         )
         event.set_extra(_ASKED, time.monotonic())
 
+    async def recovery(self, event, result):
+        row = event.get_extra(_KEY, None)
+        if not self.enabled or not row:
+            return
+        row["decision"]["请求结果"] = result
+        if result != "恢复成功":
+            await self.write(event, stage="请求未完成", reason=result)
+
     async def response(self, event, resp):
         if not self.enabled or getattr(resp, "is_chunk", False):
             return
@@ -311,6 +330,8 @@ class Journal:
         if not row:
             return
         model = reported_model(resp)
+        if event.get_extra("_xh_browser_busy", False):
+            row["decision"]["浏览器"] = "会话已满，暂停 60 秒"
         if model:
             if row.get("model") and row["model"] != model:
                 row["decision"]["配置模型"] = row["model"]

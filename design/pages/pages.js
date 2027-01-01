@@ -20,7 +20,7 @@
     home: { list: "", route: "", live: false },
     patrol: { tab: "records", kind: "all", status: "all", model: "", mode: "", size: 30, q: "", page: 1, id: 0, items: [], total: 0, saved: 0, lost: null, pages: 1, news: 0, sig: "", cmp: "", live: false, retell: null,
               models: [], whole: 0, view: "", land: "", item: null },   // models 菜单里的模型名；whole 整间分所几条；view 列表上摆着的是哪一页；land 见 loadList；item 右边摆着的那一条
-    chips: { tab: "members", q: "", sort: "recent", page: 1, who: "", dpage: 1, sig: "" },
+    chips: { tab: "members", q: "", sort: "recent", page: 1, who: "", dpage: 1, held: 1, experiences: 1, backlog: 1, sig: "" },
     atlas: { tab: "entries", cat: "超弦体", q: "", page: 1, title: "星绘", tcat: "超弦体", aq: "", apage: 1, probe: "小绘，守护星芒冷却要多久", view: null }
   };
 
@@ -371,6 +371,8 @@
       var s = step("requests", bad ? "fault" : now ? "now" : gone ? "todo" : "done", bad || (now ? "进行中" : gone ? "没有下文" : MODE[d.mode] || result),
         bad ? "没有写成，" + (trace.requests && trace.requests.fault || bad) : now ? "正在写" : gone ? LOST : result, [
           fact("回答口吻", MODE[d.mode]),
+          fact("请求结果", dec["请求结果"] === "恢复成功" ? "输入拦截后，仅带当轮内容重试成功" : dec["请求结果"]),
+          fact("本轮群记忆", dec["本轮群记忆"], true), fact("精简上下文", dec["精简上下文"]), fact("浏览器", dec["浏览器"]),
           idFact("模型", d.model), idFact("配置模型", dec["配置模型"]),
           fact("模型依据", (from ? from[2] : dec["模型依据"] || "") + (dec["配置模型"] ? "。和配置里写的不一样，不等于换了模型，各家报的名字和前缀常常不同" : ""), true),
           later != null && fact("起草期间新消息", later ? later + " 条，从听到这句算起" + (whole && !trace.recheck ? "，没有触发复核" : "") : "没有"), fact("回复方式", dec["回复方式"]), fact("提示词版本", d.prompt_version),
@@ -456,6 +458,7 @@
         var parts = d.search.split(" · "), got = /获取到|命中/.test(parts[1] || "");
         step("search", "done", got ? "查到了" : "没查到", "先去网上查了一下", [fact("来源", parts[0]), fact("结果", parts[1]), fact("经过", trace.search && trace.search.note, true)]);
       }
+      if (d.stage === "请求未完成") { draft(d.reason || d.stage); return steps; }
       if (wrote || !d.reply) draft("");               // 现成的那句问候不过模型，就没有起草这一环
       var sending = live === "send", unsent = lost === "send";
       step("send", d.reply ? "done" : sending ? "now" : "todo", d.reply ? "已发送" : sending ? "正在发" : unsent ? "没有下文" : "还没到",
@@ -583,6 +586,9 @@
     S.room = i;
     S.patrol.page = 1; S.patrol.id = 0; S.patrol.kind = "all"; S.patrol.status = "all"; S.patrol.q = ""; S.patrol.model = ""; S.patrol.mode = ""; S.patrol.item = null; S.patrol.lost = null;
     S.chips.page = 1; S.chips.who = ""; S.chips.q = ""; S.chips.dpage = 1;
+    S.chips.held = 1; S.chips.experiences = 1; S.chips.backlog = 1;
+    slot("chips-pending").open = false;
+    fill(slot("chips-backlog"), []);
     drawShell();
     setHash("#" + S.page);
     show(S.page);
@@ -773,7 +779,8 @@
     if (set.search_enabled && !B.sources.length) notes.push("天文望远镜开着，但是没有一个来源能用。去 AstrBot 里启用联网搜索的工具，或者在插件设置里换一个来源。");
     if (set.planner_mode !== "local" && !set.planner_ready) notes.push("判断模型没有就绪，她想主动开口或者续聊的时候会先旁听。");
     if (set.smart_participation && !B.chime) notes.push("没有配搭话模型，她现在不会主动开口。");
-    if (r.digest_failures) notes.push("意识海连着 " + r.digest_failures + " 次没有整理成。");
+    var queue = r.digest || {};
+    if (r.digest_failures) notes.push("意识海连续失败 " + r.digest_failures + " 次，最近一次" + (queue.last_error || "请求未完成") + "。待整理 " + n(queue.pending) + " 条。");
     slot("home-alert").hidden = !notes.length;
     $("p", slot("home-alert")).textContent = notes.join(" ");
 
@@ -843,9 +850,22 @@
       extra.length ? { k: "没查到是因为", v: extra.map(function (k) { return k + " " + s[k]; }).join("，"), long: true } : null
     ]);
     var im = g.images;
+    var costs = g.costs || {}, faults = g.faults || {}, input = n(t.input_other) + n(t.input_cached);
+    fillKv(slot("home-costs"), [
+      { k: "对话输入缓存命中率", v: input ? (100 * n(t.input_cached) / input).toFixed(1) + "%" : "暂无回报" },
+      { k: "对话", v: comma(input + n(t.output)) },
+      { k: "判断 / 复核", v: comma(costs["判断"]) + " / " + comma(costs["复核"]) },
+      { k: "主动搭话", v: comma(costs["搭话"]) },
+      { k: "摘要", v: comma(costs["摘要"]) },
+      { k: "图片补读", v: im.reported ? comma(im.tokens) : "暂无回报" }
+    ]);
+    fillKv(slot("home-faults"), [{ k: "待整理 / 隔离", v: comma(queue.pending) + " / " + comma(queue.held) },
+      queue.error_at && { k: "上次整理失败", v: queue.last_error, small: when(queue.error_at) }
+    ].concat(Object.keys(faults).map(function (key) { return { k: key, v: faults[key] + " 次" }; })));
     fillKv(slot("home-images"), [
       { k: "收到", v: n(im.seen) + " 张" }, { k: "显影", v: n(im.caption) + " 张" }, { k: "没显出来", v: n(im.failed) + " 张", fault: im.failed > 0 },
-      { k: "追问图里的事", v: n(im.follow) + " 次" }, { k: "定向看图", v: n(im.targeted) + " 次" }
+      { k: "追问图里的事", v: n(im.follow) + " 次" }, { k: "定向看图", v: n(im.targeted) + " 次" },
+      { k: "图注复用", v: n(im.reused) + " 次" }, { k: "缩小 / 暂缓", v: n(im.resized) + " / " + n(im.deferred) }
     ]);
     fillKv(slot("home-memory"), (mem ? [
       { k: "引航者", v: comma(mem.members) + " 位", small: "有印象 " + comma(mem.profiles) },
@@ -1476,8 +1496,10 @@
     if (roomId()) return null;
     return ["这间分所的印象现在看不了", "印象、摘要和黑话都是从聊天里整理出来的，只对开了记录的分所、能看记录的账号开放。" + noRecords()[1] + "上面四个数不受影响。"];
   }
-  // 印象是整理话题摘要的时候才改的。这几个数没变，这一页就没有新东西
-  function chipsSig() { var m = room().memory || {}; return [roomId(), S.boot.memory_on, m.members, m.profiles, m.digests, m.glossary].join("|"); }
+  function chipsSig() {
+    var m = room().memory || {}, q = room().digest || {};
+    return [roomId(), S.boot.memory_on, m.members, m.profiles, m.digests, m.glossary, q.last_success, q.error_at, q.held].join("|");
+  }
   function renderChips() {
     var c = S.chips, mem = room().memory || {}, shut = memoryShut(), mine = latest("chips");
     c.sig = chipsSig();
@@ -1489,6 +1511,7 @@
     slot("chips-q").value = c.q;
     slot("chips-sort").value = c.sort;
     if (c.tab === "digests") return drawDigests();
+    if (c.tab === "experiences" || c.tab === "held") return drawArchive(c.tab);
     if (c.tab === "glossary") return drawGlossary();
     return Promise.all([call("memory", { action: "members", group: roomId(), q: c.q.trim(), sort: c.sort, page: c.page, size: MEMBERS }), names(), drafts()]).then(function (all) {
       var res = all[0];
@@ -1527,7 +1550,7 @@
   }
   function drawMember(m, total) {
     var facts = m.facts, rank = m.rank, mine = latest("member");
-    function of() { var kinds = arguments; return facts.filter(function (f) { return Array.prototype.indexOf.call(kinds, f.kind) >= 0; }); }
+    function of() { var kinds = arguments; return facts.filter(function (f) { return !paused(f) && Array.prototype.indexOf.call(kinds, f.kind) >= 0; }); }
     function field(kind, name, en, list, none) {
       return el("div.sb-field", { "data-kind": kind }, [el("dt", null, [el("span", { text: name }), el("i.sb-en", { text: en })]),
         el("dd", null, list.length ? list.map(function (t) { return el("p", null, say(t)); }) : el("p", { text: none }))]);
@@ -1547,17 +1570,24 @@
         field("log", "观测记录", "Observation log", of("base", "fact").map(function (f) { return f.note; }), "还没记下什么。"),
         field("quote", "个性语录", "Personal quote", of("joke").map(function (f) { return f.note; }), "还没有群梗。"),
         field("life", "生活", "Lifestyle", of("preference").map(function (f) { return "偏好：" + f.note; }).concat(of("trend").map(function (f) { return "近况：" + f.note; })), "还不知道。"),
-        field("archive", "综合档案", "Data archive", ["发言 " + comma(m.msg_count) + " · 记了 " + facts.length + " 条 · " + monthDay(m.updated_at) + " 更新"], "")
+        field("archive", "综合档案", "Data archive", ["发言 " + comma(m.msg_count) + " · 记了 " + facts.length + " 条 · " + monthDay(m.updated_at) + " 更新"].concat(m.aliases && m.aliases.length ? ["曾用名 " + m.aliases.join("、")] : []), "")
       ])
     ]);
-    var table = facts.length ? el("div.pg-scroll", null, el("table.sb-table", null, [
-      el("thead", null, el("tr", null, [el("th", { text: "印象" }), el("th", { text: "类别" }), el("th.is-num", { text: "印证" }), el("th.is-num", { text: "还记多久" }), el("th", null, el("span.sb-vh", { text: "操作" }))])),
-      el("tbody", null, facts.map(function (f, at) {
-        var kept = f.kind === "base";                  // 长期印象不过期，也不数印证了几次
-        return el("tr", null, [el("td.pg-wrap", null, say(f.note)), el("td.pg-nowrap", { text: FACT[f.kind] || f.kind }), el("td.is-num", { text: kept ? "—" : f.hits + " 次" }), el("td.is-num", { text: kept ? "一直记着" : leftOf(f.expires_at) }),
-          el("td.is-num", null, el("button.sb-link.is-danger", { type: "button", text: "忘掉", on: { click: function () { forget(m, f, at); } } }))]);
-      }))
-    ])) : emptyBox("还没有这位引航者的印象", "发言还不够多，或者说的都是不用记的话。");
+    var table = facts.length ? el("div.pg-records", null, facts.map(function (f, at) {
+      var kept = f.kind === "base", duration = kept ? "长期" : f.hits + " 次印证 · " + leftOf(f.expires_at);
+      return el("article.pg-record", null, [
+        el("div.pg-source", null, [state(paused(f) ? "wait" : "on", sourceOf(f)), FACT[f.kind] || f.kind, duration, f.at ? when(f.at) : ""]),
+        el("b", null, say(f.note)),
+        f.evidence ? el("blockquote", null, [f.speaker ? who(f.speaker) : "原话", "　", say(f.evidence)]) : null,
+        el("div.pg-line-actions", null, [
+          f.source && actionLink(paused(f) ? "核对印象" : "纠正", function () { correct(m, f); }),
+          f.source && !f.excluded && actionLink(f.hidden ? "解除暂停" : "暂停使用", function () {
+            changeMemory({ action: "fact", member: m.id, fact: f.id, op: f.hidden ? "restore" : "hide" });
+          }),
+          actionLink("忘掉", function () { forget(m, f, at); }, true)
+        ])
+      ]);
+    })) : emptyBox("还没有这位引航者的印象", "发言还不够多，或者说的都是不用记的话。");
     var recent = el("div.sb-list");
     var head = el("section.sb-sec", { style: "--sb-wobble:1" }, [
       el("div.sb-sec-head", null, [el("h2", { text: "记忆芯片" }), el("i.sb-en", { text: "Memory chip" }), el("span.sb-sec-rule"), el("span.sb-sec-aside", { text: "发言第 " + rank + " · 共 " + comma(total) + " 位" })]),
@@ -1565,7 +1595,7 @@
     ]);
     fill(slot("chips-detail"), [
       head,
-      sec("每一条印象", "Notes", "印证得越多，记得越久", table),
+      sec("每一条印象", "Notes", "来源与原话", table),
       sec("最近和这位有关的几句", "Recent", null, recent)
     ]);
     return call("review", { action: "list", group: roomId(), q: m.nickname, size: 3 }).then(function (res) {
@@ -1574,12 +1604,37 @@
       else fill(recent, emptyBox("记录里还没有这位的话"));
     }, function (e) { if (mine()) fill(recent, emptyBox("这几句没有读到", e.message)); });
   }
+  function actionLink(label, click, danger) {
+    return el("button.sb-link" + (danger ? ".is-danger" : ""), { type: "button", text: label, on: { click: click } });
+  }
+  function paused(item) { return item.hidden || item.excluded || ["legacy", "retold", "inference"].indexOf(item.source) >= 0; }
+  function sourceOf(f) {
+    var source = { self: "本人自述", manual: "人工确认", legacy: "旧档待核", inference: "推测待核", retold: "转述待核", joke: "群聊玩笑" };
+    return (source[f.source] || "已有印象") + (f.excluded ? " · 排除词" : f.hidden ? " · 已暂停" : "");
+  }
+  function changeMemory(body) {
+    var group = roomId();
+    body.group = group;
+    return call("memory", body).then(function () {
+      if (roomId() !== group) return;
+      if (body.section === "held" || body.section === "backlog") { boot(true); return; }
+      return redraw("chips");
+    }, function (e) { return sorry("没有保存", e).then(function () { redraw("chips"); }); });
+  }
+  function correct(m, f) {
+    var input = el("input.sb-input", { type: "text", maxlength: 140, value: f.note, required: true });
+    ask({ title: "核对这条印象", yes: "确认使用", body: el("label.pg-edit", null, [who(m.nickname), input]),
+      text: f.evidence ? ["原话　", say(f.evidence)] : "这条缺少可以回查的原话。确认后会标为人工确认。"
+    }).then(function (yes) {
+      if (yes) return changeMemory({ action: "fact", member: m.id, fact: f.id, op: "confirm", note: input.value.trim() });
+    });
+  }
   function forget(m, f, at) {                         // at：这一条在表里排第几
     ask({ title: "让她忘掉这一条？", text: ["「", say(f.note), "」忘掉以后，她回答时不会再用到。群里以后再提起，她可能重新记下。"], yes: "忘掉" }).then(function (yes) {
       if (!yes) return;
       call("memory", { action: "forget", group: roomId(), member: m.id, fact: f.id }).then(function () {
         redraw("chips").then(function () {             // 按过的那个按钮没了：焦点给补到这个位置上的一条，一条不剩就回到左边这位
-          var left = $$("tbody button", slot("chips-detail"));
+          var left = $$(".pg-record .is-danger", slot("chips-detail"));
           if (left.length) left[Math.min(at, left.length - 1)].focus(); else refocus(slot("chips-list"), ".is-selected");
         });
       }, function (e) {
@@ -1587,18 +1642,89 @@
       });
     });
   }
+  function drawQueue() {
+    var q = room().digest, box = slot("chips-queue");
+    slot("chips-pending").hidden = !q || !q.pending;
+    if (!q || !q.batch) { box.hidden = true; return; }
+    box.hidden = false;
+    var left = q.retry_at - nowTs(), busy = q.running, waiting = left > 0 && !busy;
+    var status = busy ? "正在整理" : waiting ? wait(left) + " 后重试" : q.pending >= q.batch ? "等待整理" : q.pending ? "等下一批" : "已整理完";
+    var run = el("button.sb-btn.is-primary", { type: "button", disabled: !q.pending || busy, on: { click: function () {
+      var group = roomId();
+      run.disabled = true;
+      call("panel", { action: "summarize", group: group }).then(function () {
+        if (group === roomId()) { q.running = true; drawQueue(); plan(1100); }
+      }, function (e) { run.disabled = false; sorry("没有启动整理", e); });
+    } } }, el("span", { text: busy ? "正在整理" : "立即整理" }));
+    fill(box, sec("整理进度", "Queue", state(waiting ? "wait" : "on", status), [
+      el("div.pg-queue", null, [kv([
+        { k: "待整理", v: comma(q.pending) + " 条", small: "每 " + q.batch + " 条自动整理" },
+        { k: "最早积压", v: q.oldest ? when(q.oldest) : "无" },
+        { k: "隔离区", v: comma(q.held) + " 条" }
+      ]), kv([
+        { k: "上次成功", v: q.last_success ? when(q.last_success) : "还没有" },
+        { k: "上次失败", v: q.last_error || "无", small: q.error_at ? when(q.error_at) : "", fault: q.failures > 0 },
+        { k: "连续失败", v: comma(q.failures) + " 次", small: waiting ? "预计 " + clock(q.retry_at, true) + " 重试" : "" }
+      ])]),
+      el("div.pg-line-actions", null, [run, q.held > 0 && actionLink("查看隔离消息", function () { S.chips.tab = "held"; redraw("chips"); }),
+        el("span.sb-note", { text: "手动整理会把剩余消息一并交给摘要模型。" })])
+    ]));
+  }
+  function archiveActions(section, row) {
+    if (!row.id) return null;
+    var held = section === "held", op = row.hidden ? "restore" : "hide";
+    function change(kind) { return changeMemory({ action: "change", section: section, id: row.id, op: kind }); }
+    if (section === "backlog") {
+      return actionLink("移入隔离区", function () { change("hold"); });
+    }
+    return el("div.pg-line-actions", null, [
+      row.excluded ? state("wait", "命中群记忆排除词") : actionLink(held ? "移回待整理" : row.hidden ? "恢复使用" : "暂停使用", function () { change(op); }),
+      actionLink("删除", function () {
+        ask({ title: "删除这条记录？", text: say(row.text || row.digest_text), yes: "删除" }).then(function (yes) { if (yes) change("delete"); });
+      }, true)
+    ]);
+  }
+  function drawArchive(tab) {
+    var mine = latest(tab), c = S.chips, group = roomId(), held = tab === "held", pending = tab === "backlog";
+    return Promise.all([call("memory", { action: tab, group: group, page: c[tab], size: 8 }), names()]).then(function (all) {
+      if (!mine() || (pending ? "digests" : tab) !== c.tab || group !== roomId()) return;
+      var res = all[0], pages = Math.max(1, Math.ceil(res.total / 8)), box = slot("chips-" + tab);
+      if (c[tab] > pages) { c[tab] = pages; return drawArchive(tab); }
+      if (!res.total && pending) { fill(box, emptyBox("这一批已经处理完")); return; }
+      if (!res.total) { fill(box, emptyBox(held ? "没有隔离消息" : "还没有共同经历", held ? "整理时单独被拦的消息会留在这里。" : "两位以上群友提到同一件事，核对过原话后才会记下来。")); return; }
+      var records = el("div.pg-records", null, res.items.map(function (r) {
+        var reason = pending ? "待整理" : held ? r.reason : paused(r) ? "已暂停" : "使用中";
+        return el("article.pg-record", null, [
+          el("div.pg-source", null, [state(held || paused(r) ? "wait" : "on", reason), when(r.at), r.nickname ? who(r.nickname) : ""]),
+          el("p", null, say(r.text)), (r.evidence || []).map(function (m) {
+            return el("blockquote", null, [who(m.nickname), " · " + when(m.at) + "　", say(m.text)]);
+          }), tab === "experiences" && !r.evidence.length ? el("p.sb-note", { text: "原话已超出本地保留范围。" }) : null,
+          archiveActions(tab, r)
+        ]);
+      }));
+      var row = el("div.sb-pager-row");
+      pager(row, "共 " + comma(res.total) + " 条", c[tab], pages, function (to) { c[tab] = to; redraw("chips", function () { return drawArchive(tab); }); });
+      fill(box, [records, row]);
+    });
+  }
   function drawDigests() {
+    drawQueue();
+    if (slot("chips-pending").open) return Promise.all([drawArchive("backlog"), digestList()]);
+    return digestList();
+  }
+  function digestList() {
     var c = S.chips, mine = latest("digests");
-    return call("memory", { action: "digests", group: roomId(), page: c.dpage, size: 5 }).then(function (res) {
+    return Promise.all([call("memory", { action: "digests", group: roomId(), page: c.dpage, size: 5 }), names()]).then(function (all) {
+      var res = all[0];
       if (!mine()) return null;
       var pages = Math.max(1, Math.ceil(res.total / 5)), box = slot("chips-digests");
       if (c.dpage > pages) { c.dpage = pages; return drawDigests(); }
       box.hidden = !res.items.length;
       fill(box, res.items.map(function (d, i) {
-        var newest = c.dpage === 1 && !i;
+        var newest = c.dpage === 1 && !i && !paused(d);
         return el("li" + (newest ? ".is-now" : ""), null, [
-          el("div.sb-flow-head", null, [el("b", { text: when(d.created_at) }), el("span.sb-flow-sum", { text: newest ? "最新的一段，她现在拿它当背景" : "" }), el("span.sb-flow-meta", { text: "整理了 " + d.msg_count + " 句" })]),
-          el("div.sb-flow-body", null, el("p", null, say(d.digest_text)))
+          el("div.sb-flow-head", null, [el("b", { text: when(d.created_at) }), el("span.sb-flow-sum", { text: paused(d) ? "已暂停" : newest ? "最新的一段" : "" }), el("span.sb-flow-meta", { text: "整理了 " + d.msg_count + " 句" })]),
+          el("div.sb-flow-body", null, [el("p", null, say(d.digest_text)), archiveActions("digests", d)])
         ]);
       }));
       var row = el("div.sb-pager-row");
@@ -1851,6 +1977,9 @@
   });
   slot("patrol-reset").addEventListener("click", clearFilters);
   typed("patrol-q", function (v) { S.patrol.q = v; refilter(); });
+  slot("chips-pending").addEventListener("toggle", function () {
+    if (this.open) redraw("chips", function () { return drawArchive("backlog"); });
+  });
   slot("chips-sort").addEventListener("change", function () { S.chips.sort = this.value; S.chips.page = 1; redraw("chips"); });
   typed("chips-q", function (v) { S.chips.q = v; S.chips.page = 1; redraw("chips"); });
   typed("atlas-q", function (v) { S.atlas.q = v; S.atlas.page = 1; redraw("atlas"); });
@@ -1920,6 +2049,7 @@
     for (i = 0; was && i < res.rooms.length; i++) if (keyOf(res.rooms[i]) === was) S.room = i;
   }
   function inFlight() {                               // 眼前有没有一句话还在路上
+    if (S.page === "chips" && S.chips.tab === "digests") return !!(room().digest || {}).running;
     return S.page === "home" ? S.home.live : S.page === "patrol" ? S.patrol.live || S.patrol.items.some(nowOf) : false;
   }
   function held() {                                   // 现在为什么不读。null 是可以读；空字符串是等一下就好，不用说
@@ -2035,10 +2165,11 @@
   }
   function softChips() {
     var box = slot("chips-detail"), at;
+    if (S.chips.tab === "digests" && !memoryShut()) drawQueue();
     if (chipsSig() === S.chips.sig) return null;
-    at = $$("tbody button", box).indexOf(document.activeElement);
+    at = $$(".pg-record button", box).indexOf(document.activeElement);
     return quietly("chips", renderChips).then(function () {
-      var left = $$("tbody button", box);
+      var left = $$(".pg-record button", box);
       if (at >= 0 && left.length) left[Math.min(at, left.length - 1)].focus();
     });
   }

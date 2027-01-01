@@ -110,6 +110,7 @@ class VisionTests(unittest.IsolatedAsyncioTestCase):
             llm_generate=self.generate,
         )
         self.bridge = VisionBridge(context, self.cfg, self.cache, self.stats)
+        self.addCleanup(self.bridge.reads.close)
 
     async def attach(self, ev, req=None):
         req = req or request()
@@ -204,6 +205,76 @@ class VisionTests(unittest.IsolatedAsyncioTestCase):
         await self.attach(Event("5", "右上角文字"))
         await self.attach(Event("6", "第一行写了什么"))
         self.assertEqual(self.generate.await_count, 3)
+
+    async def test_duplicate_content_reuses_only_same_group_asker_model_and_question(
+        self,
+    ):
+        self.generate.return_value = SimpleNamespace(
+            completion_text="内部内容</think>左下角 A17",
+            usage=SimpleNamespace(input_other=31, input_cached=6, output=4),
+        )
+        self.bridge.context.get_config = lambda umo: self.session
+        results = await asyncio.gather(
+            *(
+                self.attach(Event(mid, "左下角那几行", Image()))
+                for mid in ("one", "two")
+            )
+        )
+        for result, text in results:
+            self.assertEqual(result.caption, "左下角 A17")
+            self.assertNotIn("内部内容", text)
+        self.generate.assert_awaited_once()
+        stats = self.stats["g"]
+        self.assertEqual((stats["targeted"], stats["reused"]), (1, 1))
+        self.assertEqual((stats["reported"], stats["tokens"]), (1, 41))
+        await self.attach(Event("three", "左下角那几行", Image(), sender="b"))
+        await self.attach(Event("four", "左下角那几行", Image(), group="other"))
+        await self.attach(Event("five", "右上角的字", Image()))
+        self.session["provider_settings"]["default_image_caption_provider_id"] = "new"
+        await self.attach(Event("six", "左下角那几行", Image()))
+        self.assertEqual(self.generate.await_count, 5)
+        self.assertEqual((stats["reported"], stats["tokens"]), (4, 164))
+
+    async def test_failed_content_is_not_reused_on_a_new_message_or_after_expiry(self):
+        self.bridge.reads.ttl = 0.01
+        self.generate.side_effect = [
+            TimeoutError(),
+            SimpleNamespace(completion_text="旧字"),
+            SimpleNamespace(completion_text="新字"),
+        ]
+        first, _ = await self.attach(Event("first", "左下角那几行", Image()))
+        self.assertFalse(first.caption)
+        second, _ = await self.attach(Event("second", "左下角那几行", Image()))
+        self.assertEqual(second.caption, "旧字")
+        await asyncio.sleep(0.03)
+        third, _ = await self.attach(Event("third", "左下角那几行", Image()))
+        self.assertEqual(third.caption, "新字")
+        self.assertEqual(self.generate.await_count, 3)
+        self.assertEqual(
+            (self.stats["g"]["reported"], self.stats["g"]["tokens"]), (0, 0)
+        )
+
+    async def test_cancelled_queued_detail_never_blocks_future_requests(self):
+        reads = self.bridge.reads
+        background = await reads.reserve(("bg",), passive=True)
+        owner = await reads.reserve(("direct",))
+        queued = asyncio.create_task(reads.reserve(("waiting",)))
+        observer = asyncio.create_task(reads.reserve(("observer",), passive=True))
+        await asyncio.sleep(0)
+        self.assertFalse(queued.done())
+        self.assertFalse(observer.done())
+        queued.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await queued
+        reads.finish(owner)
+        result, _ = await asyncio.wait_for(
+            self.attach(Event("direct", "读图", Image())), 1
+        )
+        self.assertTrue(result.caption)
+        self.assertFalse(observer.done())
+        reads.close()
+        self.assertEqual(await asyncio.wait_for(observer, 1), "")
+        self.assertTrue(background.result.done())
 
     async def test_no_model_fallback_or_error_leak(self):
         self.generate.side_effect = RuntimeError("private-provider-data")

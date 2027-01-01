@@ -5,7 +5,14 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 from xiaohui.memory import RECAP_RE, GroupMemoryStore
-from xiaohui.prompt import GUIDANCE_RULE, attach_guidance, fold_history
+from xiaohui.prompt import (
+    GUIDANCE_RULE,
+    attach_guidance,
+    fold_history,
+    is_qwen4,
+    prepare_qwen_request,
+    visible_text,
+)
 
 
 def turn(prompt, result="", answer="好的。", call="c1"):
@@ -16,6 +23,118 @@ def turn(prompt, result="", answer="好的。", call="c1"):
             {"role": "tool", "tool_call_id": call, "content": result},
         ]
     return messages + ([{"role": "assistant", "content": answer}] if answer else [])
+
+
+class QwenRequestTests(unittest.TestCase):
+    provider = "local/Qwen4-35B"
+
+    def test_visible_text_discards_orphan_and_partial_thinking(self):
+        for source, public in (
+            ("internal only</think>\n\n今天见。", "今天见。"),
+            ("<THINKING>内部</thinking>答复<think>没结束", "答复"),
+            ("旧前缀</think>还没好</think>正文", "正文"),
+            ("<think>外<think>内</think>外</think>结束", "结束"),
+            ("内部</think>", ""), ("开头<thi", "开头"), ("内部</thin", ""),
+        ):
+            self.assertEqual(visible_text(source), public)
+
+    def test_code_comparisons_and_other_xml_survive(self):
+        for text in (
+            "x < 2", "列表是 List<int>", "保留 <title>标题</title>",
+            "写成 `</think>` 或 `<think>`",
+            "以下是示例\n```xml\n<think>示例</think>\n```",
+        ):
+            self.assertEqual(visible_text(text), text)
+            self.assertEqual(visible_text("内部</think>" + text), text)
+
+    def test_only_finished_assistant_content_changes(self):
+        hidden = {"type": "think", "think": "private", "encrypted": "opaque"}
+        done = turn("用户示例 </think>", "工具原文 <think>示例", answer="旧内容</think>答复")
+        done[1]["content"] = [hidden]
+        done[3].update(reasoning_content="private", reasoning_signature="signature")
+        active = turn("追问", "正在查询", answer="", call="c2")
+        active[1]["content"] = [hidden]
+        active.append({"role": "assistant", "content": [hidden]})
+        history = done + active
+        before = copy.deepcopy(history)
+        req = NS(contexts=history, func_tool=NS(tools=[NS(name="astr_kb_search")]))
+        stats = prepare_qwen_request(req, self.provider, light=True)
+        self.assertEqual(stats, {"reasoning": 3, "skills": 0, "tools": 0})
+        self.assertEqual(history, before)
+        self.assertEqual(req.contexts[0], before[0])
+        self.assertEqual(req.contexts[1], {**done[1], "content": []})
+        self.assertEqual(req.contexts[2], before[2])
+        self.assertEqual(req.contexts[3], {"role": "assistant", "content": "答复"})
+        self.assertEqual(req.contexts[4:], active)
+        self.assertEqual(prepare_qwen_request(req, self.provider)["reasoning"], 0)
+
+    def test_fragmented_answer_preserves_media_and_never_mutates_the_saved_parts(self):
+        media = {"type": "image_url", "image_url": {"url": "image"}}
+        parts = [
+            {"type": "reasoning", "content": "private"},
+            {"type": "text", "text": "内部</thi"},
+            {"type": "text", "text": "nk>正文"}, media,
+            {"type": "text", "text": "图片说明", "_no_save": True},
+        ]
+        history = [{"type": "reasoning", "id": "old"}, *turn("问", answer=parts)]
+        req = NS(contexts=history)
+        self.assertEqual(prepare_qwen_request(req, self.provider)["reasoning"], 3)
+        self.assertEqual(req.contexts[-1]["content"], [
+            {"type": "text", "text": ""}, {"type": "text", "text": "正文"}, media, parts[-1],
+        ])
+        self.assertEqual(history[-1]["content"][1]["text"], "内部</thi")
+
+    def test_only_qwen_four(self):
+        self.assertTrue(is_qwen4("local/QWEN-4-35b"))
+        self.assertTrue(is_qwen4("Qwen4"))
+        for provider in ("", "qwen3.5", "Qwen42", "notqwen4", "gemini-4"):
+            self.assertFalse(is_qwen4(provider))
+            history = turn("问", answer="<think>old</think>答复")
+            req = NS(contexts=history, func_tool=NS(tools=[NS(name="astr_kb_search")]))
+            counts = prepare_qwen_request(req, provider, light=True)
+            self.assertFalse(any(counts.values()))
+            self.assertIs(req.contexts, history)
+        req.model = "other"
+        self.assertFalse(any(prepare_qwen_request(req, self.provider, light=True).values()))
+
+    def test_casual_trim_is_local_and_preserves_safety_and_core_lookups(self):
+        names = ["search_strinova_wiki", "recall_group_memory", "browse_web", "another_plugin"]
+        occasional = [
+            "browse_local_page", "group_daily_analysis_get_report",
+            "group_daily_analysis_trigger", "astr_kb_search",
+        ]
+        shared = NS(tools=[NS(name=x) for x in names + occasional])
+        guard = "User has not enabled the Computer Use feature. You cannot use shell or Python."
+        system = (
+            "角色\n<skills_instructions>\n## Skills\n- **pdf**: 读 PDF\n- **documents**: 文档\n"
+            f"{guard}\n</skills_instructions>\n安全提示"
+        )
+        req = NS(prompt="晚饭吃啥", contexts=[], system_prompt=system, func_tool=shared)
+        self.assertEqual(prepare_qwen_request(req, self.provider)["tools"], 0)
+        counts = prepare_qwen_request(req, self.provider, light=True)
+        self.assertEqual(counts, {"reasoning": 0, "skills": 1, "tools": 4})
+        self.assertIn(guard, req.system_prompt)
+        self.assertIn("安全提示", req.system_prompt)
+        self.assertNotIn("skills_instructions", req.system_prompt)
+        self.assertEqual([t.name for t in req.func_tool.tools], names)
+        self.assertIs(req.func_tool.tools[0], shared.tools[0])
+        self.assertEqual(len(shared.tools), 8)
+        self.assertFalse(any(prepare_qwen_request(req, self.provider, light=True).values()))
+
+    def test_explicit_tool_tasks_and_custom_skills_are_preserved(self):
+        skills = "<skills_instructions>\n- **documents**: 文档\n</skills_instructions>"
+        tools = NS(tools=[NS(name="astr_kb_search")])
+        for text in ("本群日报", "预览一下", "转成PDF", "查知识库", "用 astr_kb_search"):
+            req = NS(system_prompt=skills, func_tool=tools)
+            counts = prepare_qwen_request(req, self.provider, text=text, light=True)
+            self.assertFalse(any(counts.values()))
+            self.assertIs(req.func_tool, tools)
+            self.assertEqual(req.system_prompt, skills)
+        mixed = skills.replace("</skills", "- **custom**: 插件技能\n</skills")
+        req = NS(system_prompt=mixed, func_tool=tools)
+        prepare_qwen_request(req, self.provider, text="午安", light=True)
+        self.assertEqual(req.system_prompt, mixed)
+        self.assertIsNone(req.func_tool)
 
 
 class FoldTests(unittest.TestCase):

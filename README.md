@@ -7,7 +7,7 @@
 **住在《卡拉彼丘》玩家群里的星绘。**<br>
 闲聊只说一两句，问到卡丘先翻设定库，正经问题认真答。没人叫她的时候，多半只是听着。
 
-插件 ID `astrbot_plugin_xiaohui_core` · 当前版本 **v0.6.4** · 支持 AstrBot 4.29.4 和 4.30.x · [AGPL-3.0-or-later](LICENSE)
+插件 ID `astrbot_plugin_xiaohui_core` · 当前版本 **v0.6.5** · 支持 AstrBot 4.29.4 和 4.30.x · [AGPL-3.0-or-later](LICENSE)
 
 [官网](https://sa1koro.github.io/Starboard/) · [下载](https://github.com/Sa1koro/Starboard/releases/latest) · [装进你的群](#装进你的群) · [安装与使用](docs/usage.md) · [术语表](docs/glossary.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) · [全部文档](#文档)
 
@@ -98,7 +98,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 不想开后台，在群里发 `/xh_status`（或者 `/星空板`）也行。回的是一份纯文本读数，叫「星绘弦序列」，手机上一屏看完：
 
 ```text
-✦ 星绘弦序列 · v0.6.4
+✦ 星绘弦序列 · v0.6.5
 弦序列稳定，运行 13 小时 0 分
 
 【本次观测】
@@ -132,7 +132,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 
 需要 AstrBot 4.29.4 或更高版本、一个接好的消息平台，和你自己的聊天模型。建议先在人少的测试群里跑通。
 
-1. **下载。** 到 [Releases](https://github.com/Sa1koro/Starboard/releases/latest) 下载 `astrbot_plugin_xiaohui_core-v0.6.4.zip`，不用解压。设定库已经在包里，也不用另装依赖。
+1. **下载。** 到 [Releases](https://github.com/Sa1koro/Starboard/releases/latest) 下载 `astrbot_plugin_xiaohui_core-v0.6.5.zip`，不用解压。设定库已经在包里，也不用另装依赖。
 2. **安装。** 在 AstrBot 的插件管理里选「从文件安装」，上传这个 ZIP。从旧版本升级也是这一步，插件 ID 不变，升级前先备份运行数据目录和配置。
 3. **导入人格。** 打开 [persona.json](persona.json)，在 AstrBot 人格管理里新建或更新星绘人格，`begin_dialogs` 保持为空，再给目标群选好人格和聊天模型。
 4. **验收。** 在群里发 `/xh_status`，确认「卡丘设定」一行是 `2,310 条`。再各试一句闲聊、一句卡丘技能问题和一句技术提问，然后再发一次 `/xh_status`，看「模式」一栏三个计数的变化。
@@ -172,7 +172,7 @@ Starboard（星空板）是一个 [AstrBot](https://github.com/AstrBotDevs/AstrB
 | 你是 | 先看 |
 |---|---|
 | 路过，想知道这是什么 | 这一页 · [官网](https://sa1koro.github.io/Starboard/) · [命名与设定彩蛋](docs/brand.md) · [路线图](docs/roadmap.md) · [更新日志](CHANGELOG.md) |
-| 要把小绘装进自己的群 | [下载](https://github.com/Sa1koro/Starboard/releases/latest) · [安装与使用](docs/usage.md) · [省 token 与后台核查](docs/token-budget.md) · [术语表](docs/glossary.md) |
+| 要把小绘装进自己的群 | [下载](https://github.com/Sa1koro/Starboard/releases/latest) · [安装与使用](docs/usage.md) · [模型选型与推荐配置](docs/model-guide.md) · [本地模型与 Qwen4 配置](docs/local-qwen4.md) · [省 token 与后台核查](docs/token-budget.md) · [术语表](docs/glossary.md) |
 | 要改代码或者改文档 | [参与开发](CONTRIBUTING.md) · [架构设计](docs/architecture.md) · [设计系统](design/system/README.md) · [文档怎么写](docs/writing.md) · [Wiki 维护](wiki/README.md) |
 | 要做测评、选模型 | [测评档案](docs/evaluations/README.md) · [测评方法与回归验收](docs/evaluation.md) · [同题盲评](docs/compare-replies.md) · [群日报设置](docs/evaluations/daily-settings.md) · [长期角色扮演实践](docs/roleplay-research.md) |
 

@@ -109,6 +109,7 @@ class Planner:
 
         def done(action, reason="", fault="", **details):
             spent = cost(answer[0]) if answer else 0
+            self.metrics.usage(umo, "复核" if check else "判断", spent, fault)
             return Verdict(action, reason, elapsed(now), spent, fault, **details)
 
         try:

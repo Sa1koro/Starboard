@@ -29,6 +29,7 @@ import threading
 import time
 from pathlib import Path
 
+from .memory import _description
 from .observatory import PLUGIN, search_available
 from .retrieval import SOURCES, source_label
 from .review import activity_page, scrub
@@ -147,6 +148,25 @@ class Panel:
         action = body["action"]
         if action == "boot":
             return await self.boot(username)
+        if action == "summarize":
+            store = self.store
+            queue = getattr(self.plugin, "digests", None)
+            if not store or not store.permitted(username) or not store.memory or not queue:
+                return {"ok": False, "error": DENIED}
+            from .digest import Room
+
+            def scope():
+                with store._db() as db:
+                    row = self._room(store, db, body.get("group"))
+                    return Room(row["umo"], row["gid"])
+
+            try:
+                room = await asyncio.to_thread(scope)
+            except (ValueError, sqlite3.Error):
+                return {"ok": False, "error": "群聊不可用"}
+            if not await queue.allowed(room):
+                return {"ok": False, "error": "当前会话没有启用群记忆或模型服务"}
+            return {"ok": True, "started": queue.start(room, manual=True)}
         if action == "extension":
             name = body.get("page")
             extensions = getattr(self.plugin, "extensions", {})
@@ -185,6 +205,9 @@ class Panel:
         for umo in [*heard, *(u for u in known if u not in labels)]:
             info = known.get(umo, {})
             state = plugin.social.rooms.get(umo)
+            digest = info.get("digest", {})
+            if digest:
+                digest["running"] = umo in plugin.digests.tasks
             rooms.append(
                 {
                     "label": labels.get(umo, ""),
@@ -198,6 +221,7 @@ class Panel:
                     "quiet_left": max(0, int(state.quiet_until - now)) if state else 0,
                     "override": plugin.mode_overrides.get(umo, "auto"),
                     "digest_failures": getattr(plugin, "_digest_failures", {}).get(umo, 0),
+                    "digest": digest,
                     "memory": stats.get(umo),
                     "chat": await self._chat_provider(umo),
                     "vision": self._vision_provider(umo),
@@ -274,9 +298,13 @@ class Panel:
             for umo in dict.fromkeys([*heard, *known]):
                 numbers = memory.stats(umo)
                 with memory._connect() as db:
-                    numbers["members"] = db.execute(
-                        "SELECT COUNT(*) FROM member_profiles WHERE umo=?", (umo,)
-                    ).fetchone()[0]
+                    if queue := getattr(self.plugin, "digests", None):
+                        known.setdefault(umo, {})["digest"] = queue.status(db, umo)
+                    numbers.update(db.execute(
+                        "SELECT (SELECT COUNT(*) FROM member_profiles WHERE umo=?) AS members, "
+                        "COUNT(*) AS legacy_facts, COUNT(DISTINCT member_key) AS legacy_members "
+                        "FROM member_facts WHERE umo=? AND source_kind='legacy'", (umo, umo)
+                    ).fetchone())
                 stats[umo] = numbers
         look = self._pref("looks", username)
         shade = self._pref("shades", username)
@@ -617,14 +645,22 @@ class Panel:
                 "members": self._members,
                 "digests": self._digests,
                 "glossary": self._glossary,
-                "forget": self._forget,
+                "forget": self._change_fact,
+                "fact": self._change_fact,
+                "experiences": self._experiences,
+                "held": self._queue_rows,
+                "backlog": self._queue_rows,
+                "change": self._change,
             }.get(action)
             if not route:
                 raise ValueError("操作无效")
             with store.memory._connect() as db:
-                if action == "forget":
+                if action in ("forget", "fact", "change"):
                     db.execute("BEGIN IMMEDIATE")
-                return route(db, store.memory, room, body)
+                result = route(db, store.memory, room, body)
+            if action == "change" and body.get("section") in ("held", "backlog"):
+                self.plugin.background.refresh(store.memory, room["umo"])
+            return result
 
         return self._guard(work)
 
@@ -640,8 +676,10 @@ class Panel:
             raise ValueError("排序方式无效")
         memory._refresh_profiles(db, umo, time.time())
         where = """ FROM member_profiles AS p WHERE umo=? AND
-            (instr(lower(nickname),lower(?)) OR instr(lower(notes),lower(?)))"""
-        args = (umo, query, query)
+            (instr(lower(nickname),lower(?)) OR instr(lower(notes),lower(?))
+             OR EXISTS(SELECT 1 FROM member_aliases a WHERE a.umo=p.umo AND a.member_key=p.member_key
+                       AND instr(lower(a.nickname),lower(?))))"""
+        args = (umo, query, query, query)
         total = db.execute("SELECT COUNT(*)" + where, args).fetchone()[0]
         known, noted = db.execute(
             "SELECT COUNT(*), COALESCE(SUM(notes!=''),0) FROM member_profiles WHERE umo=?",
@@ -656,18 +694,31 @@ class Panel:
             (*args, size, offset),
         ).fetchall()
         facts = {r["member_key"]: [] for r in rows}
+        aliases = {key: [] for key in facts}
         if rows:
             marks = ",".join("?" for _ in rows)
+            for a in db.execute(
+                f"SELECT * FROM member_aliases WHERE umo=? AND member_key IN ({marks}) ORDER BY rowid DESC",
+                (umo, *facts),
+            ):
+                aliases[a["member_key"]].append(scrub(a["nickname"], 48))
             for f in db.execute(
-                "SELECT member_key, note, kind, hits, expires_at FROM member_facts "
-                f"WHERE umo=? AND member_key IN ({marks}) "
-                "ORDER BY hits DESC, last_batch DESC, rowid DESC",
+                "SELECT f.*, m.ts, m.nickname AS speaker FROM member_facts f "
+                "LEFT JOIN group_messages m ON m.umo=f.umo AND m.id=f.source_id AND m.sender_id=f.member_key "
+                f"WHERE f.umo=? AND f.member_key IN ({marks}) "
+                "ORDER BY f.hits DESC, f.last_batch DESC, f.rowid DESC",
                 (umo, *facts),
             ):
                 facts[f["member_key"]].append(
                     {
-                        "id": self._tag(f["note"]),
+                        "id": self._fact_tag(room, f),
                         "note": scrub(f["note"], 200),
+                        "source": f["source_kind"],
+                        "evidence": scrub(f["evidence"], 200),
+                        "speaker": scrub(f["speaker"], 48),
+                        "at": f["ts"],
+                        "hidden": bool(f["hidden"]),
+                        "excluded": memory.exclude(umo, f["note"]),
                         "kind": f["kind"],
                         "hits": f["hits"],
                         "expires_at": f["expires_at"],
@@ -681,6 +732,7 @@ class Panel:
                 {
                     "id": self._tag(room["id"], r["member_key"]),
                     "nickname": scrub(r["nickname"], 48),
+                    "aliases": [name for name in aliases[r["member_key"]] if name != scrub(r["nickname"], 48)][:8],
                     "notes": scrub(r["notes"]),
                     "msg_count": r["msg_count"],
                     "updated_at": r["updated_at"],
@@ -691,11 +743,15 @@ class Panel:
             ],
         }
 
-    def _forget(self, db, memory, room, body):
-        """Drop one note at a reviewer's request. A later digest may learn it again."""
+    def _fact_tag(self, room, row):
+        return self._tag(room["id"], row["member_key"], row["note"], row["source_kind"],
+                         str(row["last_batch"]), str(row["hidden"]))
+
+    def _change_fact(self, db, memory, room, body):
+        """Change only the exact version reviewed, and refresh its prompt projection."""
         umo = room["umo"]
         member, fact = body.get("member"), body.get("fact")
-        if not isinstance(member, str) or not isinstance(fact, str):
+        if not all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{16}", value) for value in (member, fact)):
             raise ValueError("无效请求")
         keys = db.execute(
             "SELECT member_key FROM member_profiles WHERE umo=?", (umo,)
@@ -711,14 +767,28 @@ class Panel:
         if key is None:
             raise ValueError("这位群友的记录有变化，请刷新后再试")
         notes = db.execute(
-            "SELECT rowid, note FROM member_facts WHERE umo=? AND member_key=?", (umo, key)
+            "SELECT rowid, * FROM member_facts WHERE umo=? AND member_key=?", (umo, key)
         ).fetchall()
         row = next(
-            (r for r in notes if hmac.compare_digest(self._tag(r["note"]), fact)), None
+            (r for r in notes if hmac.compare_digest(self._fact_tag(room, r), fact)), None
         )
         if row is None:
             raise ValueError("这条印象已经不在了，请刷新")
-        db.execute("DELETE FROM member_facts WHERE rowid=?", (row["rowid"],))
+        if body["action"] == "forget":
+            db.execute("DELETE FROM member_facts WHERE rowid=?", (row["rowid"],))
+        elif body.get("op") in ("hide", "restore"):
+            db.execute("UPDATE member_facts SET hidden=? WHERE rowid=?", (body["op"] == "hide", row["rowid"]))
+        elif body.get("op") == "confirm":
+            note = _description(_text(body, "note", 140), 140)
+            if not note or memory.exclude(umo, note) or scrub(note) != note:
+                raise ValueError("请输入一条可以用于群记忆的印象")
+            try:
+                db.execute("UPDATE member_facts SET note=?, source_kind='manual', hidden=0 WHERE rowid=?",
+                           (note, row["rowid"]))
+            except sqlite3.IntegrityError as exc:
+                raise ValueError("已有这条印象") from exc
+        else:
+            raise ValueError("操作无效")
         memory._refresh_profiles(db, umo, time.time(), {key})
         return {}
 
@@ -730,7 +800,7 @@ class Panel:
             "SELECT COUNT(*) FROM group_digests WHERE umo=?", (umo,)
         ).fetchone()[0]
         rows = db.execute(
-            "SELECT created_at, msg_count, digest_text FROM group_digests "
+            "SELECT * FROM group_digests "
             "WHERE umo=? ORDER BY id DESC LIMIT ? OFFSET ?",
             (umo, size, offset),
         )
@@ -741,10 +811,93 @@ class Panel:
                     "created_at": r["created_at"],
                     "msg_count": r["msg_count"],
                     "digest_text": scrub(r["digest_text"], 400),
+                    **self._handle(room, "digests", r, r["digest_text"]),
+                    "excluded": memory.exclude(umo, r["digest_text"]),
                 }
                 for r in rows
             ],
         }
+
+    def _handle(self, room, section, row, text):
+        hidden = row["summarized"] == 2 if section in ("held", "backlog") else bool(row["hidden"])
+        key = str(row["id"])
+        tag = self._tag(room["id"], section, key, text, str(hidden))
+        return {"id": key + "." + tag, "hidden": hidden}
+
+    def _queue_rows(self, db, memory, room, body):
+        umo = room["umo"]
+        section = body["action"]
+        state, order = (2, "DESC") if section == "held" else (0, "ASC")
+        size = _int(body, "size", 8, 1, 30)
+        offset = (_int(body, "page", 1, 1, 100000) - 1) * size
+        total = db.execute("SELECT COUNT(*) FROM group_messages WHERE umo=? AND summarized=?", (umo, state)).fetchone()[0]
+        rows = db.execute(f"SELECT * FROM group_messages WHERE umo=? AND summarized=? ORDER BY id {order} LIMIT ? OFFSET ?",
+                          (umo, state, size, offset))
+        return {"total": total, "items": [
+            {**self._handle(room, section, row, row["content"]), "at": row["ts"],
+             "nickname": scrub(row["nickname"], 48), "text": scrub(row["content"], 1500),
+             "reason": scrub(row["hold_reason"], 24), "excluded": self.plugin.background.matches(row["content"])}
+            for row in rows
+        ]}
+
+    def _experiences(self, db, memory, room, body):
+        umo = room["umo"]
+        size = _int(body, "size", 8, 1, 30)
+        offset = (_int(body, "page", 1, 1, 100000) - 1) * size
+        total = db.execute("SELECT COUNT(*) FROM group_experiences WHERE umo=?", (umo,)).fetchone()[0]
+        items = []
+        aliases = memory._room_aliases(db, umo)
+        rows = db.execute("SELECT * FROM group_experiences WHERE umo=? ORDER BY id DESC LIMIT ? OFFSET ?",
+                          (umo, size, offset))
+        for row in rows:
+            evidence = []
+            for mid in json.loads(row["source_ids"]):
+                m = db.execute("SELECT nickname,sender_id,authored,ts FROM group_messages "
+                               "WHERE umo=? AND id=? AND summarized=1", (umo, mid)).fetchone()
+                if m:
+                    name = aliases.get(m["nickname"], {}).get(m["sender_id"], m["nickname"])
+                    evidence.append({"nickname": scrub(name, 48), "text": scrub(m["authored"], 180), "at": m["ts"]})
+            items.append({**self._handle(room, "experiences", row, row["note"]), "at": row["ts"],
+                          "text": scrub(row["note"], 200), "evidence": evidence,
+                          "excluded": memory.exclude(umo, row["note"])})
+        return {"total": total, "items": items}
+
+    def _change(self, db, memory, room, body):
+        section, op = _text(body, "section", 20), _text(body, "op", 20)
+        tables = {"digests": ("group_digests", "digest_text"), "experiences": ("group_experiences", "note"),
+                  "held": ("group_messages", "content"), "backlog": ("group_messages", "content")}
+        token = _text(body, "id", 40)
+        if section not in tables or not re.fullmatch(r"\d{1,18}\.[0-9a-f]{16}", token):
+            raise ValueError("无效请求")
+        table, column = tables[section]
+        args = (room["umo"], int(token.split(".")[0]))
+        row = db.execute(f"SELECT * FROM {table} WHERE umo=? AND id=?", args).fetchone()
+        if not row or not hmac.compare_digest(token, self._handle(room, section, row, row[column])["id"]):
+            raise ValueError("内容有变化，请刷新后再试")
+        if section == "backlog":
+            if op != "hold" or row["summarized"] != 0:
+                raise ValueError("消息已处理")
+            if room["umo"] in getattr(getattr(self.plugin, "digests", None), "tasks", {}):
+                raise ValueError("正在整理，请等这一轮完成后再操作")
+            db.execute("UPDATE group_messages SET summarized=2, hold_reason='手动隔离' WHERE umo=? AND id=?", args)
+        elif section == "held":
+            if row["summarized"] != 2:
+                raise ValueError("消息已处理")
+            if op == "restore":
+                if self.plugin.background.matches(row["content"]):
+                    raise ValueError("这条仍在群记忆排除词范围内")
+                db.execute("UPDATE group_messages SET summarized=0, hold_reason='' WHERE umo=? AND id=?", args)
+            elif op == "delete":
+                db.execute("DELETE FROM group_messages WHERE umo=? AND id=?", args)
+            else:
+                raise ValueError("操作无效")
+        elif op in ("hide", "restore"):
+            db.execute(f"UPDATE {table} SET hidden=? WHERE umo=? AND id=?", (op == "hide", *args))
+        elif op == "delete":
+            db.execute(f"DELETE FROM {table} WHERE umo=? AND id=?", args)
+        else:
+            raise ValueError("操作无效")
+        return {}
 
     def _glossary(self, db, memory, room, body):
         umo, now = room["umo"], time.time()

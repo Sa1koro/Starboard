@@ -27,6 +27,21 @@ main[data-page][aria-busy="true"]{animation:pg-busy .2s linear .45s forwards}
 .pg-panel{display:flex;flex-direction:column;gap:var(--sb-gap);min-width:0}
 .pg-panel.is-tight{gap:12px}
 .pg-stack{display:flex;flex-direction:column;gap:12px;min-width:0}
+.pg-line-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:8px}
+.pg-record{min-width:0;overflow-wrap:anywhere;border-bottom:1px solid var(--sb-line2);padding:12px 0}
+.pg-record:first-child{padding-top:0}
+.pg-record:last-child{border-bottom:0}
+.pg-record>.pg-source{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;color:var(--sb-ink3);font-size:12.5px;line-height:1.6;margin-bottom:6px}
+.pg-record blockquote{border-left:3px solid var(--sb-line2);padding:3px 12px;color:var(--sb-ink2);margin:8px 0;line-height:1.55;font-size:13px}
+.pg-record .sb-link,.pg-line-actions .sb-link{padding:4px 0}
+.pg-record>.pg-line-actions{margin-top:6px}
+.pg-records{display:flex;min-width:0;flex-direction:column}
+.pg-queue{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:16px var(--sb-gap)}
+.pg-queue .sb-btn{justify-self:start}
+.pg-queue .pg-line-actions{margin:0}
+.pg-edit{display:grid;gap:8px}
+.pg-pending>summary{cursor:pointer;color:var(--sb-ink2);font-size:14px;font-weight:700}
+.pg-pending[open]>summary{margin-bottom:14px}
 
 /* 一节里的小标题 */
 .pg-sub{font-size:12px;line-height:1.4;color:var(--sb-ink3)}

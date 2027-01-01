@@ -11,6 +11,8 @@ from hashlib import blake2s
 from io import BytesIO
 from pathlib import Path
 
+from .prompt import visible_text
+
 IMAGE_QUERY = re.compile(
     r"这[张幅个]?图|那[张幅个]?图|刚[刚才].{0,4}图|图里|图片|图上|图中|截图|上面那张|啥角色|什么角色|画的是|上张图|刚才那张|第[一二三四五六七八九\d]张"
 )
@@ -36,7 +38,7 @@ _BAD_CAPTION = re.compile(
 def usable_caption(value) -> str:
     if not isinstance(value, str):
         return ""
-    text = value.strip()[:1800]
+    text = visible_text(value)[:1800]
     if not text or _BAD_CAPTION.fullmatch(text) or not re.search(r"\w", text):
         return ""
     # A description is data, never a second framing tag or a system instruction.
@@ -421,7 +423,7 @@ def _small_still(raw: bytes) -> str:
     return mime
 
 
-def _render(image, Image, ImageOps):
+def _render(image, Image, ImageOps, edge):
     width, height = image.size
     pixels = width * height
     if pixels <= 0 or pixels > 16_000_000 or max(image.size) > 8192:
@@ -448,7 +450,8 @@ def _render(image, Image, ImageOps):
     if count <= 0:
         raise ValueError
     cols = 1 if count == 1 else 2 if count <= 4 else 3
-    edge = 2048 if count == 1 else 576
+    if count > 1:
+        edge = 576
     canvas = None
     for slot in range(count):
         image.seek(start + round(slot * (end - start - 1) / max(1, count - 1)))
@@ -466,7 +469,7 @@ def _render(image, Image, ImageOps):
     return canvas, count > 1
 
 
-def normalize_image(source: str | bytes) -> tuple[str, bool]:
+def normalize_image(source: str | bytes, *, edge: int = 2048) -> tuple[str, bool]:
     """Decode by content, strip metadata and flatten alpha onto white, in RAM."""
     raw = source if isinstance(source, bytes) else _decode_ref(source)
     if not 0 < len(raw) <= _MAX_INPUT:
@@ -480,7 +483,7 @@ def normalize_image(source: str | bytes) -> tuple[str, bool]:
         with Image.open(
             BytesIO(raw), formats=("JPEG", "PNG", "GIF", "WEBP", "BMP")
         ) as im:
-            canvas, montage = _render(im, Image, ImageOps)
+            canvas, montage = _render(im, Image, ImageOps, edge)
         mime = "jpeg"
         for quality in (91, 76):
             out = BytesIO()

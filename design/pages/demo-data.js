@@ -27,8 +27,8 @@
   function later(days) { return NOW + days * 86400; }
 
   // 供应商报上来的模型名，和设置里写的提供商 ID。同一个模型，后一种前面多了来源；下午搭话还走一层中转，前缀更长
-  var MAIN = "claude-sonnet-5-5", LITE = "claude-haiku-5-5";
-  var MAIN_ID = "anthropic/" + MAIN, LITE_ID = "anthropic/" + LITE, RELAY_ID = "relay/shared-pool/anthropic/" + LITE;
+  var MAIN = "gemini-4-hydrogen", CHIME = "gemini-4-carbon", VISION = "qwen4-35b-a3b-nvfp4";
+  var MAIN_ID = "google/" + MAIN, VISION_ID = "local/" + VISION, RELAY_ID = "relay/shared-pool/google/" + CHIME;
   var PV = "v0.6.0 · 3f9c1a2b7d04", PV_OLD = "v0.5.5 · a81e07c5d2f6";
   var ROOM = "3f9c1a2b7d04e5f6a7b8c9d0";               // 记录库里这间分所的编号：24 位十六进制，前五位会接在群名后面
 
@@ -94,16 +94,17 @@
       snapshot: SNAPSHOT,
       rooms: [
         { label: "群 1", tail: "288", name: "八十八区开黑群", room: ROOM, records: TOTAL.all, pending: STATUS_TOTAL.pending,
-          quiet_left: 0, override: "auto", digest_failures: 0, chat: MAIN_ID, vision: LITE_ID,
+          quiet_left: 0, override: "auto", digest_failures: 0, chat: MAIN_ID, vision: VISION_ID,
+          digest: { pending: BACKLOG.length, held: HELD.length, oldest: BACKLOG.length ? BACKLOG[0].at : 0, last_success: DIGESTS.length ? DIGESTS[0].created_at : 0, batch: 40 },
           memory: { messages: 3120, digests: DIGESTS.length, members: MEMBERS.length, glossary: GLOSSARY.filter(function (g) { return g.hits >= 2; }).length,
                     profiles: MEMBERS.filter(function (m) { return m.facts.length; }).length } },
         { label: "群 2", tail: "071", name: "", room: "", records: 0, pending: 0,
-          quiet_left: 0, override: "auto", digest_failures: 0, chat: MAIN_ID, vision: LITE_ID,
+          quiet_left: 0, override: "auto", digest_failures: 0, chat: MAIN_ID, vision: VISION_ID,
           memory: { messages: 37, digests: 0, members: 6, glossary: 0, profiles: 0 } }
       ],
       window: { seconds: 90, turns: 3 },              // 续聊窗口。新加入的人接话也算一轮，两个人轮着聊得给够
-      chime: LITE_ID,                                 // 搭话模型。空着的话她不会主动开口
-      planner: { mode: "llm", ready: true, id: LITE_ID },
+      chime: RELAY_ID,                                // 搭话模型。空着的话她不会主动开口
+      planner: { mode: "llm", ready: true, id: MAIN_ID },
       sources: [                                      // 天文望远镜的来源，按试的先后。resting 是歇着的原因，left 是还要歇几秒
         { label: "Tavily", resting: "被限流", left: 1680 },
         { label: "必应", resting: "", left: 0 },
@@ -130,7 +131,7 @@
     var decision = { "动作": "listen" }, k;
     for (k in BASE) decision[k] = BASE[k];
     for (k in (o.decision || {})) decision[k] = o.decision[k];
-    if (o.model && decision["模型依据"] === "供应商返回" && !decision["配置模型"]) decision["配置模型"] = o.model === MAIN ? MAIN_ID : LITE_ID;
+    if (o.model && decision["模型依据"] === "供应商返回" && !decision["配置模型"]) decision["配置模型"] = o.model === MAIN ? MAIN_ID : (o.model === CHIME ? RELAY_ID : VISION_ID);
     var r = {
       id: id, at: at(hms, back), nickname: nickname, text: text,
       kind: o.kind || "silent", reason: o.reason || "", stage: o.stage || "旁听", mode: o.mode || (o.model ? "casual" : ""),   // 动过笔的才有口吻
@@ -171,7 +172,7 @@
   rec(4120, 0, "20:47:02", "夜猫子七号", "哈哈哈哈哈哈", { reason: "内容不足" });
   rec(4119, 0, "20:44:40", "咸鱼翻身", "@白给大师 你昨天那把是怎么输的", { reason: "在回复别人" });
   rec(4118, 0, "20:38:12", "咸鱼翻身", "所以星绘的盾到底怎么算", {
-    stage: "未发出", reason: "内容过于相似", model: LITE,
+    stage: "未发出", reason: "内容过于相似", model: CHIME,
     draft: "守护星芒加的是临时护甲，一次 35 点，持续 10 秒～",
     evidence: "[阿橘/20:33:50]: 原来是护甲，我一直以为是回血\n[咸鱼翻身/20:38:12]: 所以星绘的盾到底怎么算",
     decision: { "动作": "unanswered", "候选得分": 0.66, "等待秒数": 30, "热聊": false, "开口阈值": 0.49, "接话方向": "问喜好就说自己的选择，真在求助时再给个有把握的办法。", "起草期间新消息": 0, "未发原因": "内容过于相似", "模型依据": "供应商返回", "起草状态": "完整草稿" },
@@ -179,7 +180,7 @@
   });
   rec(4117, 0, "20:33:50", "阿橘", "原来是护甲，我一直以为是回血", { reason: "发言冷却" });
   rec(4116, 0, "20:31:20", "咸鱼翻身", "星绘的盾到底是怎么算的啊，有人知道吗", {
-    kind: "chime", stage: "已发送", reason: "等人回答", model: LITE,
+    kind: "chime", stage: "已发送", reason: "等人回答", model: CHIME,
     reply: "守护星芒加的是临时护甲，一次 35 点，持续 10 秒，队友和自己都有～",
     evidence: "[白给大师/20:26:41]: 小绘看看这把 [图片]\n[咸鱼翻身/20:31:20]: 星绘的盾到底是怎么算的啊，有人知道吗",
     decision: { "动作": "unanswered", "候选得分": 0.78, "等待秒数": 45, "热聊": false, "开口阈值": 0.49, "接话方向": "问喜好就说自己的选择，真在求助时再给个有把握的办法。", "起草期间新消息": 0, "模型依据": "供应商返回" },
@@ -187,7 +188,7 @@
     trace: { views: { ms: 45000 }, planner: { ms: 400, tokens: 318 }, requests: { ms: 1100, tokens: 934 }, posted: { ms: 200 } }
   });
   rec(4115, 0, "20:26:41", "白给大师", "小绘看看这把 [图片]", {
-    kind: "direct", stage: "已发送", reason: "点名", model: MAIN, vision_model: LITE_ID,
+    kind: "direct", stage: "已发送", reason: "点名", model: MAIN, vision_model: VISION_ID,
     caption: "一张结算截图，支援位拿了全场最佳",
     reply: "全场最佳诶！今天不白给了嘛～",
     decision: { "动作": "direct", "模型依据": "供应商返回", "预注入片段数": 0, "输入未缓存": 1210, "输入缓存": 5210, "输出": 22 },
@@ -211,7 +212,7 @@
   rec(4110, 0, "20:15:12", "奶茶三分糖", "[动画表情]", { reason: "纯表情" });
   rec(4109, 0, "20:11:40", "阿橘", "等会儿九点开排位", { reason: "内容不足" });
   rec(4108, 0, "20:07:26", "今天也没上分", "又掉分了，今天不打了", {
-    kind: "chime", stage: "已发送", reason: "关心近况", model: LITE,
+    kind: "chime", stage: "已发送", reason: "关心近况", model: CHIME,
     reply: "掉分的日子就先歇一歇，明天手感会回来的～",
     evidence: "[阿橘/20:11:40]: 等会儿九点开排位\n[今天也没上分/20:07:26]: 又掉分了，今天不打了",
     decision: { "动作": "care", "候选得分": 0.63, "等待秒数": 45, "热聊": false, "开口阈值": 0.49, "接话方向": "就那件小事陪对方说句话。", "起草期间新消息": 0, "模型依据": "供应商返回" },
@@ -342,7 +343,7 @@
   });
   // 写完了，复核的时候发现已经有人答过：不发
   rec(3988, 0, "12:31:20", "今天也没上分", "那我呢", {
-    stage: "未发出", reason: "复核发现已有回答或前提改变", model: LITE,
+    stage: "未发出", reason: "复核发现已有回答或前提改变", model: CHIME,
     draft: "还有一个位子的话，问问阿橘能不能带上你？",
     evidence: "[阿橘/12:30:52]: 晚上的车：我、白给、七号、咸鱼\n[今天也没上分/12:31:20]: 那我呢",
     decision: { "动作": "game", "候选得分": 0.72, "等待秒数": 30, "热聊": false, "开口阈值": 0.49, "接话方向": "真有点好奇的话，顺口问一句。", "起草期间新消息": 2, "未发原因": "复核发现已有回答或前提改变", "起草状态": "完整草稿", "模型依据": "供应商返回", "配置模型": RELAY_ID },
@@ -383,7 +384,7 @@
     ]
   });
   rec(3851, 1, "22:58:47", "白给大师", "这把稳了", {
-    kind: "chime", stage: "已发送", reason: "夸奖或接梗", model: LITE,
+    kind: "chime", stage: "已发送", reason: "夸奖或接梗", model: CHIME,
     reply: "上次说稳了的那一把……后来怎么样啦？",
     preferred: "上次说稳了的那一把……后来怎么样啦？",
     evidence: "[阿橘/22:57:30]: 最后一把，打完睡\n[夜猫子七号/22:58:02]: 这把感觉能赢\n[白给大师/22:58:47]: 这把稳了",
@@ -558,8 +559,15 @@
     { nickname: "鸽子他哥", msg_count: 12, updated_at: at("18:02:11", 6), facts: [] }
   ];
   function notesOf(m) {
-    return m.facts.map(function (f) { return LABEL[f.kind] + f.note.replace(/。$/, ""); }).join("；");
+    return m.facts.filter(function (f) { return !f.hidden; }).map(function (f) { return LABEL[f.kind] + f.note.replace(/。$/, ""); }).join("；");
   }
+
+  var BACKLOG = [{ id: "pending1", at: at("20:48:22"), nickname: "阿橘", text: "今晚几点上线？" }];
+  var HELD = [{ id: "held1", hidden: true, reason: "输入拦截", at: at("20:41:10"), nickname: "阿橘", text: "上一条是游戏里截的图。" }];
+  var TOGETHER = [{ id: "event1", at: at("20:43:18"), text: "晚上一起组队打排位", evidence: [
+    { nickname: "阿橘", at: at("20:42:38"), text: "今晚还有人组队打排位吗？" },
+    { nickname: "白给大师", at: at("20:43:18"), text: "算我一个" }
+  ] }];
 
   var DIGESTS = [
     { id: 312, created_at: at("20:45:10"), msg_count: 60, digest_text: "晚上在约排位，阿橘一直缺个支援位。白给大师晒了一张结算截图，支援位拿了全场最佳。咸鱼翻身问守护星芒怎么算，已经答过是临时护甲。" },
@@ -763,6 +771,11 @@
   function panel(body) {
     var a = body.action, m, seen = {}, out = {};
     if (a === "boot") return done(bootOf());
+    if (a === "summarize" && body.group === ROOM) {
+      if (BACKLOG.length) DIGESTS.unshift({ id: "demo" + Date.now(), created_at: Date.now() / 1000, msg_count: BACKLOG.length, digest_text: "聊起了今晚的排位，几位群友在商量组队。" });
+      BACKLOG.length = 0;
+      return done({ started: true });
+    }
     if (a === "look") return ["paper", "lobby", "tablet"].indexOf(body.look) < 0 ? fail("没有这套外观") : done({ look: body.look });
     if (a === "shade") return ["", "light", "dark"].indexOf(body.shade) < 0 ? fail("只有开灯和关灯两种") : done({ shade: body.shade });
     if (body.group !== ROOM) return fail("群聊不可用");
@@ -870,23 +883,39 @@
       return done({ total: rows.length, known: MEMBERS.length, noted: MEMBERS.filter(function (x) { return x.facts.length; }).length,
         items: paged(rows, body, 12).map(function (x) {
           return { id: memberId(x), nickname: x.nickname, notes: notesOf(x), msg_count: x.msg_count, updated_at: x.updated_at, rank: ranked.indexOf(x) + 1,
-                   facts: x.facts.map(function (f) { return { id: factId(f), note: f.note, kind: f.kind, hits: f.hits, expires_at: f.expires_at }; }) };
+                   facts: x.facts.map(function (f) { return { id: factId(f), note: f.note, source: "manual", hidden: !!f.hidden, kind: f.kind, hits: f.hits, expires_at: f.expires_at }; }) };
         }) });
     }
-    if (a === "digests") {
-      return done({ total: DIGESTS.length, items: paged(DIGESTS, body, 5).map(function (d) { return { created_at: d.created_at, msg_count: d.msg_count, digest_text: d.digest_text }; }) });
+    var lists = { digests: DIGESTS, held: HELD, experiences: TOGETHER, backlog: BACKLOG };
+    if (a === "digests" || a === "held" || a === "experiences" || a === "backlog") {
+      rows = lists[a];
+      return done({ total: rows.length, items: paged(rows, body, 5) });
+    }
+    if (a === "change" && lists[body.section]) {
+      rows = lists[body.section];
+      var atRow = rows.findIndex(function (row) { return row.id === body.id; });
+      if (atRow < 0) return fail("记录已变动");
+      if (body.section === "held" && body.op === "restore") BACKLOG.push(rows[atRow]);
+      if (body.section === "backlog") HELD.push(Object.assign({}, rows[atRow], { hidden: true, reason: "手动隔离" }));
+      if (body.section === "held" || body.section === "backlog" || body.op === "delete") rows.splice(atRow, 1);
+      else rows[atRow].hidden = body.op === "hide";
+      return done();
     }
     if (a === "glossary") {                           // used：印证过两次以上的，她回答时才会用
       return done({ total: GLOSSARY.length, items: paged(GLOSSARY, body, 50).map(function (g) {
         return { term: g.term, meaning: g.meaning, hits: g.hits, expires_at: g.expires_at, used: g.hits >= 2 };
       }) });
     }
-    if (a === "forget") {
+    if (a === "forget" || a === "fact") {
       m = MEMBERS.filter(function (x) { return memberId(x) === body.member; })[0];
       if (!m) return fail("这位群友的记录有变化，请刷新后再试");
       rows = m.facts.filter(function (f) { return factId(f) !== body.fact; });
       if (rows.length === m.facts.length) return fail("这条印象已经不在了，请刷新");
-      m.facts = rows;
+      if (a === "fact") {
+        var f = m.facts.find(function (item) { return factId(item) === body.fact; });
+        if (body.op === "confirm") f.note = body.note;
+        f.hidden = body.op === "hide";
+      } else m.facts = rows;
       return done();
     }
     return fail("操作无效");

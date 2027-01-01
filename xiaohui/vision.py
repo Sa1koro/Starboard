@@ -5,7 +5,10 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from dataclasses import dataclass
+from collections import OrderedDict
+from contextlib import ExitStack
+from dataclasses import dataclass, field
+from hashlib import blake2s
 from uuid import uuid4
 
 from .pictures import (
@@ -17,6 +20,7 @@ from .pictures import (
     group_caption,
     usable_caption,
 )
+from .trace import cost
 
 _CAPTION = re.compile(
     r"<image_caption>(.*?)</image_caption>", re.DOTALL | re.IGNORECASE
@@ -52,6 +56,78 @@ class VisionResult:
     has_picture: bool = False
     caption: str = ""
     note: str = ""  # An instruction for this turn only
+
+
+@dataclass
+class ImageRead:
+    key: tuple
+    result: asyncio.Future[str]
+    slots: ExitStack = field(default_factory=ExitStack)
+
+
+class ImageReads:
+    """Share two model slots. Only one may be held by a passive observation."""
+
+    ttl = 600
+    limit = 128
+
+    def __init__(self):
+        self._all = asyncio.Semaphore(2)
+        self._background = asyncio.Semaphore(1)
+        self._pending: dict[tuple, ImageRead] = {}
+        self._saved: OrderedDict[tuple, tuple[str, asyncio.TimerHandle]] = OrderedDict()
+        self.closed = False
+
+    async def reserve(self, key: tuple, *, passive=False) -> ImageRead | str:
+        """Return a ticket to the owner, the exact result to concurrent duplicates."""
+        if self.closed:
+            return ""
+        if saved := self._saved.get(key):
+            caption, timer = saved
+            if timer.when() > asyncio.get_running_loop().time():
+                return caption
+            timer.cancel()
+            del self._saved[key]
+        if owner := self._pending.get(key):
+            return await asyncio.shield(owner.result)
+        ticket = ImageRead(key, asyncio.get_running_loop().create_future())
+        self._pending[key] = ticket
+        try:
+            gates = (self._background, self._all) if passive else (self._all,)
+            for gate in gates:
+                await gate.acquire()
+                if self.closed:
+                    gate.release()
+                    return ""
+                ticket.slots.callback(gate.release)
+            return ticket
+        except BaseException:
+            self.finish(ticket)
+            raise
+
+    def finish(self, ticket: ImageRead, caption: str = "") -> None:
+        if ticket.result.done():
+            return
+        ticket.slots.close()
+        del self._pending[ticket.key]
+        if caption and not self.closed:
+            # A hit never renews the lifetime of the original evidence.
+            timer = asyncio.get_running_loop().call_later(
+                self.ttl, self._saved.pop, ticket.key, None
+            )
+            self._saved[ticket.key] = (caption, timer)
+            if len(self._saved) > self.limit:
+                _, (_, oldest) = self._saved.popitem(last=False)
+                oldest.cancel()
+        ticket.result.set_result(caption)
+
+    def close(self):
+        self.closed = True
+        for ticket in list(self._pending.values()):
+            self.finish(ticket)
+        for _, timer in self._saved.values():
+            timer.cancel()
+        self._saved.clear()
 
 
 def _get(item, key, default=None):
@@ -161,11 +237,23 @@ class VisionBridge:
         self.cache = cache
         self.stats = stats
         self._conversions = asyncio.Semaphore(2)
-        self._calls = asyncio.Semaphore(2)
+        self.reads = ImageReads()
 
-    def _stats(self, umo):
+    def stats_for(self, umo):
         stats = self.stats.setdefault(umo, {})
-        for key in ("seen", "caption", "follow", "targeted", "failed", "miss"):
+        for key in (
+            "seen",
+            "caption",
+            "follow",
+            "targeted",
+            "failed",
+            "miss",
+            "reused",
+            "resized",
+            "deferred",
+            "tokens",
+            "reported",
+        ):
             stats.setdefault(key, 0)
         return stats
 
@@ -187,7 +275,7 @@ class VisionBridge:
         else:
             caption = group_caption(self.context, event) if turn.images else ""
             if not quoted:
-                stats = self._stats(turn.umo)
+                stats = self.stats_for(turn.umo)
                 stats["seen"] += 1
                 stats["caption"] += int(bool(caption))
             pic = self.cache.add(
@@ -263,34 +351,55 @@ class VisionBridge:
             key = (turn.sender, question)
             if key in pic.details:
                 pic.details.move_to_end(key)
+                stats["reused"] += int(bool(pic.details[key]))
                 return pic.details[key]
             if not DETAIL_QUERY.search(text) and pic.last_detail(turn.sender):
                 return pic.last_detail(turn.sender)
             if len(pic.details) >= 3:
                 return ""
-            async with self._calls:
-                if not (pid := self._provider(turn.umo)):
-                    return ""
-                pic.details[key] = ""
-                stats["targeted"] += 1
-                try:
-                    response = await self.context.llm_generate(
-                        chat_provider_id=pid,
-                        prompt="待核对的问题：" + question,
-                        system_prompt=_DETAIL_SYSTEM
-                        + (_ANIMATION if pic.montage else ""),
-                        image_urls=list(pic.refs),
-                        contexts=[],
-                        persist=False,
-                        request_max_retries=1,
-                    )
-                    pic.details[key] = usable_caption(response.completion_text)
-                except Exception:  # noqa: BLE001 - never log sensitive provider errors.
-                    return ""
-                finally:
-                    if not pic.details[key]:
-                        stats["failed"] += 1
-                return pic.details[key]
+            if not (pid := self._provider(turn.umo)):
+                return ""
+            # Only single-image turns reach this path. A targeted answer is
+            # specific to the asker and region, never a generic group caption.
+            digest = await asyncio.to_thread(blake2s, pic.refs[0].encode("ascii"))
+            ticket = await self.reads.reserve(
+                (
+                    "detail",
+                    turn.umo,
+                    pid,
+                    turn.sender,
+                    question,
+                    pic.montage,
+                    digest.digest(),
+                )
+            )
+            if isinstance(ticket, str):
+                stats["reused"] += int(bool(ticket))
+                pic.details[key] = ticket
+                return ticket
+            pic.details[key] = ""
+            stats["targeted"] += 1
+            try:
+                response = await self.context.llm_generate(
+                    chat_provider_id=pid,
+                    prompt="待核对的问题：" + question,
+                    system_prompt=_DETAIL_SYSTEM + (_ANIMATION if pic.montage else ""),
+                    image_urls=list(pic.refs),
+                    contexts=[],
+                    persist=False,
+                    request_max_retries=1,
+                )
+                tokens = cost(response)
+                stats["tokens"] += tokens
+                stats["reported"] += int(tokens > 0)
+                pic.details[key] = usable_caption(response.completion_text)
+            except Exception:  # noqa: BLE001 - never log sensitive provider errors.
+                return ""
+            finally:
+                self.reads.finish(ticket, pic.details[key])
+                if not pic.details[key]:
+                    stats["failed"] += 1
+            return pic.details[key]
 
     async def _supplement(self, event, turn, pic, text, caption, stats):
         detail = pic.last_detail(turn.sender)
@@ -358,7 +467,7 @@ class VisionBridge:
                     del self.cache.focus[key]
             return VisionResult()
 
-        stats = self._stats(turn.umo)
+        stats = self.stats_for(turn.umo)
         follow = bool(
             pic and not turn.images and (not current or turn.quoted or turn.qid)
         )

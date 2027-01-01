@@ -14,6 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
 
+from xiaohui.guard import BackgroundGuard
 from xiaohui.lore_db import StrinovaLoreDB
 from xiaohui.memory import GroupMemoryStore
 from xiaohui.observatory import PLUGIN, Observatory
@@ -138,7 +139,8 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(rooms["群 2"]["vision"], "eyes")
         self.assertEqual(
             rooms["群 2"]["memory"],
-            {"messages": 1, "digests": 1, "profiles": 1, "glossary": 0, "members": 1},
+            {"messages": 1, "digests": 1, "profiles": 1, "glossary": 0, "members": 1,
+             "legacy_members": 0, "legacy_facts": 0},
         )
         self.assertEqual(data["window"], {"seconds": 90, "turns": 2})
         self.assertEqual(data["planner"], {"mode": "llm", "ready": True, "id": "judge"})
@@ -361,6 +363,75 @@ class PanelTests(unittest.TestCase):
         self.assertFalse(
             self.ask(Panel(self.plugin).memory, "forget", group=key, member=mine["id"], fact=after["facts"][0]["id"])["ok"]
         )
+
+    def test_memory_edits_check_identity_revision_and_distinguish_hidden_from_confirmed(self):
+        self.log("A")
+        self.log("B")
+        key = self.room("A")
+        self.memory.record_message(A, "20001", "小橘", "我喜欢观星")
+        self.memory.record_message(A, "20001", "阿橘", "我今晚去观星")
+        self.memory.record_message(A, "20002", "白给大师", "今晚我也去观星")
+        ids = [r["id"] for r in self.memory.fetch_unsummarized_batch(A)]
+        self.memory.commit_digest(A, ids[-1], 3, "晚上的约定", [{
+            "source_id": "M1", "sender_id": "U1", "kind": "preference", "source_kind": "self",
+            "note": "喜欢观星", "evidence": "我喜欢观星",
+        }], message_ids=ids, experiences=[{"source_ids": ["M2", "M3"], "note": "今晚一起去观星"}])
+
+        def member():
+            return self.ok(self.panel.memory, "members", group=key, q="小橘")["items"][0]
+
+        me = member()
+        self.assertEqual((me["aliases"], me["nickname"]), (["小橘"], "阿橘"))
+        fact, = me["facts"]
+        self.assertEqual((fact["source"], fact["evidence"], fact["speaker"]), ("self", "我喜欢观星", "小橘"))
+        body = dict(member=me["id"], fact=fact["id"], op="hide")
+        self.assertFalse(self.ask(self.panel.memory, "fact", group=self.room("B"), **body)["ok"])
+        self.assertFalse(self.ask(self.panel.memory, "fact", group=key, user="api_key:dev", **body)["ok"])
+        self.ok(self.panel.memory, "fact", group=key, **body)
+        self.assertFalse(member()["notes"])
+        self.assertFalse(self.ask(self.panel.memory, "fact", group=key, **body)["ok"])
+        body.update(fact=member()["facts"][0]["id"], op="confirm", note="喜欢看星星")
+        self.ok(self.panel.memory, "fact", group=key, **body)
+        self.assertIn("喜欢看星星", member()["notes"])
+        self.assertEqual(member()["facts"][0]["source"], "manual")
+        for section in ("experiences", "digests"):
+            item, = self.ok(self.panel.memory, section, group=key)["items"]
+            if section == "experiences":
+                self.assertEqual(len(item["evidence"]), 2)
+                self.assertNotIn("20001", str(item))
+            change = dict(section=section, op="hide", id=item["id"])
+            self.assertFalse(self.ask(self.panel.memory, "change", group=self.room("B"), **change)["ok"])
+            self.ok(self.panel.memory, "change", group=key, **change)
+            self.assertFalse(self.ask(self.panel.memory, "change", group=key, **change)["ok"])
+        self.assertFalse(self.memory.recent_experiences(A))
+        self.assertFalse(self.memory.get_recent_digests(A))
+
+    def test_held_messages_use_scoped_handles_and_return_to_the_queue(self):
+        self.log("A")
+        key = self.room("A")
+        self.plugin.background = BackgroundGuard(self.cfg)
+        self.memory.exclude = self.plugin.background
+        self.memory.record_message(A, "20001", "阿橘", "@某人 xyz", authored="xyz")
+        with self.memory._connect() as db:
+            db.execute("UPDATE group_messages SET summarized=2, hold_reason='输入拦截'")
+        self.plugin.background.refresh(self.memory, A)
+        self.assertNotIn("xyz", self.memory.build_tiered_group_context(A, "[阿橘/21:15:40]: [At: x] xyz"))
+        item, = self.ok(self.panel.memory, "held", group=key)["items"]
+        self.assertEqual((item["reason"], item["nickname"]), ("输入拦截", "阿橘"))
+        body = dict(section="held", group=key, id=item["id"], op="restore")
+        self.cfg["memory_exclude_terms"] = ["xYz"]
+        self.assertFalse(self.ask(self.panel.memory, "change", **body)["ok"])
+        self.cfg["memory_exclude_terms"] = []
+        self.ok(self.panel.memory, "change", **body)
+        self.assertFalse(self.ask(self.panel.memory, "change", **body)["ok"])
+        self.assertFalse(self.memory.exclude(A, "xyz"))
+        self.assertEqual(len(self.memory.fetch_unsummarized_batch(A)), 1)
+        pending, = self.ok(self.panel.memory, "backlog", group=key)["items"]
+        self.assertNotEqual(pending["id"], item["id"])
+        self.ok(self.panel.memory, "change", section="backlog", group=key, id=pending["id"], op="hold")
+        self.assertFalse(self.memory.fetch_unsummarized_batch(A))
+        self.assertTrue(self.memory.exclude(A, "xyz"))
+        self.assertEqual(self.ok(self.panel.memory, "held", group=key)["items"][0]["reason"], "手动隔离")
 
     def test_digests_and_glossary(self):
         self.log("A")
@@ -692,7 +763,7 @@ class PanelTests(unittest.TestCase):
         script = page.read_text(encoding="utf-8")
         asked = set(re.findall(r'call\("panel",\s*\{\s*action:\s*"(\w+)"', script))
         asked |= set(re.findall(r'\{ action: split \? "(\w+)"', script))
-        expected = {"boot", "counts", "records", "summary", "names", "look", "shade", "drafts", "draft"}
+        expected = {"boot", "counts", "records", "summary", "names", "look", "shade", "drafts", "draft", "summarize"}
         self.assertEqual(asked, expected)
         sample = (ROOT / "design" / "pages" / "demo-data.js").read_text(encoding="utf-8")
         answered = sample[sample.index("function panel(body)") : sample.index("function review(body)")]
